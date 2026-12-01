@@ -57,6 +57,8 @@ export interface GeoAgentPreviewResult {
   reasoning?: {
     flags: GeoReasoningFlag[];
     providerCalls: number;
+    interfaceFacts?: number;
+    liveFacts?: number;
     embeddingCalls: number;
     embeddingTokens: number;
     inputTokens: number;

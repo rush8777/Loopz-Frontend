@@ -86,6 +86,7 @@ export function SkillPreviewDiagnostics({ result }: { result: GeoAgentPreviewRes
           {result.reasoning.flags.map(flag => <li key={flag}>{reasoningFlags[flag]}</li>)}
         </ul>
         <p>Answer calls {result.reasoning.providerCalls} · Embedding calls {result.reasoning.embeddingCalls} · {result.reasoning.totalMs} ms total</p>
+        {!!result.reasoning.interfaceFacts && <p>Approved interface facts {result.reasoning.interfaceFacts}</p>}
         <p>Input {result.reasoning.inputTokens} · Output {result.reasoning.outputTokens} · Embedding {result.reasoning.embeddingTokens} tokens</p>
       </>}
       {result.guidance?.available ? <div className="grid gap-1">
