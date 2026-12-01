@@ -39,11 +39,11 @@ describe("Sidebar navigation", () => {
     expect(screen.getByText("Workspace").parentElement).toHaveTextContent("OverviewDashboardsGeo");
     const adoption = screen.getByText("AI Adoption").parentElement!;
     const group = within(adoption);
-    expect(group.getAllByRole("button", { name: "Geo Agent" })).toHaveLength(1);
-    expect(group.queryByRole("link", { name: "Geo Agent" })).toBeNull();
-    expect(group.getByRole("button", { name: "Geo Agent" })).toHaveAttribute("aria-expanded", "false");
+    expect(group.getAllByRole("button", { name: "Agent" })).toHaveLength(1);
+    expect(group.queryByRole("link", { name: "Agent" })).toBeNull();
+    expect(group.getByRole("button", { name: "Agent" })).toHaveAttribute("aria-expanded", "false");
     expect(group.queryByRole("link", { name: "Knowledge" })).toBeNull();
-    fireEvent.click(group.getByRole("button", { name: "Geo Agent" }));
+    fireEvent.click(group.getByRole("button", { name: "Agent" }));
     for (const [name, path] of [["Overview", "/experiences/geo-agents"], ["Skills", "/experiences/geo-agents/skills"],
       ["Behaviour", "/experiences/geo-agents/behaviour"], ["Knowledge", "/knowledge"],
       ["Conversations", "/experiences/geo-agents/conversations"], ["Appearance", "/experiences/geo-agents/appearance"]]) {
@@ -65,7 +65,7 @@ describe("Sidebar navigation", () => {
   it("keeps Experiences closed for Geo Agent and hides Knowledge from non-admins", () => {
     render(<MemoryRouter initialEntries={["/experiences/geo-agents"]}><Sidebar onOpenSettings={vi.fn()} /></MemoryRouter>);
     expect(screen.getByRole("button", { name: "Experiences" })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("button", { name: "Geo Agent" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Agent" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.queryByRole("link", { name: "Knowledge" })).not.toBeInTheDocument();
   });
 
@@ -74,7 +74,7 @@ describe("Sidebar navigation", () => {
   )("opens Geo Agent at %s and marks %s current", (path, name) => {
     vi.mocked(workspace.useWorkspace).mockReturnValue({ currentOrg: { role: "ADMIN" } } as never);
     render(<MemoryRouter initialEntries={[path]}><Sidebar onOpenSettings={vi.fn()} /></MemoryRouter>);
-    expect(screen.getByRole("button", { name: "Geo Agent" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Agent" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "Experiences" })).toHaveAttribute("aria-expanded", "false");
   });
