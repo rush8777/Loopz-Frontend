@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Checkbox, Input, Label } from "@movcues/ui";
 import { agentSkills, skillStatus, type AgentSkill } from "@/api/agentSkills";
-import type { GeoAgentPreviewResult } from "@/types/geoAgent";
+import type { GeoAgentPreviewResult, GeoReasoningFlag } from "@/types/geoAgent";
 
 export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: {
   orgId: string; siteId: string; selected: string[]; onChange(ids: string[]): void; editable: boolean;
@@ -55,6 +55,20 @@ const explanations: Record<string, string> = {
 };
 const decisions = { answer_only: "Answer only", clarify: "Clarification needed", insufficient_evidence: "Insufficient evidence" };
 
+const reasoningFlags: Record<GeoReasoningFlag, string> = {
+  no_documents: "No relevant documentation",
+  no_eligible_skills: "No eligible skills",
+  low_relevance: "No strong skill match",
+  ambiguous_intent: "Multiple workflows match",
+  invalid_provider_output: "Invalid provider response format",
+  invalid_attribution: "Invalid evidence reference",
+  unsupported_claim: "Unsupported claim discarded",
+  provider_failure: "Answer provider unavailable",
+  embedding_failure: "Vector search unavailable",
+  missing_context: "Conversation context missing or expired",
+  grounded: "Answer supported by evidence",
+};
+
 export function SkillPreviewDiagnostics({ result }: { result: GeoAgentPreviewResult }) {
   const [open, setOpen] = useState(false);
   const { decision } = result;
@@ -67,6 +81,13 @@ export function SkillPreviewDiagnostics({ result }: { result: GeoAgentPreviewRes
       <p>{recommendation ? `Recommend ${recommendedName ?? "the selected skill"}` : decision ? decisions[decision.decision as keyof typeof decisions] : "Answer only"}</p>
       {recommendation && <p>{recommendation.reason}</p>}
       <p>Retrieval {result.retrievalMs ?? 0} ms</p>
+      {result.reasoning && <>
+        <ul className="grid gap-1" aria-label="Reasoning results">
+          {result.reasoning.flags.map(flag => <li key={flag}>{reasoningFlags[flag]}</li>)}
+        </ul>
+        <p>Answer calls {result.reasoning.providerCalls} · Embedding calls {result.reasoning.embeddingCalls} · {result.reasoning.totalMs} ms total</p>
+        <p>Input {result.reasoning.inputTokens} · Output {result.reasoning.outputTokens} · Embedding {result.reasoning.embeddingTokens} tokens</p>
+      </>}
       {result.guidance?.available ? <div className="grid gap-1">
         <Button type="button" size="sm" variant="outline" className="w-fit" disabled>{result.guidance.label}</Button>
         <p>{result.guidance.entry.mode === "navigate" ? `Approved entry page ${result.guidance.entry.path}` : "Starts on the current page."}</p>

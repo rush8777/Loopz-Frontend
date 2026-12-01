@@ -41,6 +41,11 @@ export type GeoAgentPreviewContext = {
   targeting?: ExperienceTargeting;
 };
 
+export type GeoReasoningFlag =
+  | "no_documents" | "no_eligible_skills" | "low_relevance" | "ambiguous_intent"
+  | "invalid_provider_output" | "invalid_attribution" | "unsupported_claim" | "provider_failure"
+  | "embedding_failure" | "missing_context" | "grounded";
+
 export interface GeoAgentPreviewResult {
   message: string;
   citations: GeoAgentCitation[];
@@ -49,6 +54,16 @@ export interface GeoAgentPreviewResult {
   candidates: { id: string; name: string; score: number; eligible: boolean; reason?: string }[];
   documentation: { title: string; url: string | null; excerpt: string; score: number }[];
   retrievalMs: number;
+  reasoning?: {
+    flags: GeoReasoningFlag[];
+    providerCalls: number;
+    embeddingCalls: number;
+    embeddingTokens: number;
+    inputTokens: number;
+    outputTokens: number;
+    firstDeltaMs: number | null;
+    totalMs: number;
+  };
   permitted: boolean;
   guidance?: { available: false; reason: string }
     | { available: true; label: "Guide me"; entry: { mode: "here" } | { mode: "navigate"; path: string } };
