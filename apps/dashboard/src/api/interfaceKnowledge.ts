@@ -20,11 +20,16 @@ export type InterfacePage = {
   liveEnabled: boolean; elementCount: number; skillCount: number;
 };
 export type InterfacePageDetails = InterfacePage & { draft: InterfaceDefinition; active: InterfaceDefinition | null };
+export type TaggedInterfacePage = { id: string; name: string; sample: { url: string; route: string } | null };
 export function interfaceKnowledgeApi(orgId: string, siteId: string) {
-  const base = `/orgs/${encodeURIComponent(orgId)}/sites/${encodeURIComponent(siteId)}/knowledge/interface/pages`;
+  const scope = `/orgs/${encodeURIComponent(orgId)}/sites/${encodeURIComponent(siteId)}/knowledge/interface`;
+  const base = scope + "/pages";
   const path = (id: string) => `${base}/${encodeURIComponent(id)}`;
   return {
     async list(signal?: AbortSignal) { return (await apiRequest<{ pages: InterfacePage[] }>(base, { signal })).pages; },
+    async taggedPages(signal?: AbortSignal) {
+      return (await apiRequest<{ pages: TaggedInterfacePage[] }>(scope + "/tagged-pages", { signal })).pages;
+    },
     async load(id: string, signal?: AbortSignal) { return (await apiRequest<{ page: InterfacePageDetails }>(path(id), { signal })).page; },
     async create(body: { name: string; url: string; route: string; description: string; mode: InterfaceDefinition["mode"] }) {
       return (await apiRequest<{ page: InterfacePage }>(base, { method: "POST", body })).page;

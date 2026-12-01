@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
 import { ArrowLeft, ExternalLink, LayoutTemplate, Plus, Search } from "lucide-react";
 import { agentSkills, type AgentSkill } from "@/api/agentSkills";
-import { elementCategories, elementRoles, interfaceKnowledgeApi, type InterfaceDefinition, type InterfaceElement, type InterfacePage, type InterfacePageDetails } from "@/api/interfaceKnowledge";
+import { elementCategories, elementRoles, interfaceKnowledgeApi, type InterfaceDefinition, type InterfaceElement, type InterfacePage, type InterfacePageDetails, type TaggedInterfacePage } from "@/api/interfaceKnowledge";
 import { useWorkspace } from "@/auth/WorkspaceContext";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
@@ -75,8 +75,27 @@ function Overview({ api }: { api: Api }) {
 
 function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded: (page: InterfacePage) => void }) {
   const [state, setState] = useState({ name: "", url: "", route: "", description: "", mode: "curated" as InterfaceDefinition["mode"] });
+  const [tagged, setTagged] = useState<TaggedInterfacePage[] | null>(null);
+  const [tagError, setTagError] = useState(false);
+  const [tagId, setTagId] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const selected = tagged?.find(page => page.id === tagId);
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.taggedPages(controller.signal)
+      .then(pages => { if (!controller.signal.aborted) setTagged(pages); })
+      .catch(() => { if (!controller.signal.aborted) setTagError(true); });
+    return () => controller.abort();
+  }, [api]);
+  function selectTag(id: string) {
+    const page = tagged?.find(item => item.id === id);
+    setTagId(id);
+    setError("");
+    // Copy the API's validated sample into editable fields. Clear the old URL and
+    // route when switching to a tag without a sample so the values cannot mix.
+    setState(value => ({ ...value, name: page?.name.slice(0, 100) ?? "", url: page?.sample?.url ?? "", route: page?.sample?.route ?? "" }));
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -87,8 +106,17 @@ function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded
   }
   return <Dialog open onOpenChange={value => { if (!value) close(); }}>
     <DialogContent>
-      <DialogHeader><DialogTitle>Add interface page</DialogTitle><DialogDescription>Use a sample URL on the connected product site.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Add interface page</DialogTitle><DialogDescription>Choose a tagged page or enter a sample URL for this site.</DialogDescription></DialogHeader>
       <form className="grid gap-4" onSubmit={save}>
+        {!!tagged?.length && <Label className="grid gap-1">Tagged page
+          <select className={field} disabled={saving} value={tagId} onChange={event => selectTag(event.target.value)}>
+            <option value="">Enter details manually</option>
+            {tagged.map(page => <option key={page.id} value={page.id}>{page.name}</option>)}
+          </select>
+        </Label>}
+        {tagError && <p role="status" className="text-sm text-muted-foreground">Couldn’t load tagged pages. You can still enter the page details.</p>}
+        {!tagged && !tagError && <p role="status" className="text-sm text-muted-foreground">Loading tagged pages…</p>}
+        {selected && !selected.sample && <p role="status" className="text-sm text-muted-foreground">This tag has no matching URL that can be used for an interface page. Enter an example URL and route.</p>}
         <Label className="grid gap-1">Page name<Input required maxLength={100} value={state.name} onChange={event => setState({ ...state, name: event.target.value })} /></Label>
         <Label className="grid gap-1">Application URL<Input required type="url" value={state.url} onChange={event => setState({ ...state, url: event.target.value })} /></Label>
         <Label className="grid gap-1">Approved route<Input required placeholder="/projects/:projectId" value={state.route} onChange={event => setState({ ...state, route: event.target.value })} /></Label>
