@@ -141,6 +141,8 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
   const [epoch, setEpoch] = useState(0);
   const [launchUrl, setLaunchUrl] = useState("");
   const [search, setSearch] = useState("");
+  const [elementFilter, setElementFilter] = useState("all");
+  const [selectedElements, setSelectedElements] = useState<string[]>([]);
   const [params, setParams] = useSearchParams();
   const selectedTab = params.get("tab");
   const tab = selectedTab === "skills" || selectedTab === "details" ? selectedTab : "interface";
@@ -160,9 +162,29 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
     try { await action(); } catch (error) { setIssue(message(error)); }
     finally { setPending(false); }
   }
-  function adopt(value: InterfacePageDetails) { setPage(value); setDraft(value.draft); }
+  function adopt(value: InterfacePageDetails) { setPage(value); setDraft(value.draft); setSelectedElements([]); }
   function changeElement(id: string, patch: Partial<InterfaceElement>) {
     setDraft(value => value && ({ ...value, elements: value.elements.map(element => element.id === id ? { ...element, ...patch } : element) }));
+  }
+  const activeById = new Map(page?.active?.elements.map(element => [element.id, element]));
+  const filtered = draft?.elements.filter(element => {
+    if (!`${element.label} ${element.description}`.toLowerCase().includes(search.toLowerCase())) return false;
+    const active = activeById.get(element.id);
+    if (elementFilter === "review") return !active || active.readable !== element.readable;
+    if (elementFilter === "excluded") return !element.readable;
+    if (elementFilter === "changed") {
+      if (!active) return true;
+      const { lastObservedAt: _draftObserved, ...candidate } = element;
+      const { lastObservedAt: _activeObserved, ...previous } = active;
+      return JSON.stringify(candidate) !== JSON.stringify(previous);
+    }
+    return true;
+  }) ?? [];
+  function setBulkReadability(readable: boolean) {
+    const selected = new Set(selectedElements);
+    setDraft(value => value && ({ ...value, elements: value.elements.map(element =>
+      selected.has(element.id) && element.label.trim() ? { ...element, readable } : element) }));
+    setSelectedElements([]);
   }
   const dirty = page && draft && JSON.stringify(page.draft) !== JSON.stringify(draft);
   const status = issue ? <ErrorNotice>{issue}</ErrorNotice> : notice ? <p role="status" className="text-sm">{notice}</p> : null;
@@ -194,7 +216,11 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
         {tab === "interface" && <>
           <div className="mb-4 flex flex-wrap items-end gap-3">
             <Label className="grid gap-1">Search elements<Input value={search} onChange={event => setSearch(event.target.value)} /></Label>
-            <Button variant="outline" disabled={draft.elements.length >= 60} onClick={() => setDraft({ ...draft, elements: [...draft.elements,
+            <Label className="grid gap-1">Filter elements<select className={field} value={elementFilter} onChange={event => { setElementFilter(event.target.value); setSelectedElements([]); }}>
+              <option value="all">All elements</option><option value="review">Needs review</option>
+              <option value="excluded">Excluded</option><option value="changed">New or changed</option>
+            </select></Label>
+            <Button variant="outline" disabled={draft.elements.length >= 160} onClick={() => setDraft({ ...draft, elements: [...draft.elements,
               { id: crypto.randomUUID(), role: "button", category: "Controls", description: "", label: "", selectors: [], readable: false }] })}><Plus />Add element</Button>
             <Button variant="outline" disabled={!!dirty || !draft.elements.some(element => element.readable && !element.description)} onClick={() => void apply(async () => {
               const ids = draft.elements.filter(element => element.readable && !element.description).slice(0, 8).map(element => element.id);
@@ -204,12 +230,21 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
               setNotice("Review the suggested descriptions before saving or approving.");
             })}>Suggest descriptions</Button>
           </div>
+          {!!filtered.length && <div className="mb-3 flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setSelectedElements(filtered.map(element => element.id))}>Select shown</Button>
+            <Button variant="outline" disabled={!selectedElements.length} onClick={() => setBulkReadability(true)}>Allow selected</Button>
+            <Button variant="outline" disabled={!selectedElements.length} onClick={() => setBulkReadability(false)}>Exclude selected</Button>
+          </div>}
           {!draft.elements.length && <p className="text-sm text-muted-foreground">Scan this page or add a reviewed element manually.</p>}
           {elementCategories.map(category => {
-            const elements = draft.elements.filter(element => element.category === category && `${element.label} ${element.description}`.toLowerCase().includes(search.toLowerCase()));
+            const elements = filtered.filter(element => element.category === category);
             return elements.length > 0 && <section key={category} className="mb-4 rounded-lg border bg-card p-4">
               <h3 className="mb-2 text-sm font-semibold">{category} <span className="text-muted-foreground">{elements.length}</span></h3>
-              {elements.map(element => <details key={element.id} className="border-t py-2">
+              {elements.map(element => <div key={element.id} className="flex items-start gap-2 border-t py-2">
+                <input type="checkbox" className="mt-1" aria-label={`Select ${element.label || "new element"}`}
+                  checked={selectedElements.includes(element.id)} onChange={event => setSelectedElements(current =>
+                    event.target.checked ? [...current, element.id] : current.filter(id => id !== element.id))} />
+                <details className="min-w-0 flex-1">
                 <summary className="cursor-pointer text-sm">{element.label || "New element"} · {element.role} · {element.readable ? "Readable" : "Excluded"}</summary>
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">
                   <Label className="grid gap-1">Approved static label<Input maxLength={100} value={element.label} onChange={event => changeElement(element.id, { label: event.target.value })} /></Label>
@@ -217,9 +252,9 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
                   <Label className="grid gap-1">Category<select className={field} value={element.category} onChange={event => changeElement(element.id, { category: event.target.value as InterfaceElement["category"] })}>{elementCategories.map(name => <option key={name}>{name}</option>)}</select></Label>
                   <Label className="grid gap-1 sm:col-span-2">About this element<Textarea maxLength={360} value={element.description} onChange={event => changeElement(element.id, { description: event.target.value })} /></Label>
                   <Label className="flex items-center gap-2"><input type="checkbox" checked={element.readable} onChange={event => changeElement(element.id, { readable: event.target.checked })} />Allow Geo to read</Label>
-                  <span className="text-xs text-muted-foreground">{element.container ?? "Page"} · {scanned(element.lastObservedAt ?? null)}</span>
+                  <span className="text-xs text-muted-foreground">{element.parentLabel ?? element.container ?? "Page"}{element.region ? ` · ${element.region}` : ""} · {scanned(element.lastObservedAt ?? null)}</span>
                   <details className="sm:col-span-2">
-                    <summary className="cursor-pointer text-sm">Advanced selectors · {element.selectors.length ? "Reviewed locator" : "Unique label and role"}</summary>
+                    <summary className="cursor-pointer text-sm">Advanced selectors · {element.selectors.length ? "Reviewed locator" : "Label and role"}</summary>
                     {[0, 1, 2].map(index => <Label className="mt-2 grid gap-1" key={index}>{index ? `Fallback selector ${index}` : "Primary selector"}
                       <Input placeholder={'[data-testid="create-project"]'} defaultValue={element.selectors[index] ?? ""}
                         onBlur={event => {
@@ -229,7 +264,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
                   </details>
                   <Button className="w-fit" variant="ghost" onClick={() => setDraft({ ...draft, elements: draft.elements.filter(item => item.id !== element.id) })}>Remove from draft</Button>
                 </div>
-              </details>)}
+              </details></div>)}
             </section>;
           })}
         </>}
@@ -246,7 +281,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
             <option value="curated">Scan and curate</option><option value="live">Read live</option>
           </select></Label>
           <Label className="flex gap-2"><input type="checkbox" checked={draft.liveEnabled} onChange={event => setDraft({ ...draft, liveEnabled: event.target.checked })} />Allow visitors to opt in to live reading</Label>
-          <p className="text-xs text-muted-foreground">Visitors choose screen access in chat. Geo reads approved controls and permitted states when they ask a question.</p>
+          <p className="text-xs text-muted-foreground">Visitors choose screen access in chat. Geo reads approved controls and permitted states when they ask a question. Read live can also report generic structures inside developer-marked readable areas. Unreviewed text stays on the page.</p>
           <Label className="grid gap-1">Audience<select className={field} value={draft.audience} onChange={event => setDraft({ ...draft, audience: event.target.value as InterfaceDefinition["audience"] })}>
             <option value="all">Eligible visitors</option><option value="verified">Verified visitors</option>
           </select></Label>

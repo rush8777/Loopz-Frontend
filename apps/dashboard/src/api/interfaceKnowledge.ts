@@ -7,7 +7,7 @@ export const elementRoles = ["link", "navigation", "tab", "button", "menu", "men
 export type InterfaceElement = {
   id: string; role: typeof elementRoles[number]; category: typeof elementCategories[number];
   label: string; description: string; readable: boolean; selectors: string[];
-  container?: string; lastObservedAt?: string;
+  container?: string; lastObservedAt?: string; region?: string; parentLabel?: string; destination?: string;
 };
 export type InterfaceDefinition = {
   schemaVersion: 1; description: string; mode: "curated" | "live"; liveEnabled: boolean;
