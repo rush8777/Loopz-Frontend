@@ -64,7 +64,7 @@ describe("Sidebar navigation", () => {
     expect(screen.queryByRole("link", { name: "Knowledge" })).not.toBeInTheDocument();
   });
 
-  it.each([["/knowledge", "Knowledge"], ["/experiences/geo-agents/skills", "Skills"], ["/experiences/geo-agents/appearance", "Appearance"],
+  it.each([["/knowledge", "Knowledge"], ["/knowledge/interface", "Knowledge"], ["/knowledge/interface/page-fixture", "Knowledge"], ["/experiences/geo-agents/skills", "Skills"], ["/experiences/geo-agents/appearance", "Appearance"],
     ["/experiences/geo-agents/behaviour", "Behaviour"], ["/experiences/geo-agents/conversations", "Conversations"]]
   )("opens Geo Agent at %s and marks %s current", (path, name) => {
     vi.mocked(workspace.useWorkspace).mockReturnValue({ currentOrg: { role: "ADMIN" } } as never);

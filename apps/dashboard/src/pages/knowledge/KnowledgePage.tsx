@@ -1,3 +1,4 @@
+import { KnowledgeTabs } from "./KnowledgeTabs";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
 import { Plus, Search } from "lucide-react";
@@ -86,6 +87,7 @@ function SiteKnowledge({ orgId, siteId, agentSettings }: { orgId: string; siteId
     <PageHeader section="Workspace" title="Knowledge" description="Manage the documents Geo Agent can use to answer questions." actions={
       <Button onClick={() => setEditor("new")}><Plus />Add source</Button>
     } />
+    <KnowledgeTabs />
     {error && <ErrorNotice>{error} <Button size="sm" variant="ghost" onClick={() => { setError(""); refresh(value => value + 1); }}>Reload</Button></ErrorNotice>}
     <DataTableFrame>
       {!sources && !error && <LoadingRows />}

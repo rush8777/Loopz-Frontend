@@ -11,5 +11,6 @@ export type GeoAgentSection = (typeof geoAgentPages)[number]["id"];
 
 export function geoAgentSection(pathname: string): GeoAgentSection | undefined {
   const path = pathname.replace(/\/$/, "").toLowerCase();
+  if (path === "/knowledge/interface" || /^\/knowledge\/interface\/[^/]+$/.test(path)) return "knowledge";
   return geoAgentPages.find(page => page.path === path)?.id;
 }

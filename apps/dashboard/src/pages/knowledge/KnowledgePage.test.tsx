@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useWorkspace } from "@/auth/WorkspaceContext";
@@ -20,7 +21,7 @@ it("creates a private manual source and shows the returned status", async () => 
   api.create.mockImplementation(async () => {
     api.list.mockResolvedValue([{ id: "source", name: "Invoice Help", type: "manual", visibility: "private", enabled: true, status: "queued", documentCount: 0, job: { id: "job", status: "queued" } }]);
   });
-  render(<KnowledgePage />);
+  render(<MemoryRouter><KnowledgePage /></MemoryRouter>);
   fireEvent.click(screen.getByRole("button", { name: "Add source" }));
   fireEvent.change(screen.getByLabelText("Source type"), { target: { value: "manual" } });
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Invoice Help" } });
@@ -36,7 +37,7 @@ it("creates a private manual source and shows the returned status", async () => 
 
 it("searches the current site and renders matching excerpts as plain text", async () => {
   api.retrieve.mockResolvedValue([{ chunkId: "chunk", title: "Invoices", heading: "Billing", content: "<script>Open Billing</script>", url: "https://docs.example.com/invoices" }]);
-  render(<KnowledgePage />);
+  render(<MemoryRouter><KnowledgePage /></MemoryRouter>);
   fireEvent.change(screen.getByLabelText("Question"), { target: { value: "How do I open Billing?" } });
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   expect(await screen.findByText("<script>Open Billing</script>")).toBeInTheDocument();
@@ -46,7 +47,7 @@ it("searches the current site and renders matching excerpts as plain text", asyn
 
 it("does not load sources for viewers", () => {
   vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "VIEWER" }, currentSite: { id: "site" } } as never);
-  render(<KnowledgePage />);
+  render(<MemoryRouter><KnowledgePage /></MemoryRouter>);
   expect(screen.getByText("Administrator access required")).toBeInTheDocument();
   expect(knowledgeApi).not.toHaveBeenCalled();
 });

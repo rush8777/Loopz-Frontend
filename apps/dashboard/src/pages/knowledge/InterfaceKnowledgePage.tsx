@@ -1,0 +1,244 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
+import { ArrowLeft, ExternalLink, LayoutTemplate, Plus, Search } from "lucide-react";
+import { agentSkills, type AgentSkill } from "@/api/agentSkills";
+import { elementCategories, elementRoles, interfaceKnowledgeApi, type InterfaceDefinition, type InterfaceElement, type InterfacePage, type InterfacePageDetails } from "@/api/interfaceKnowledge";
+import { useWorkspace } from "@/auth/WorkspaceContext";
+import { EmptyState } from "@/components/EmptyState";
+import { PageHeader } from "@/components/PageHeader";
+import { ErrorNotice } from "@/components/PageSurface";
+import { KnowledgeTabs } from "./KnowledgeTabs";
+
+const root = "/knowledge/interface";
+const labels = { ready: "Ready", draft: "Draft", outdated: "Rescan suggested", disabled: "Disabled", archived: "Archived" };
+const modeLabel = { curated: "Scan and curate", live: "Read live" };
+const field = "rounded-md border bg-background px-3 py-2 text-sm";
+const message = (error: unknown) => error instanceof Error && error.message === "interface_conflict" ? "This page was updated elsewhere. Reload before editing." :
+  error instanceof Error && error.message === "invalid_interface_page_url" ? "Use a URL on this site without query parameters or fragments. Its path must match the route rule." :
+  error instanceof Error && error.message === "interface_route_conflict" ? "This route overlaps another registered page, or the site has reached its page limit." :
+  "Couldn’t save or load interface knowledge. Check the fields and try again.";
+const scanned = (value: string | null) => value ? new Date(value).toLocaleDateString() : "Awaiting scan";
+type Api = ReturnType<typeof interfaceKnowledgeApi>;
+
+export function InterfaceKnowledgePage() {
+  const { currentOrg, currentSite } = useWorkspace();
+  const { pageId } = useParams();
+  if (!currentOrg || !currentSite) return <EmptyState title="Choose a site" description="Select a site to manage its knowledge." />;
+  if (!["OWNER", "ADMIN"].includes(currentOrg.role)) return <EmptyState title="Administrator access required" description="Ask a workspace administrator to manage this site’s knowledge." />;
+  return <SiteInterface key={`${currentOrg.orgId}/${currentSite.id}/${pageId ?? ""}`} orgId={currentOrg.orgId} siteId={currentSite.id} pageId={pageId} />;
+}
+
+function SiteInterface({ orgId, siteId, pageId }: { orgId: string; siteId: string; pageId?: string }) {
+  const api = useMemo(() => interfaceKnowledgeApi(orgId, siteId), [orgId, siteId]);
+  return pageId ? <PageDetail api={api} orgId={orgId} siteId={siteId} pageId={pageId} /> : <Overview api={api} />;
+}
+
+function Overview({ api }: { api: Api }) {
+  const [rows, setRows] = useState<InterfacePage[] | null>(null);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const navigate = useNavigate();
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.list(controller.signal).then(value => { if (!controller.signal.aborted) setRows(value); })
+      .catch(failure => { if (!controller.signal.aborted) setError(message(failure)); });
+    return () => controller.abort();
+  }, [api, retry]);
+  const results = rows?.filter(page => `${page.name} ${page.route}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <>
+    <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use."
+      actions={<Button onClick={() => setOpen(true)}><Plus />Add page</Button>} />
+    <KnowledgeTabs />
+    <div className="relative mb-4 max-w-md"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
+      <Input className="pl-9" aria-label="Search interface pages" placeholder="Search pages" value={query} onChange={event => setQuery(event.target.value)} />
+    </div>
+    {error ? <ErrorNotice>{error} <Button variant="ghost" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Retry</Button></ErrorNotice> :
+      !results ? <p role="status">Loading pages…</p> :
+      !results.length ? <EmptyState title={rows?.length ? "No matching pages" : "Add your first interface page"}
+        description={rows?.length ? "Try a page name or route." : "Register a page and review the controls Geo can explain."} /> :
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {results.map(page => <article key={page.id} className="min-w-0 rounded-xl border bg-card p-4">
+          <div className="mb-4 grid h-16 place-items-center rounded-md bg-muted/60"><LayoutTemplate aria-hidden className="size-6 text-muted-foreground" /></div>
+          <Link className="font-semibold hover:underline" to={`${root}/${page.id}`}>{page.name}</Link>
+          <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{page.route}</p>
+          <p className="mt-3 text-sm">{labels[page.status]} · {modeLabel[page.mode]}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{page.elementCount} readable elements · {page.skillCount} skills · {scanned(page.lastScannedAt)}</p>
+          {!page.archived && <Link className="mt-3 inline-block text-sm font-medium underline" to={`${root}/${page.id}?action=scan`}>Rescan</Link>}
+        </article>)}
+      </div>}
+    {open && <AddPage api={api} close={() => setOpen(false)} onAdded={page => navigate(`${root}/${page.id}`)} />}
+  </>;
+}
+
+function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded: (page: InterfacePage) => void }) {
+  const [state, setState] = useState({ name: "", url: "", route: "", description: "", mode: "curated" as InterfaceDefinition["mode"] });
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try { onAdded(await api.create(state)); }
+    catch (failure) { setError(message(failure)); }
+    finally { setSaving(false); }
+  }
+  return <Dialog open onOpenChange={value => { if (!value) close(); }}>
+    <DialogContent>
+      <DialogHeader><DialogTitle>Add interface page</DialogTitle><DialogDescription>Use a sample URL on the connected product site.</DialogDescription></DialogHeader>
+      <form className="grid gap-4" onSubmit={save}>
+        <Label className="grid gap-1">Page name<Input required maxLength={100} value={state.name} onChange={event => setState({ ...state, name: event.target.value })} /></Label>
+        <Label className="grid gap-1">Application URL<Input required type="url" value={state.url} onChange={event => setState({ ...state, url: event.target.value })} /></Label>
+        <Label className="grid gap-1">Approved route<Input required placeholder="/projects/:projectId" value={state.route} onChange={event => setState({ ...state, route: event.target.value })} /></Label>
+        <Label className="grid gap-1">Description<Textarea maxLength={360} value={state.description} onChange={event => setState({ ...state, description: event.target.value })} /></Label>
+        <Label className="grid gap-1">Learning mode<select className={field} value={state.mode} onChange={event => setState({ ...state, mode: event.target.value as InterfaceDefinition["mode"] })}>
+          <option value="curated">Scan and curate</option><option value="live">Read live</option>
+        </select></Label>
+        {error && <ErrorNotice>{error}</ErrorNotice>}
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={close}>Cancel</Button><Button type="submit" disabled={saving}>Add page</Button></div>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}
+
+function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; siteId: string; pageId: string }) {
+  const [page, setPage] = useState<InterfacePageDetails | null>(null);
+  const [draft, setDraft] = useState<InterfaceDefinition | null>(null);
+  const [skills, setSkills] = useState<AgentSkill[]>([]);
+  const [issue, setIssue] = useState("");
+  const [notice, setNotice] = useState("");
+  const [pending, setPending] = useState(false);
+  const [epoch, setEpoch] = useState(0);
+  const [launchUrl, setLaunchUrl] = useState("");
+  const [search, setSearch] = useState("");
+  const [params, setParams] = useSearchParams();
+  const selectedTab = params.get("tab");
+  const tab = selectedTab === "skills" || selectedTab === "details" ? selectedTab : "interface";
+  const navigate = useNavigate();
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.load(pageId, controller.signal).then(value => {
+      if (!controller.signal.aborted) { setPage(value); setDraft(value.draft); }
+    }).catch(failure => { if (!controller.signal.aborted) setIssue(message(failure)); });
+    void agentSkills(orgId, siteId).list(controller.signal).then(({ skills: items }) => {
+      if (!controller.signal.aborted) setSkills(items);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [api, epoch, orgId, siteId, pageId]);
+  async function apply(action: () => Promise<void>) {
+    setIssue(""); setNotice(""); setPending(true);
+    try { await action(); } catch (error) { setIssue(message(error)); }
+    finally { setPending(false); }
+  }
+  function adopt(value: InterfacePageDetails) { setPage(value); setDraft(value.draft); }
+  function changeElement(id: string, patch: Partial<InterfaceElement>) {
+    setDraft(value => value && ({ ...value, elements: value.elements.map(element => element.id === id ? { ...element, ...patch } : element) }));
+  }
+  const dirty = page && draft && JSON.stringify(page.draft) !== JSON.stringify(draft);
+  const status = issue ? <ErrorNotice>{issue}</ErrorNotice> : notice ? <p role="status" className="text-sm">{notice}</p> : null;
+  return <>
+    <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use." />
+    <KnowledgeTabs />
+    <Link to={root} className="mb-3 inline-flex items-center gap-2 text-sm hover:underline"><ArrowLeft className="size-4" />Interface pages</Link>
+    {status}
+    {!page || !draft ? issue ? <Button variant="outline" onClick={() => { setIssue(""); setEpoch(value => value + 1); }}>Retry</Button> :
+      <p role="status">Loading interface page…</p> : <>
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <div><h2 className="text-xl font-semibold">{page.name}</h2>
+          <p className="mt-1 break-all text-sm text-muted-foreground">{page.route} · {modeLabel[page.mode]} · {labels[page.status]} · {scanned(page.lastScannedAt)}</p></div>
+        {!page.archived && <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={pending || !!dirty} onClick={() => void apply(async () => { setLaunchUrl((await api.scan(pageId)).launchUrl); })}>
+            {params.get("action") === "scan" ? "Prepare rescan" : "Rescan"}
+          </Button>
+          {launchUrl && <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium" href={launchUrl} target="_blank" rel="noopener noreferrer">Edit on site<ExternalLink className="size-4" /></a>}
+          <Button variant="outline" disabled={pending} onClick={() => { setLaunchUrl(""); setEpoch(value => value + 1); }}>Reload page</Button>
+        </div>}
+      </div>
+      <nav className="mb-4 flex gap-2 border-b" aria-label="Interface page sections">
+        {(["interface", "skills", "details"] as const).map(value => <Button key={value} variant="ghost" aria-current={tab === value ? "page" : undefined}
+          className={tab === value ? "border-b-2 border-primary rounded-b-none" : ""} onClick={() => setParams(value === "interface" ? {} : { tab: value })}>
+          {value.charAt(0).toUpperCase() + value.slice(1)}
+        </Button>)}
+      </nav>
+      <fieldset disabled={pending || page.archived} className="min-w-0">
+        {tab === "interface" && <>
+          <div className="mb-4 flex flex-wrap items-end gap-3">
+            <Label className="grid gap-1">Search elements<Input value={search} onChange={event => setSearch(event.target.value)} /></Label>
+            <Button variant="outline" disabled={draft.elements.length >= 60} onClick={() => setDraft({ ...draft, elements: [...draft.elements,
+              { id: crypto.randomUUID(), role: "button", category: "Controls", description: "", label: "", selectors: [], readable: false }] })}><Plus />Add element</Button>
+            <Button variant="outline" disabled={!!dirty || !draft.elements.some(element => element.readable && !element.description)} onClick={() => void apply(async () => {
+              const ids = draft.elements.filter(element => element.readable && !element.description).slice(0, 8).map(element => element.id);
+              const result = await api.enrich(pageId, ids);
+              const suggestions = new Map(result.suggestions.map(item => [item.id, item.description]));
+              setDraft({ ...draft, elements: draft.elements.map(element => suggestions.has(element.id) ? { ...element, description: suggestions.get(element.id)! } : element) });
+              setNotice("Review the suggested descriptions before saving or approving.");
+            })}>Suggest descriptions</Button>
+          </div>
+          {!draft.elements.length && <p className="text-sm text-muted-foreground">Scan this page or add a reviewed element manually.</p>}
+          {elementCategories.map(category => {
+            const elements = draft.elements.filter(element => element.category === category && `${element.label} ${element.description}`.toLowerCase().includes(search.toLowerCase()));
+            return elements.length > 0 && <section key={category} className="mb-4 rounded-lg border bg-card p-4">
+              <h3 className="mb-2 text-sm font-semibold">{category} <span className="text-muted-foreground">{elements.length}</span></h3>
+              {elements.map(element => <details key={element.id} className="border-t py-2">
+                <summary className="cursor-pointer text-sm">{element.label || "New element"} · {element.role} · {element.readable ? "Readable" : "Excluded"}</summary>
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <Label className="grid gap-1">Approved static label<Input maxLength={100} value={element.label} onChange={event => changeElement(element.id, { label: event.target.value })} /></Label>
+                  <Label className="grid gap-1">Role<select className={field} value={element.role} onChange={event => changeElement(element.id, { role: event.target.value as InterfaceElement["role"] })}>{elementRoles.map(role => <option key={role}>{role}</option>)}</select></Label>
+                  <Label className="grid gap-1">Category<select className={field} value={element.category} onChange={event => changeElement(element.id, { category: event.target.value as InterfaceElement["category"] })}>{elementCategories.map(name => <option key={name}>{name}</option>)}</select></Label>
+                  <Label className="grid gap-1 sm:col-span-2">About this element<Textarea maxLength={360} value={element.description} onChange={event => changeElement(element.id, { description: event.target.value })} /></Label>
+                  <Label className="flex items-center gap-2"><input type="checkbox" checked={element.readable} onChange={event => changeElement(element.id, { readable: event.target.checked })} />Allow Geo to read</Label>
+                  <span className="text-xs text-muted-foreground">{element.container ?? "Page"} · {scanned(element.lastObservedAt ?? null)}</span>
+                  <details className="sm:col-span-2">
+                    <summary className="cursor-pointer text-sm">Advanced selectors · {element.selectors.length ? "Reviewed locator" : "Unique label and role"}</summary>
+                    {[0, 1, 2].map(index => <Label className="mt-2 grid gap-1" key={index}>{index ? `Fallback selector ${index}` : "Primary selector"}
+                      <Input placeholder={'[data-testid="create-project"]'} defaultValue={element.selectors[index] ?? ""}
+                        onBlur={event => {
+                          const next = [...element.selectors]; next[index] = event.target.value.trim();
+                          changeElement(element.id, { selectors: next.filter(Boolean) });
+                        }} /></Label>)}
+                  </details>
+                  <Button className="w-fit" variant="ghost" onClick={() => setDraft({ ...draft, elements: draft.elements.filter(item => item.id !== element.id) })}>Remove from draft</Button>
+                </div>
+              </details>)}
+            </section>;
+          })}
+        </>}
+        {tab === "skills" && <div className="grid gap-3 rounded-lg border bg-card p-4">
+          <p className="text-sm text-muted-foreground">Associations help administrators organize existing guide skills. Widget settings and visitor eligibility govern launches.</p>
+          {!skills.length && <p className="text-sm">No guide skills available.</p>}
+          {skills.map(skill => <Label className="flex items-center gap-2" key={skill.id}>
+            <input type="checkbox" checked={draft.skillIds.includes(skill.id)} onChange={event => setDraft({ ...draft, skillIds: event.target.checked ? [...draft.skillIds, skill.id] : draft.skillIds.filter(id => id !== skill.id) })} />{skill.metadata.name}
+          </Label>)}
+        </div>}
+        {tab === "details" && <div className="grid max-w-xl gap-4 rounded-lg border bg-card p-4">
+          <Label className="grid gap-1">Description<Textarea value={draft.description} maxLength={360} onChange={event => setDraft({ ...draft, description: event.target.value })} /></Label>
+          <Label className="grid gap-1">Learning mode<select className={field} value={draft.mode} onChange={event => setDraft({ ...draft, mode: event.target.value as InterfaceDefinition["mode"] })}>
+            <option value="curated">Scan and curate</option><option value="live">Read live</option>
+          </select></Label>
+          <Label className="flex gap-2"><input type="checkbox" checked={draft.liveEnabled} onChange={event => setDraft({ ...draft, liveEnabled: event.target.checked })} />Allow visitors to opt in to live reading</Label>
+          <p className="text-xs text-muted-foreground">Visitors choose screen access in chat. Geo reads approved controls and permitted states when they ask a question.</p>
+          <Label className="grid gap-1">Audience<select className={field} value={draft.audience} onChange={event => setDraft({ ...draft, audience: event.target.value as InterfaceDefinition["audience"] })}>
+            <option value="all">Eligible visitors</option><option value="verified">Verified visitors</option>
+          </select></Label>
+          <Label className="grid gap-1">Suggest a rescan after days<Input type="number" min={1} max={365} value={draft.staleDays} onChange={event => setDraft({ ...draft, staleDays: Number(event.target.value) })} /></Label>
+          <div className="text-xs text-muted-foreground"><p>Approved route {page.route}</p><p>Scan URL {page.launchUrl}</p><p>Last scanned {scanned(page.lastScannedAt)}</p></div>
+        </div>}
+      </fieldset>
+      <div className="mt-5 flex flex-wrap gap-2">
+        {!page.archived && <>
+          <Button disabled={pending || !dirty || draft.elements.some(element => !element.label.trim())} variant="outline" onClick={() => void apply(async () => {
+            adopt(await api.update(pageId, { version: page.version, draft })); setNotice("Draft saved.");
+          })}>Save draft</Button>
+          <Button disabled={pending || !!dirty} onClick={() => void apply(async () => { adopt(await api.approve(pageId, page.version)); setNotice("Revision approved."); })}>Approve revision</Button>
+          <Button variant="ghost" disabled={pending || !!dirty} onClick={() => void apply(async () => adopt(await api.update(pageId, { version: page.version, enabled: !page.enabled })))}>{page.enabled ? "Disable page" : "Enable page"}</Button>
+        </>}
+        <Button variant="ghost" disabled={pending || !!dirty} onClick={() => void apply(async () => adopt(await api.update(pageId, { version: page.version, archived: !page.archived })))}>{page.archived ? "Restore page" : "Archive page"}</Button>
+        {page.archived && <Button variant="outline" disabled={pending} onClick={() => {
+          if (window.confirm("Permanently delete this interface page and its revisions?")) void apply(async () => { await api.remove(pageId); navigate(root); });
+        }}>Delete page</Button>}
+      </div>
+    </>}
+  </>;
+}
