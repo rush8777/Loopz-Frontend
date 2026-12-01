@@ -1,4 +1,4 @@
-import { BookOpen, Ellipsis, UserRoundPen, CheckSquare, ChevronDown, ChevronRight, FileText, Gauge, LayoutTemplate, ListChecks, PanelLeftClose, PanelLeftOpen, Settings, Waypoints, X, GalleryVerticalEnd, CreditCard, MessageSquareText, Pointer, SquareMousePointer, PanelRight, MapPinned, Bot, Globe2, Compass, Workflow, Eye, UsersRound, ChartNoAxesCombined } from "lucide-react";
+import { ArrowLeft, BookOpen, Ellipsis, UserRoundPen, CheckSquare, ChevronDown, FileText, Gauge, LayoutTemplate, ListChecks, PanelLeftClose, PanelLeftOpen, Settings, Waypoints, X, GalleryVerticalEnd, CreditCard, MessageSquareText, Pointer, SquareMousePointer, PanelRight, MapPinned, Bot, Globe2, Compass, Workflow, Eye, UsersRound, ChartNoAxesCombined } from "lucide-react";
 import type { ComponentType } from "react";
 import { matchPath, NavLink, useLocation } from "react-router-dom";
 import { useWorkspace } from "@/auth/WorkspaceContext";
@@ -30,10 +30,10 @@ const SECTIONS: NavSection[] = [
 ];
 
 const EXPERIENCE_ITEMS: NavItem[] = [
+  { label: "Studio", path: "/experiences/themes", icon: Palette },
   { label: "Surveys", path: "/experiences/surveys", icon: ListChecks },
   { label: "Guides", path: "/experiences/guides", icon: Compass },
   { label: "Checklists", path: "/experiences/checklists", icon: CheckSquare },
-  { label: "Themes", path: "/experiences/themes", icon: Palette },
 ];
 
 const geoAgentIcons = { overview: Gauge, skills: Compass, behaviour: Workflow, knowledge: BookOpen, conversations: FileText, appearance: LayoutTemplate };
@@ -71,11 +71,25 @@ export function Sidebar({ onOpenSettings, collapsed = false, onCollapsedChange, 
   const { pathname } = useLocation();
   const experienceActive = [...EXPERIENCE_ITEMS, ...OTHER_EXPERIENCE_ITEMS].some(item => item.path && matchPath({ path: item.path, end: false }, pathname))
     || Boolean(matchPath("/experiences/:experienceId/edit", pathname) || matchPath("/experiences/:experienceId/results", pathname));
-  const [experiencesOpen, setExperiencesOpen] = useState(experienceActive);
   const geoActive = Boolean(geoAgentSection(pathname));
-  const [geoAgentOpen, setGeoAgentOpen] = useState(geoActive);
-  useEffect(() => { if (geoActive) setGeoAgentOpen(true); }, [pathname, geoActive]);
-  useEffect(() => { if (experienceActive) setExperiencesOpen(true); }, [pathname, experienceActive]);
+  const [focusedSection, setFocusedSection] = useState<"agent" | "experiences" | null>(() => geoActive ? "agent" : experienceActive ? "experiences" : null);
+  useEffect(() => {
+    if (geoActive) setFocusedSection("agent");
+    else if (experienceActive) setFocusedSection("experiences");
+  }, [pathname, experienceActive, geoActive]);
+
+  const navItem = (item: NavItem, compact: boolean, onNavigate?: () => void, nested = false) => {
+    const Icon = item.icon;
+    return item.disabled || !item.path ? (
+      <div key={item.label} title={compact ? item.label : undefined} className={cn("flex h-8 items-center rounded-lg text-[13px] text-[#141414]/35", compact ? "justify-center" : "gap-2 px-2")} aria-disabled="true">
+        <Icon className="size-4" />{!compact && <><span className="flex-1">{item.label}</span><span className="rounded border border-white/50 px-1 text-[10px]">Soon</span></>}
+      </div>
+    ) : (
+      <NavLink key={item.path} end={nested} to={item.path} onClick={onNavigate} aria-label={compact ? item.label : undefined} title={compact ? item.label : undefined} className={({ isActive }) => cn("flex h-8 items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2", isActive && "bg-[#eff6ff]/80 font-medium text-[#1d4ed8] shadow-[0_1px_2px_rgba(59,130,246,0.15)]")}>
+        <Icon className="size-4" />{!compact && item.label}
+      </NavLink>
+    );
+  };
 
   const content = (compact: boolean, mobile: boolean) => (
     <aside className={cn("relative flex h-full flex-col overflow-hidden border-r border-white/30 transition-[padding] duration-200", compact ? "p-2" : "p-3")}>
@@ -88,41 +102,29 @@ export function Sidebar({ onOpenSettings, collapsed = false, onCollapsedChange, 
         {!compact && <button type="button" onClick={() => onOpenSettings("sites")} aria-label="Select site" className="flex min-w-0 items-center gap-1.5 text-left text-sm font-medium text-[#141414] transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20"><span className="truncate">{currentSite?.name ?? "Select site"}</span><ChevronDown className="size-3.5 shrink-0 text-[#474747]" /></button>}
         {mobile ? <Button variant="ghost" size="icon" className="ml-auto lg:hidden" onClick={onMobileClose} aria-label="Close navigation"><X /></Button> : <Button variant="ghost" size="icon" className={cn("hidden text-[#474747] hover:bg-white/50 lg:inline-flex", compact ? "size-6" : "ml-auto size-8")} onClick={() => onCollapsedChange?.(!collapsed)} aria-label={compact ? "Expand navigation" : "Collapse navigation"}>{compact ? <PanelLeftOpen /> : <PanelLeftClose />}</Button>}
       </div>
-      <nav onScroll={handleScroll} className={cn("sidebar-scrollbar relative mt-5 flex-1 overflow-y-auto", compact ? "space-y-4" : "space-y-5", isScrolling && "is-scrolling")} aria-label="Main navigation">
-        {SECTIONS.map((section) => (
+      <nav onScroll={handleScroll} className={cn("sidebar-scrollbar relative mt-5 flex-1 overflow-y-auto", compact ? "space-y-4" : "space-y-5", isScrolling && "is-scrolling")} aria-label={focusedSection ? `${focusedSection === "agent" ? "Agent" : "Experiences"} navigation` : "Main navigation"}>
+        {focusedSection ? <>
+          <button type="button" onClick={() => setFocusedSection(null)} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] font-medium text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")} aria-label={compact ? "Back to main navigation" : undefined} title={compact ? "Back to main navigation" : undefined}>
+            <ArrowLeft className="size-4" />{!compact && "All navigation"}
+          </button>
+          {!compact && <div className="pt-3 text-[10px] font-semibold uppercase text-[#474747]/70">{focusedSection === "agent" ? "Agent" : "Experiences"}</div>}
+          <div className="space-y-0.5">
+            {focusedSection === "agent"
+              ? geoAgentPages.filter(item => item.id !== "knowledge" || isAdmin).map(item => navItem({ label: item.label, path: item.path, icon: geoAgentIcons[item.id] }, compact, onMobileClose, true))
+              : <>{EXPERIENCE_ITEMS.map(item => navItem(item, compact, onMobileClose))}{!compact && <div className="px-2 pt-4 text-[10px] font-semibold uppercase text-[#474747]/70">More experiences</div>}{OTHER_EXPERIENCE_ITEMS.map(item => navItem(item, compact, onMobileClose))}</>}
+          </div>
+        </> : SECTIONS.map((section) => (
           <div key={section.label}>
             {!compact && <div className="mb-1 px-2 text-[10px] font-semibold uppercase text-[#474747]/70">{section.label}</div>}
             <div className="space-y-0.5">
-              {section.items.filter(item => !item.adminOnly || isAdmin).map((item) => {
-                const Icon = item.icon;
-                return item.disabled || !item.path ? (
-                  <div key={item.label} title={compact ? item.label : undefined} className={cn("flex h-8 items-center rounded-lg text-[13px] text-[#141414]/35", compact ? "justify-center" : "gap-2 px-2")} aria-disabled="true">
-                    <Icon className="size-4" />{!compact && <><span className="flex-1">{item.label}</span><span className="rounded border border-white/50 px-1 text-[10px]">Soon</span></>}
-                  </div>
-                ) : (
-                  <NavLink key={item.path} to={item.path} onClick={onMobileClose} aria-label={compact ? item.label : undefined} title={compact ? item.label : undefined} className={({ isActive }) => cn("flex h-8 items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2", isActive && "bg-[#eff6ff]/80 font-medium text-[#1d4ed8] shadow-[0_1px_2px_rgba(59,130,246,0.15)]")}>
-                    <Icon className="size-4" />{!compact && item.label}
-                  </NavLink>
-                );
-              })}
+              {section.items.filter(item => !item.adminOnly || isAdmin).map(item => navItem(item, compact, onMobileClose))}
               {section.label === "AI Adoption" && <div>
-                <button type="button" onClick={() => setGeoAgentOpen(open => !open)} aria-expanded={geoAgentOpen} aria-label={compact ? "Agent" : undefined} title={compact ? "Agent" : undefined} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")}>
-                  <Bot className="size-4" />{!compact && <><span className="flex-1 text-left">Agent</span><ChevronRight className={cn("size-3.5 transition-transform duration-200", geoAgentOpen && "rotate-90")} /></>}
+                <button type="button" onClick={() => setFocusedSection("agent")} aria-label={compact ? "Agent" : undefined} title={compact ? "Agent" : undefined} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")}>
+                  <Bot className="size-4" />{!compact && <><span className="flex-1 text-left">Agent</span><ChevronDown className="size-3.5 -rotate-90" /></>}
                 </button>
-                {geoAgentOpen && geoAgentPages.filter(item => item.id !== "knowledge" || isAdmin).map(item => {
-                  const Icon = geoAgentIcons[item.id];
-                  return <NavLink key={item.path} end to={item.path} onClick={onMobileClose} aria-label={compact ? `Geo Agent ${item.label}` : undefined} title={compact ? item.label : undefined} className={({ isActive }) => cn("flex h-8 items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2 pl-5", isActive && "bg-[#eff6ff]/80 font-medium text-[#1d4ed8] shadow-[0_1px_2px_rgba(59,130,246,0.15)]")}><Icon className="size-4" />{!compact && item.label}</NavLink>;
-                })}
-                <button type="button" onClick={() => setExperiencesOpen(open => !open)} aria-expanded={experiencesOpen} aria-label={compact ? "Experiences" : undefined} title={compact ? "Experiences" : undefined} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")}>
-                  <LayoutTemplate className="size-4" />{!compact && <><span className="flex-1 text-left">Experiences</span><ChevronRight className={cn("size-3.5 transition-transform duration-200", experiencesOpen && "rotate-90")} /></>}
+                <button type="button" onClick={() => setFocusedSection("experiences")} aria-label={compact ? "Experiences" : undefined} title={compact ? "Experiences" : undefined} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")}>
+                  <LayoutTemplate className="size-4" />{!compact && <><span className="flex-1 text-left">Experiences</span><ChevronDown className="size-3.5 -rotate-90" /></>}
                 </button>
-                {experiencesOpen && <div className={cn("space-y-0.5", !compact && "pl-3")}>
-                  {EXPERIENCE_ITEMS.map(item => {
-                    const Icon = item.icon;
-                    return <NavLink key={item.path} to={item.path!} onClick={onMobileClose} aria-label={compact ? item.label : undefined} title={compact ? item.label : undefined} className={({ isActive }) => cn("flex h-8 items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2", isActive && "bg-[#eff6ff]/80 font-medium text-[#1d4ed8] shadow-[0_1px_2px_rgba(59,130,246,0.15)]")}><Icon className="size-4" />{!compact && item.label}</NavLink>;
-                  })}
-                  <OtherExperiencesMenu compact={compact} onNavigate={onMobileClose} />
-                </div>}
               </div>}
             </div>
           </div>
