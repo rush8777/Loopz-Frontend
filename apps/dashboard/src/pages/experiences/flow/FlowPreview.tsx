@@ -90,3 +90,38 @@ export function FlowPreview({ payload, label }: { payload: string; label: string
     </div>
   );
 }
+
+export function SurveyPreview({ experience, definition, stepId }: {
+  experience: Experience; definition: ExperienceDefinition; stepId?: string;
+}) {
+  const iframe = useRef<HTMLIFrameElement>(null);
+  const renderId = useRef(0);
+  const [loaded, setLoaded] = useState(false);
+  const [state, setState] = useState("Loading survey preview…");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!loaded) return;
+    const id = ++renderId.current;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframe.current?.contentWindow || event.data?.type !== "movcues:theme-preview-rendered" || event.data.renderId !== id) return;
+      window.clearTimeout(timeout);
+      setState("");
+    };
+    const timeout = window.setTimeout(() => setState("Survey preview unavailable."), 9000);
+    window.addEventListener("message", onMessage);
+    iframe.current?.contentWindow?.postMessage({
+      type: "movcues:theme-preview", interactive: true, renderId: id,
+      sample: { id: experience.id, versionId: "survey-preview", kind: "widget", widgetType: "survey", definition, priority: 0, stepId },
+    }, "*");
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.clearTimeout(timeout);
+    };
+  }, [loaded, definition, experience.id, stepId, attempt]);
+  return <div>
+    {state && <p role="status" className="mb-2 text-sm text-muted-foreground">{state}</p>}
+    <iframe ref={iframe} sandbox="allow-scripts" title="Interactive survey preview" className="h-[min(60dvh,520px)] w-full rounded-md border"
+      srcDoc={frameDocument} onLoad={() => setLoaded(true)}/>
+    <button type="button" className="mt-2 text-sm text-primary" onClick={() => { setState("Loading survey preview…"); setAttempt(value => value + 1); }}>Restart preview</button>
+  </div>;
+}

@@ -8,7 +8,7 @@ import { GeoAgentDashboard } from "./GeoAgentDashboard";
 import { geoAgentPages } from "@/lib/geoAgentNavigation";
 
 const api = vi.hoisted(() => ({
-  list: vi.fn(), create: vi.fn(), update: vi.fn(), publish: vi.fn(), pause: vi.fn(), segments: vi.fn(), sources: vi.fn(), skills: vi.fn(), metrics: vi.fn(),
+  list: vi.fn(), create: vi.fn(), update: vi.fn(), publish: vi.fn(), pause: vi.fn(), segments: vi.fn(), sources: vi.fn(), skills: vi.fn(), metrics: vi.fn(), preview: vi.fn(),
 }));
 const workspace = vi.hoisted(() => ({ orgId: "org", siteId: "site-a", role: "OWNER" }));
 
@@ -21,7 +21,7 @@ vi.mock("@/api/knowledge", () => ({ knowledgeApi: () => ({ list: api.sources }) 
 vi.mock("@/api/agentSkills", async importOriginal => ({
   ...await importOriginal<typeof import("@/api/agentSkills")>(), agentSkills: () => ({ list: api.skills }),
 }));
-vi.mock("@/api/geoAgent", () => ({ getGeoAgentMetrics: api.metrics, previewGeoAgent: vi.fn() }));
+vi.mock("@/api/geoAgent", () => ({ getGeoAgentMetrics: api.metrics, previewGeoAgent: api.preview }));
 
 const time = "2026-01-01T00:00:00.000Z";
 
@@ -87,6 +87,60 @@ it("opens the agent created by another administrator and keeps setup hidden from
   view.rerender(page());
   expect(await screen.findByText("A workspace administrator can set up the assistant for this site.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Set up Geo Agent" })).toBeNull();
+});
+
+it("previews the draft launcher text and toggles the chat with keyboard focus", async () => {
+  api.list.mockResolvedValue({ experiences: [agent("a", "Billing")] });
+  api.preview.mockResolvedValue({ message: "Open Billing for your invoices.", citations: [] });
+  render(page("/experiences/geo-agents/appearance"));
+
+  const style = await screen.findByLabelText("Launcher style");
+  fireEvent.change(style, { target: { value: "label" } });
+  fireEvent.change(screen.getByLabelText("Launcher label"), { target: { value: "Help with billing" } });
+  const preview = within(screen.getByRole("region", { name: "Widget preview" }));
+  const collapse = preview.getByRole("button", { name: "Collapse chat preview" });
+  expect(preview.getByRole("link", { name: "Movcues" })).toHaveAttribute("href", "https://movcues.com/");
+  fireEvent.click(collapse);
+  const launcher = preview.getByRole("button", { name: "Help with billing · Chat with Billing" });
+  expect(launcher).toHaveTextContent("Help with billing");
+  expect(launcher).toHaveAttribute("aria-expanded", "false");
+  expect(launcher).toHaveFocus();
+  fireEvent.click(launcher);
+  expect(launcher).toHaveAttribute("inert");
+  const input = preview.getByRole("textbox", { name: "Preview question" });
+  expect(input).toHaveFocus();
+  fireEvent.change(input, { target: { value: "Where are my invoices?" } });
+  fireEvent.click(preview.getByRole("button", { name: "Ask" }));
+  expect(await preview.findByText("Open Billing for your invoices.")).toBeVisible();
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(launcher).toHaveFocus();
+});
+
+it("uses the overview as a hub for live preview and agent settings", async () => {
+  const billing = agent("a", "Billing");
+  api.list.mockResolvedValue({ experiences: [billing] });
+  const view = render(page());
+
+  const manage = within(await screen.findByRole("navigation", { name: "Manage agent" }));
+  expect(within(screen.getByRole("region", { name: "Widget preview" })).getByRole("textbox", { name: "Preview question" })).toBeVisible();
+  for (const item of geoAgentPages.filter(item => item.id !== "overview")) {
+    expect(manage.getByRole("link", { name: item.label })).toHaveAttribute("href", item.path);
+  }
+  expect(manage.getByRole("link", { name: "Behaviour" })).toHaveAccessibleDescription(/All pages/);
+
+  fireEvent.click(manage.getByRole("link", { name: "Appearance" }));
+  fireEvent.change(screen.getByLabelText("Assistant name"), { target: { value: "Billing assistant" } });
+  fireEvent.change(screen.getByLabelText("Launcher style"), { target: { value: "label" } });
+  fireEvent.click(screen.getByRole("link", { name: "Geo Agent overview" }));
+  expect(within(screen.getByRole("region", { name: "Widget preview" })).getByText("Billing assistant")).toBeVisible();
+  expect(within(screen.getByRole("navigation", { name: "Manage agent" })).getByRole("link", { name: "Appearance" })).toHaveAccessibleDescription(/Icon \+ text/);
+  expect(api.update).not.toHaveBeenCalled();
+
+  workspace.role = "VIEWER";
+  view.rerender(page());
+  const readOnlyManage = within(screen.getByRole("navigation", { name: "Manage agent" }));
+  expect(readOnlyManage.queryByRole("link", { name: "Knowledge" })).toBeNull();
+  expect(readOnlyManage.getByRole("link", { name: "Conversations" })).toHaveAccessibleDescription(/Admin access/);
 });
 
 it("selects a stable primary without exposing legacy agents and ignores responses from a previous site", async () => {

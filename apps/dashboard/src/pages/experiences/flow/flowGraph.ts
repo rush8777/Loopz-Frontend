@@ -138,6 +138,10 @@ function branchRuleError(survey: SurveyConfig, index: number, rule: SurveyBranch
   const question = survey.steps[index].questions.find(item => item.id === rule.questionId);
   if (!question) return "Select a question on this slide.";
   if (!forwardDestination(survey, index, rule.nextStepId)) return "Choose a later slide or Submit.";
+  return surveyConditionError(question, rule);
+}
+
+export function surveyConditionError(question: SurveyQuestion, rule: SurveyBranchRule): string | undefined {
   if (!validOperators(question).includes(rule.operator)) return "Choose a condition supported by this question.";
   if (rule.operator === "answered") return rule.value === undefined ? undefined : "Answered conditions have no comparison value.";
   if ("options" in question) return question.options.some(option => option.id === rule.value) ? undefined : "Select an existing answer option.";

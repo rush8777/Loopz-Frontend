@@ -1,6 +1,6 @@
 import { apiRequest } from "./client";
 import type { SkillRegistration } from "./agentSkills";
-import type { BuilderMode, Experience, ExperienceAnalytics, ExperienceDefinition, ExperienceKind, ExperienceTargeting, GuideStep, SurveyStep, SurveyResponseRecord, ExperienceWidgetType, WidgetType } from "../types/experiences";
+import type { BuilderMode, Experience, ExperienceAnalytics, ExperienceDefinition, ExperienceKind, ExperienceTargeting, GuideStep, SurveyConfig, SurveyStep, SurveyResponseRecord, ExperienceWidgetType, WidgetType } from "../types/experiences";
 export type VisualPresetId = "minimal" | "modern" | "soft" | "dark";
 export interface ExperienceTemplateSummary { id: string; version: 1; category: "widget" | "guide" | "survey" | "checklist"; widgetType?: WidgetType; name: string; description: string; accent: string; surface: string; preset: VisualPresetId }
 export interface CreateExperienceInput { kind: ExperienceKind; widgetType?: ExperienceWidgetType | null; builderMode: BuilderMode; guidePattern?: "anchored_card" | "modal"; guideCreation?: "guided_capture"; name: string; buildPageId?: string | null; buildUrl?: string | null; template: string; theme?: { source: "template" | "site" } | { source: "preset"; preset: VisualPresetId } | { source: "saved"; presetId: string }; useBuildPageAsTarget: boolean }
@@ -27,3 +27,7 @@ export function listExperienceAnalytics(orgId: string, siteId: string, query?: {
 export function getExperienceAnalytics(orgId: string, siteId: string, id: string, query?: { since?: string; until?: string }) { return apiRequest<ExperienceAnalytics>(`${base(orgId, siteId)}/${id}/analytics`, { query }); }
 export interface SurveyResponseQuery { since?: string; until?: string; limit?: number; offset?: number; status?: "submitted" | "abandoned" | "started"; identityType?: "identified" | "anonymous"; versionId?: string; questionId?: string; answer?: string; ratingMin?: number; ratingMax?: number; npsCategory?: "promoter" | "passive" | "detractor" }
 export function listSurveyResponses(orgId: string, siteId: string, id: string, query?: SurveyResponseQuery) { return apiRequest<{ responses: SurveyResponseRecord[]; total: number; limit: number; offset: number }>(`${base(orgId, siteId)}/${id}/responses`, { query: query as Record<string, string | number | undefined> | undefined }); }
+
+export function proposeSurvey(orgId: string, siteId: string, id: string, revision: number, prompt: string) {
+  return apiRequest<{ survey: SurveyConfig }>(`${base(orgId, siteId)}/${id}/survey-proposal`, { method: "POST", body: { revision, prompt } });
+}

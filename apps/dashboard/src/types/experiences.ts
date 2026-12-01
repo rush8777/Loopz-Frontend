@@ -1,3 +1,4 @@
+import type { VisualThemeState } from "./themes";
 import type { GeoAgentDefinition } from "./geoAgent";
 import type { PageRule } from "./api";
 export type ExperienceKind = "guide" | "widget" | "checklist";
@@ -51,9 +52,9 @@ export type SurveyQuestion =
 export interface SurveyBranchRule { questionId: string; operator: "equals" | "not_equals" | "includes" | "gte" | "lte" | "answered"; value?: string | number; nextStepId: string }
 export interface SurveyBranching { rules: SurveyBranchRule[]; defaultNextStepId?: string }
 export interface SurveyStep { branching?: SurveyBranching; id: string; content: { heading: string; body: string }; questions: SurveyQuestion[]; builder?: WidgetBuilderState; size?: ExperienceSize; behavior?: { layer?: ExperienceLayer } }
-export interface SurveyConfig { steps: SurveyStep[]; showProgress: boolean; allowBack: boolean; submitLabel: string }
+export interface SurveyConfig { presentation?: "structured"; instructions?: string; steps: SurveyStep[]; showProgress: boolean; allowBack: boolean; submitLabel: string }
 export type ExperienceDefinition =
-  | { content: ExperienceContent; design: ExperienceDesign; behavior: ExperienceBehavior; builder?: WidgetBuilderState; target?: ExperienceTarget; targeting: ExperienceTargeting; survey?: SurveyConfig }
+  | { content: ExperienceContent; design: ExperienceDesign; behavior: ExperienceBehavior; builder?: WidgetBuilderState; target?: ExperienceTarget; targeting: ExperienceTargeting; survey?: SurveyConfig; visualTheme?: VisualThemeState }
   | { steps: GuideStep[]; design: ExperienceDesign; behavior?: { layer?: ExperienceLayer }; targeting: ExperienceTargeting }
   | ChecklistExperienceDefinition
   | GeoAgentDefinition;

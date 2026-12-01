@@ -32,7 +32,6 @@ import type {
   GuideAdvance,
   GuideStep,
   GuideStepPattern,
-  SurveyQuestion,
   SurveyStep,
   WidgetType,
 } from "../../types/experiences";
@@ -72,6 +71,7 @@ import { ReviewPublishDialog } from "../../components/experiences/publish/Review
 import { AdvancedFrequencyControls } from "../../components/experiences/AdvancedFrequencyControls";
 import { SaveExperienceTemplate } from "./SaveExperienceTemplate";
 import { AnchoredCardBehaviorEditor, BackdropBehaviorEditor } from "./ExperienceBehaviorFields";
+import { createSurveyQuestion } from "../../components/experiences/surveyQuestions";
 import { guideStepPage } from "./flow/flowGraph";
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -119,6 +119,8 @@ const blankSurveyStep = (): SurveyStep => ({
   questions: [],
 });
 
+const SurveyStepCanvasChip = lazy(() => import("./LegacySurveyControls").then(module => ({ default: module.SurveyStepCanvasChip })));
+const SurveyQuestionPanel = lazy(() => import("./LegacySurveyControls").then(module => ({ default: module.SurveyQuestionPanel })));
 const GeoAgentEditor = lazy(() => import("./GeoAgentEditor").then(module => ({ default: module.GeoAgentEditor })));
 const ExperienceFlowCanvas = lazy(() => import("./flow/ExperienceFlowCanvas").then(module => ({ default: module.ExperienceFlowCanvas })));
 
@@ -266,8 +268,9 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
         );
         const expectedRevision = revision.current;
         const serverDraft = lastServer.current?.draftVersion?.definition;
+        const structuredSurvey = isWidgetDefinition(snapshot) && snapshot.survey?.presentation === "structured";
         let flow: NonNullable<Parameters<typeof experiencesApi.updateExperience>[3]["settings"]>["flow"];
-        if (experience.builderMode === "onsite" && serverDraft) {
+        if (!structuredSurvey && experience.builderMode === "onsite" && serverDraft) {
           if (isGuideDefinition(snapshot) && isGuideDefinition(serverDraft) && JSON.stringify(snapshot.steps) !== JSON.stringify(serverDraft.steps)) {
             const savedSteps = new Set(serverDraft.steps.map(step => step.id));
             flow = {
@@ -283,7 +286,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
           }
         }
         const input =
-          experience.builderMode === "onsite"
+          experience.builderMode === "onsite" && !structuredSurvey
             ? {
                 revision: expectedRevision,
                 settings: { targeting: snapshot.targeting, ...(flow ? { flow } : {}) },
@@ -790,6 +793,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
       siteId={currentSite.id} segments={segments} editable={currentOrg.role === "ADMIN" || currentOrg.role === "OWNER"} /></Suspense>;
   }
   if (experience.widgetType === "geo_agent") return <ErrorNotice>Geo Agent configuration is unavailable.</ErrorNotice>;
+  const structuredSurvey = survey?.presentation === "structured";
   const canSaveTemplate = experience.builderMode === "onsite" && !experience.guidedCapturePending
     && (currentOrg.role === "OWNER" || currentOrg.role === "ADMIN");
   const openTemplate = async () => {
@@ -809,9 +813,21 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
         editable={currentOrg.role === "ADMIN" || currentOrg.role === "OWNER"}
         onOpenLive={stepId => void openLive(undefined, stepId)} onOpenSettings={openSettings}
         onSelectStep={stepId => { flowStepId.current = stepId; }}
+        onProposeSurvey={structuredSurvey ? async prompt => {
+          const item = await flush();
+          if (!item.draftVersion) throw new Error("Save the survey before generating a proposal.");
+          const proposal = await experiencesApi.proposeSurvey(currentOrg.orgId, currentSite.id, experience.id, item.draftVersion.revision, prompt);
+          return proposal.survey;
+        } : undefined}
         onChange={next => mutate(draft => {
           if (isGuideDefinition(draft) && isGuideDefinition(next)) draft.steps = next.steps;
-          if (isWidgetDefinition(draft) && isWidgetDefinition(next) && next.survey) draft.survey = next.survey;
+          if (isWidgetDefinition(draft) && isWidgetDefinition(next) && next.survey) {
+            draft.survey = next.survey;
+            if (structuredSurvey) {
+              draft.visualTheme = next.visualTheme;
+              draft.behavior = next.behavior;
+            }
+          }
         })}
         onCreateGuideStep={pattern => {
           const next = createGuideStep(pattern);
@@ -867,7 +883,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
         />
       </>
     );
-  const showFlow = experience.builderMode === "onsite" || legacyFlowOpen;
+  const showFlow = structuredSurvey || experience.builderMode === "onsite" || legacyFlowOpen;
   if (!content && !showFlow)
     return (
       <div className="text-sm text-muted-foreground">Loading experience...</div>
@@ -904,7 +920,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
                 {headerStatus}
               </span>
             </div>
-            {experience.builderMode === "grapesjs" && <Button variant="outline" size="sm" onClick={() => {
+            {!structuredSurvey && experience.builderMode === "grapesjs" && <Button variant="outline" size="sm" onClick={() => {
               flushActiveBuilder();
               flowStepId.current = undefined;
               setActivePanel(null);
@@ -925,7 +941,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
             )}
             <Button
               aria-label={
-                experience.guidedCapturePending ? "Resume Guided Capture" : experience.builderMode === "onsite"
+                structuredSurvey ? "Preview on site" : experience.guidedCapturePending ? "Resume Guided Capture" : experience.builderMode === "onsite"
                   ? "Open on-site builder"
                   : "Open live editor"
               }
@@ -935,7 +951,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
             >
               <ExternalLink />{" "}
               <span className="hidden sm:inline">
-                {experience.guidedCapturePending ? "Resume Guided Capture" : experience.builderMode === "onsite"
+                {structuredSurvey ? "Preview on site" : experience.guidedCapturePending ? "Resume Guided Capture" : experience.builderMode === "onsite"
                   ? "Open on-site builder"
                   : "Open live editor"}
               </span>
@@ -1036,14 +1052,14 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
                   design={surveyDesign!}
                   surveyQuestions={surveyStep!.questions}
                   canvasOverlay={
-                    <SurveyStepCanvasChip
+                    <Suspense fallback={null}><SurveyStepCanvasChip
                       steps={survey.steps}
                       selectedStep={selectedStep}
                       onSelect={selectSurveyStep}
                       onMove={moveSurveyStep}
                       onRemove={removeSurveyStep}
                       onAdd={addSurveyStep}
-                    />
+                    /></Suspense>
                   }
                   onSurveyQuestionSelect={(questionId) => {
                     setSelectedQuestionId(questionId);
@@ -1070,12 +1086,12 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
                           </Button>
                         </header>
                         <div className="movcues-survey-canvas-inspector__body">
-                          <SurveyQuestionPanel
+                          <Suspense fallback={null}><SurveyQuestionPanel
                             questions={surveyStep!.questions}
                             selectedQuestionId={selectedQuestionId}
                             onSelect={setSelectedQuestionId}
                             onAdd={() => {
-                              const question = makeQuestion("short_text");
+                              const question = createSurveyQuestion("short_text");
                               mutate((draft) => {
                                 if (isWidgetDefinition(draft) && draft.survey)
                                   draft.survey.steps[
@@ -1091,7 +1107,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
                                     questions;
                               })
                             }
-                          />
+                          /></Suspense>
                         </div>
                       </>
                     ) : undefined
@@ -1707,106 +1723,6 @@ function GuideStepCanvasChip({
     </nav>
   );
 }
-function SurveyStepCanvasChip({
-  steps,
-  selectedStep,
-  onSelect,
-  onMove,
-  onRemove,
-  onAdd,
-}: {
-  steps: SurveyStep[];
-  selectedStep: number;
-  onSelect: (index: number) => void;
-  onMove: (index: number, delta: -1 | 1) => void;
-  onRemove: (index: number) => void;
-  onAdd: () => void;
-}) {
-  const selected = steps[selectedStep];
-  return (
-    <nav className="movcues-guide-step-chip" aria-label="Survey step controls">
-      <span className="movcues-guide-step-chip__label">Slides</span>
-      <div
-        className="movcues-guide-step-chip__steps"
-        role="group"
-        aria-label="Survey slides"
-      >
-        {steps.map((item, index) => (
-          <button
-            key={item.id}
-            type="button"
-            className={
-              index === selectedStep
-                ? "movcues-guide-step-chip__step movcues-guide-step-chip__step--active"
-                : "movcues-guide-step-chip__step"
-            }
-            aria-current={index === selectedStep ? "step" : undefined}
-            aria-label={`${index + 1} ${item.content.heading.trim() || `Slide ${index + 1}`}`}
-            title={item.content.heading.trim() || `Slide ${index + 1}`}
-            onClick={() => onSelect(index)}
-          >
-            {index + 1}
-          </button>
-        ))}
-      </div>
-      <span className="movcues-guide-step-chip__divider" aria-hidden="true" />
-      <span
-        className="movcues-guide-step-chip__title"
-        title={selected?.content.heading}
-      >
-        {selected?.content.heading.trim() || `Slide ${selectedStep + 1}`}
-      </span>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="movcues-guide-step-chip__action"
-            aria-label={`Actions for slide ${selectedStep + 1}`}
-          >
-            <MoreHorizontal />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            disabled={selectedStep === 0}
-            onSelect={() => onMove(selectedStep, -1)}
-          >
-            <ArrowUp />
-            Move up
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={selectedStep === steps.length - 1}
-            onSelect={() => onMove(selectedStep, 1)}
-          >
-            <ArrowDown />
-            Move down
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="text-destructive"
-            disabled={steps.length === 1}
-            onSelect={() => onRemove(selectedStep)}
-          >
-            <Trash2 />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="movcues-guide-step-chip__action"
-        aria-label="Add slide"
-        onClick={onAdd}
-      >
-        <Plus />
-      </Button>
-    </nav>
-  );
-}
 function FloatingPanel({
   open,
   title,
@@ -1840,257 +1756,6 @@ function FloatingPanel({
       </header>
       <div className="grid gap-4 overflow-y-auto p-4">{children}</div>
     </section>
-  );
-}
-function SurveyQuestionPanel({
-  questions,
-  selectedQuestionId,
-  onSelect,
-  onAdd,
-  onChange,
-}: {
-  questions: SurveyQuestion[];
-  selectedQuestionId: string | null;
-  onSelect: (id: string | null) => void;
-  onAdd: () => void;
-  onChange: (questions: SurveyQuestion[]) => void;
-}) {
-  const [draggedId, setDraggedId] = useState<string | null>(null);
-  const selected =
-    questions.find((question) => question.id === selectedQuestionId) ??
-    questions[0];
-  const update = (transform: (question: SurveyQuestion) => SurveyQuestion) => {
-    if (!selected) return;
-    onChange(
-      questions.map((question) =>
-        question.id === selected.id ? transform(question) : question,
-      ),
-    );
-  };
-  const moveTo = (targetId: string) => {
-    if (!draggedId || draggedId === targetId) return;
-    const from = questions.findIndex((question) => question.id === draggedId);
-    const to = questions.findIndex((question) => question.id === targetId);
-    if (from < 0 || to < 0) return;
-    const next = [...questions];
-    const [question] = next.splice(from, 1);
-    next.splice(to, 0, question);
-    onChange(next);
-  };
-  if (!selected)
-    return (
-      <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
-        Select a question on the canvas, or add one from the Questions menu.
-      </div>
-    );
-  return (
-    <div className="grid gap-4">
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Question order
-          </span>
-          <Button
-            type="button"
-            size="icon"
-            variant="outline"
-            className="size-7"
-            aria-label="Add question"
-            title="Add question"
-            onClick={onAdd}
-          >
-            <Plus />
-          </Button>
-        </div>
-        <div className="movcues-survey-question-list">
-          {questions.map((question, index) => (
-            <button
-              key={question.id}
-              type="button"
-              draggable
-              onDragStart={() => setDraggedId(question.id)}
-              onDragEnd={() => setDraggedId(null)}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={() => {
-                moveTo(question.id);
-                setDraggedId(null);
-              }}
-              onClick={() => onSelect(question.id)}
-              className={`flex min-h-9 items-center gap-2 rounded-md border px-2 text-left text-sm ${question.id === selected.id ? "border-primary bg-primary/5" : "border-transparent hover:bg-muted"}`}
-              aria-label={`Question ${index + 1}: ${question.label}. Drag to reorder`}
-            >
-              <span className="text-muted-foreground" aria-hidden="true">
-                ⋮⋮
-              </span>
-              <span className="w-4 text-xs text-muted-foreground">
-                {index + 1}
-              </span>
-              <span className="truncate">
-                {question.label || "Untitled question"}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="grid gap-3 border-t pt-4">
-        <Label>
-          Type
-          <select
-            value={selected.type}
-            onChange={(event) =>
-              update((question) =>
-                changeQuestionType(
-                  question,
-                  event.target.value as SurveyQuestion["type"],
-                ),
-              )
-            }
-          >
-            <option value="single_choice">Single choice</option>
-            <option value="multiple_choice">Multiple choice</option>
-            <option value="short_text">Short text</option>
-            <option value="long_text">Long text</option>
-            <option value="rating">Rating</option>
-            <option value="nps">NPS</option>
-          </select>
-        </Label>
-        <Label>
-          Question
-          <Input
-            value={selected.label}
-            maxLength={500}
-            onChange={(event) =>
-              update((question) => ({ ...question, label: event.target.value }))
-            }
-          />
-        </Label>
-        <label className="flex gap-2">
-          <Switch
-            checked={selected.required ?? false}
-            onCheckedChange={(checked) =>
-              update((question) => ({ ...question, required: checked }))
-            }
-          />
-          Required
-        </label>
-        {(selected.type === "single_choice" ||
-          selected.type === "multiple_choice") && (
-          <div className="grid gap-2">
-            <span className="text-sm font-medium">Options</span>
-            {selected.options.map((option, optionIndex) => (
-              <Input
-                key={option.id}
-                aria-label={`Option ${optionIndex + 1}`}
-                value={option.label}
-                maxLength={200}
-                onChange={(event) =>
-                  update((question) =>
-                    "options" in question
-                      ? {
-                          ...question,
-                          options: question.options.map((item) =>
-                            item.id === option.id
-                              ? { ...item, label: event.target.value }
-                              : item,
-                          ),
-                        }
-                      : question,
-                  )
-                }
-              />
-            ))}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                update((question) =>
-                  "options" in question
-                    ? {
-                        ...question,
-                        options: [
-                          ...question.options,
-                          {
-                            id: uniqueId("option"),
-                            label: `Option ${question.options.length + 1}`,
-                          },
-                        ],
-                      }
-                    : question,
-                )
-              }
-            >
-              Add option
-            </Button>
-          </div>
-        )}
-        {(selected.type === "short_text" || selected.type === "long_text") && (
-          <Label>
-            Placeholder
-            <Input
-              value={selected.placeholder ?? ""}
-              maxLength={500}
-              onChange={(event) =>
-                update((question) =>
-                  question.type === "short_text" ||
-                  question.type === "long_text"
-                    ? { ...question, placeholder: event.target.value }
-                    : question,
-                )
-              }
-            />
-          </Label>
-        )}
-        {selected.type === "rating" && (
-          <div className="grid grid-cols-2 gap-3">
-            <Label>
-              Minimum
-              <Input
-                type="number"
-                value={selected.min}
-                onChange={(event) =>
-                  update((question) =>
-                    question.type === "rating"
-                      ? { ...question, min: Number(event.target.value) }
-                      : question,
-                  )
-                }
-              />
-            </Label>
-            <Label>
-              Maximum
-              <Input
-                type="number"
-                value={selected.max}
-                onChange={(event) =>
-                  update((question) =>
-                    question.type === "rating"
-                      ? { ...question, max: Number(event.target.value) }
-                      : question,
-                  )
-                }
-              />
-            </Label>
-          </div>
-        )}
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="justify-start text-destructive hover:text-destructive"
-          onClick={() => {
-            const next = questions.filter(
-              (question) => question.id !== selected.id,
-            );
-            onChange(next);
-            onSelect(next[0]?.id ?? null);
-          }}
-        >
-          <Trash2 />
-          Delete question
-        </Button>
-      </div>
-    </div>
   );
 }
 function GuideAdvanceEditor({
@@ -2224,325 +1889,6 @@ function GuideAdvanceEditor({
       )}
     </fieldset>
   );
-}
-export function QuestionsEditor({
-  questions,
-  onChange,
-}: {
-  questions: SurveyQuestion[];
-  onChange: (questions: SurveyQuestion[]) => void;
-}) {
-  const update = (
-    index: number,
-    transform: (question: SurveyQuestion) => SurveyQuestion,
-  ) =>
-    onChange(
-      questions.map((question, current) =>
-        current === index ? transform(question) : question,
-      ),
-    );
-  const moveQuestion = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= questions.length) return;
-    const next = [...questions];
-    [next[index], next[target]] = [next[target], next[index]];
-    onChange(next);
-  };
-  return (
-    <div className="grid gap-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="font-medium">Questions on this slide</h3>
-          <p className="text-sm text-muted-foreground">
-            Structured question data drives validation and stored answers.
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => onChange([...questions, makeQuestion("short_text")])}
-        >
-          <Plus />
-          Add question
-        </Button>
-      </div>
-      {questions.length === 0 && (
-        <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
-          No questions on this slide yet.
-        </div>
-      )}
-      {questions.map((question, index) => (
-        <fieldset
-          key={question.id}
-          className="grid gap-3 rounded-lg border p-4"
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">
-              {index + 1}
-            </span>
-            <select
-              aria-label={`Question ${index + 1} type`}
-              className="h-9 flex-1 rounded-md border bg-background px-3 text-sm"
-              value={question.type}
-              onChange={(event) =>
-                update(index, (value) =>
-                  changeQuestionType(
-                    value,
-                    event.target.value as SurveyQuestion["type"],
-                  ),
-                )
-              }
-            >
-              <option value="single_choice">Single choice</option>
-              <option value="multiple_choice">Multiple choice</option>
-              <option value="short_text">Short text</option>
-              <option value="long_text">Long text</option>
-              <option value="rating">Rating</option>
-              <option value="nps">NPS</option>
-            </select>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              aria-label={`Move question ${index + 1} up`}
-              disabled={index === 0}
-              onClick={() => moveQuestion(index, -1)}
-            >
-              <ArrowUp />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              aria-label={`Move question ${index + 1} down`}
-              disabled={index === questions.length - 1}
-              onClick={() => moveQuestion(index, 1)}
-            >
-              <ArrowDown />
-            </Button>
-            <Button
-              type="button"
-              size="icon"
-              variant="outline"
-              aria-label={`Delete question ${index + 1}`}
-              onClick={() =>
-                onChange(questions.filter((_, current) => current !== index))
-              }
-            >
-              <Trash2 />
-            </Button>
-          </div>
-          <Label>
-            Question label
-            <Input
-              value={question.label}
-              maxLength={500}
-              onChange={(event) =>
-                update(index, (value) => ({
-                  ...value,
-                  label: event.target.value,
-                }))
-              }
-            />
-          </Label>
-          <label className="flex gap-2">
-            <Switch
-              checked={question.required ?? false}
-              onCheckedChange={(checked) =>
-                update(index, (value) => ({ ...value, required: checked }))
-              }
-            />
-            Required
-          </label>
-          {(question.type === "single_choice" ||
-            question.type === "multiple_choice") && (
-            <div className="grid gap-2">
-              <span className="text-sm font-medium">Options</span>
-              {question.options.map((option, optionIndex) => (
-                <div key={option.id} className="flex gap-2">
-                  <Input
-                    aria-label={`Option ${optionIndex + 1}`}
-                    value={option.label}
-                    maxLength={200}
-                    onChange={(event) =>
-                      update(index, (value) =>
-                        "options" in value
-                          ? {
-                              ...value,
-                              options: value.options.map((item, current) =>
-                                current === optionIndex
-                                  ? { ...item, label: event.target.value }
-                                  : item,
-                              ),
-                            }
-                          : value,
-                      )
-                    }
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={question.options.length === 1}
-                    onClick={() =>
-                      update(index, (value) =>
-                        "options" in value
-                          ? {
-                              ...value,
-                              options: value.options.filter(
-                                (_, current) => current !== optionIndex,
-                              ),
-                            }
-                          : value,
-                      )
-                    }
-                  >
-                    Remove
-                  </Button>
-                </div>
-              ))}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={question.options.length >= 20}
-                onClick={() =>
-                  update(index, (value) =>
-                    "options" in value
-                      ? {
-                          ...value,
-                          options: [
-                            ...value.options,
-                            {
-                              id: uniqueId("option"),
-                              label: `Option ${value.options.length + 1}`,
-                            },
-                          ],
-                        }
-                      : value,
-                  )
-                }
-              >
-                Add option
-              </Button>
-            </div>
-          )}
-          {(question.type === "short_text" ||
-            question.type === "long_text") && (
-            <>
-              <Label>
-                Placeholder
-                <Input
-                  value={question.placeholder ?? ""}
-                  maxLength={500}
-                  onChange={(event) =>
-                    update(index, (value) =>
-                      value.type === "short_text" || value.type === "long_text"
-                        ? { ...value, placeholder: event.target.value }
-                        : value,
-                    )
-                  }
-                />
-              </Label>
-              <Label>
-                Maximum length
-                <Input
-                  type="number"
-                  min="1"
-                  max="10000"
-                  value={
-                    question.maxLength ??
-                    (question.type === "short_text" ? 250 : 2000)
-                  }
-                  onChange={(event) =>
-                    update(index, (value) =>
-                      value.type === "short_text" || value.type === "long_text"
-                        ? {
-                            ...value,
-                            maxLength: Math.max(
-                              1,
-                              Math.min(10000, Number(event.target.value)),
-                            ),
-                          }
-                        : value,
-                    )
-                  }
-                />
-              </Label>
-            </>
-          )}
-          {question.type === "rating" && (
-            <div className="grid grid-cols-2 gap-3">
-              <Label>
-                Minimum
-                <Input
-                  type="number"
-                  min="0"
-                  max="99"
-                  value={question.min}
-                  onChange={(event) =>
-                    update(index, (value) =>
-                      value.type === "rating"
-                        ? { ...value, min: Number(event.target.value) }
-                        : value,
-                    )
-                  }
-                />
-              </Label>
-              <Label>
-                Maximum
-                <Input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={question.max}
-                  onChange={(event) =>
-                    update(index, (value) =>
-                      value.type === "rating"
-                        ? { ...value, max: Number(event.target.value) }
-                        : value,
-                    )
-                  }
-                />
-              </Label>
-            </div>
-          )}
-        </fieldset>
-      ))}
-    </div>
-  );
-}
-function makeQuestion(type: SurveyQuestion["type"]): SurveyQuestion {
-  const base = {
-    id: uniqueId("question"),
-    label: "New question",
-    required: false,
-  };
-  if (type === "single_choice" || type === "multiple_choice")
-    return {
-      ...base,
-      type,
-      options: [
-        { id: uniqueId("option"), label: "Option 1" },
-        { id: uniqueId("option"), label: "Option 2" },
-      ],
-    };
-  if (type === "short_text")
-    return { ...base, type, placeholder: "Type your answer", maxLength: 250 };
-  if (type === "long_text")
-    return { ...base, type, placeholder: "Tell us more", maxLength: 2000 };
-  if (type === "rating") return { ...base, type, min: 1, max: 5 };
-  return { ...base, type: "nps" };
-}
-function changeQuestionType(
-  question: SurveyQuestion,
-  type: SurveyQuestion["type"],
-): SurveyQuestion {
-  const next = makeQuestion(type);
-  return {
-    ...next,
-    id: question.id,
-    label: question.label,
-    required: question.required,
-  } as SurveyQuestion;
 }
 function LayeringEditor({
   layer,

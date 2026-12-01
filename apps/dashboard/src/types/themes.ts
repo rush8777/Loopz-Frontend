@@ -1,5 +1,5 @@
 export interface ThemeShadow { x: number; y: number; blur: number; spread: number; color: string }
-export type ThemeControl = "primaryButton" | "secondaryButton" | "input" | "selection" | "progress" | "closeButton" | "checklistItem" | "navigation";
+export type ThemeControl = "primaryButton" | "secondaryButton" | "input" | "selection" | "progress" | "closeButton" | "checklistItem" | "navigation" | "validation";
 export interface ThemeControlStyle { radius?: number; minHeight?: number; background?: string; foreground?: string }
 export interface ThemeComponentStyle {
   spacing?: number; radius?: number; buttonRadius?: number; width?: number;
@@ -16,6 +16,7 @@ export interface SiteThemeTokens {
   spacing?: number;
   width?: number;
   motion?: "system" | "off";
+  surfaceFinish?: "glass";
   focusColor?: string;
   shared?: Partial<Record<ThemeControl, ThemeControlStyle>>;
   components?: Partial<Record<ThemeComponent, ThemeComponentStyle>>;
@@ -46,3 +47,13 @@ export type ThemeImportResult =
   | { status: "failed"; reason: "unavailable" | "daily_limit" | "timeout" | "provider_error" | "invalid_design"; fallback: SiteThemeTokens };
 export type ThemeEditScope = "auto" | "theme" | "foundation" | ThemeComponent | ThemeControl;
 export type ThemeProposal = { tokens: SiteThemeTokens; explanation: string; scope: ThemeEditScope; revision: number };
+
+export interface VisualThemeState {
+  source: "template" | "site" | "preset";
+  preset?: ThemePresetId;
+  savedStyleId?: string;
+  templateId?: string;
+  templateTokens: SiteThemeTokens;
+  baseTokens: SiteThemeTokens;
+  overrides: { background?: string; primary?: string } & Record<string, unknown>;
+}

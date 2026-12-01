@@ -9,10 +9,15 @@ import { CreateExperienceModal } from "./CreateExperienceModal"; import { Experi
 import type { Experience } from "../../types/experiences";
 
 vi.mock("../../auth/WorkspaceContext"); vi.mock("../../api/experiences"); vi.mock("../../api/pages"); vi.mock("../../api/segments"); vi.mock("../../api/events");
-vi.mock("./flow/ExperienceFlowCanvas", () => ({
-  ExperienceFlowCanvas: ({ experience }: { experience: Experience }) =>
-    <section aria-label="Experience flow canvas">{experience.guidedCapturePending && <h2>Finish capturing your guide</h2>}</section>,
-}));
+vi.mock("./flow/ExperienceFlowCanvas", async importOriginal => {
+  const actual = await importOriginal<typeof import("./flow/ExperienceFlowCanvas")>();
+  return {
+    ExperienceFlowCanvas: (props: Parameters<typeof actual.ExperienceFlowCanvas>[0]) =>
+      "survey" in props.definition && props.definition.survey?.presentation === "structured"
+        ? <actual.ExperienceFlowCanvas {...props}/>
+        : <section aria-label="Experience flow canvas">{props.experience.guidedCapturePending && <h2>Finish capturing your guide</h2>}</section>,
+  };
+});
 const builderHarness=vi.hoisted(()=>({flush:vi.fn(),render:vi.fn()}));
 vi.mock("../../components/experiences/GrapesWidgetBuilder",async()=>{const React=await import("react");return{GrapesWidgetBuilder:React.forwardRef(function Builder({experienceKey,widgetType,value,content,onChange,canvasOverlay}:{experienceKey:string;widgetType:string;value?:{html:string;projectData?:unknown};content:{heading:string;body:string};onChange:(value:unknown)=>void;canvasOverlay?:import("react").ReactNode},ref){builderHarness.render(experienceKey,widgetType,value);React.useImperativeHandle(ref,()=>({flush:()=>builderHarness.flush(experienceKey)}),[experienceKey]);const heading=content.heading==="Hello"?"Latest heading":`${content.heading} edited`;return <div>{canvasOverlay}<output aria-label="Builder experience key">{experienceKey}</output><output aria-label="Builder widget type">{widgetType}</output><output aria-label="Loaded builder HTML">{value?.html??"No builder"}</output><output aria-label="Loaded builder project">{JSON.stringify(value?.projectData??null)}</output><button onClick={()=>onChange({builder:{version:1,projectData:{pages:[{id:experienceKey,freePosition:{left:140,top:92,width:280}}]},html:`<section class="movcues-widget"><h2 data-movcues-content="heading">${heading}</h2></section>`,css:".movcues-widget{}"},content:{...content,heading}})}>Change builder</button></div>;})}});
 const popupHarness=vi.hoisted(()=>({location:{href:"",replace:vi.fn()},close:vi.fn(),focus:vi.fn()}));
@@ -175,7 +180,7 @@ describe("Experiences dashboard",()=>{
   it("creates a blank on-site experience with the selected visual preset",async()=>{
     mockedExperiences.listExperienceTemplates.mockResolvedValue({templates:[{id:"guide-product-tour",version:1,category:"guide",name:"Product tour",description:"Introduce key areas.",accent:"#4f46e5",surface:"#f8fafc",preset:"modern"}],presets:["minimal","modern","soft","dark"],hasSiteTheme:true});
     mockedExperiences.createExperience.mockResolvedValue({...guideExperience(),builderMode:"onsite"});mockedExperiences.createEditorSession.mockResolvedValue({sessionId:"ees",launchUrl:"https://app.example.com/home?movcues_editor_token=token",expiresAt:"2027-01-01"});
-    render(<MemoryRouter><CreateExperienceModal kind="guide" open onOpenChange={vi.fn()}/></MemoryRouter>);await screen.findByRole("option",{name:"Home"});fireEvent.click(screen.getByRole("button",{name:/On-site Visual Builder/}));fireEvent.click(screen.getByRole("button",{name:"Dark"}));fireEvent.click(screen.getByRole("button",{name:"Create & open on site"}));
+    render(<MemoryRouter><CreateExperienceModal kind="guide" open onOpenChange={vi.fn()}/></MemoryRouter>);await screen.findByRole("option",{name:"Home"});fireEvent.click(screen.getByRole("button",{name:/On-site Visual Builder/}));fireEvent.click(screen.getByRole("button",{name:"Midnight"}));fireEvent.click(screen.getByRole("button",{name:"Create & open on site"}));
     await waitFor(()=>expect(mockedExperiences.createExperience).toHaveBeenCalledWith("org_1","site_1",expect.objectContaining({template:"blank",theme:{source:"preset",preset:"dark"}})));
   });
   it("keeps on-site Checklist content in the live editor and does not mount the GrapesJS canvas",async()=>{
@@ -187,11 +192,49 @@ describe("Experiences dashboard",()=>{
     mockedExperiences.getExperience.mockResolvedValue(item);mockedExperiences.createEditorSession.mockResolvedValue({sessionId:"ees",launchUrl:"https://app.example.com/home?movcues_editor_token=checklist",expiresAt:"2027-01-01"});
     render(<MemoryRouter initialEntries={["/experiences/exp_1/edit"]}><Routes><Route path="/experiences/:experienceId/edit" element={<ExperienceEditorPage/>}/></Routes></MemoryRouter>);fireEvent.click(await screen.findByRole("button",{name:"Open on-site builder"}));await waitFor(()=>expect(mockedExperiences.createEditorSession).toHaveBeenCalledWith("org_1","site_1","exp_1"));expect(popupHarness.location.replace).toHaveBeenCalledWith("https://app.example.com/home?movcues_editor_token=checklist");
   });
-  it("enables the on-site builder for Surveys while preserving the dashboard choice",async()=>{
-    const survey={...surveyExperience(),builderMode:"onsite" as const};mockedExperiences.createExperience.mockResolvedValue(survey);mockedExperiences.createEditorSession.mockResolvedValue({sessionId:"ees",launchUrl:"https://app.example.com/home?movcues_editor_token=token",expiresAt:"2027-01-01"});
+  it("creates new surveys from the dashboard without requiring a website session", async () => {
+    mockedExperiences.createExperience.mockResolvedValue({ ...surveyExperience(), builderMode: "onsite" });
     render(<MemoryRouter><CreateExperienceModal kind="widget" widgetType="survey" singularLabel="survey" open onOpenChange={vi.fn()}/></MemoryRouter>);
-    await screen.findByRole("option",{name:"Home"});expect(screen.getByRole("button",{name:/Dashboard Builder/})).toHaveAttribute("aria-pressed","true");const onsite=screen.getByRole("button",{name:/On-site Visual Builder/});expect(onsite).toBeEnabled();fireEvent.click(onsite);fireEvent.click(screen.getByRole("button",{name:"Create & open on site"}));
-    await waitFor(()=>expect(mockedExperiences.createExperience).toHaveBeenCalledWith("org_1","site_1",expect.objectContaining({kind:"widget",widgetType:"survey",builderMode:"onsite"})));await waitFor(()=>expect(popupHarness.location.replace).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Page URL")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /On-site Visual Builder/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create & open dashboard" }));
+    await waitFor(() => expect(mockedExperiences.createExperience).toHaveBeenCalledWith("org_1", "site_1",
+      expect.objectContaining({ kind: "widget", widgetType: "survey", buildPageId: null, buildUrl: null, useBuildPageAsTarget: false })));
+    expect(mockedExperiences.createEditorSession).not.toHaveBeenCalled();
+    expect(window.open).not.toHaveBeenCalled();
+  });
+  it("adds structured steps and questions in Flow Builder and saves a revision without visual documents", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const source = surveyExperience();
+    const draft = source.draftVersion!;
+    if (!("survey" in draft.definition) || !draft.definition.survey) throw new Error("Missing survey fixture");
+    const survey = { ...source, builderMode: "onsite" as const, draftVersion: { ...draft, definition: {
+      ...draft.definition, target: undefined,
+      survey: { ...draft.definition.survey, presentation: "structured" as const, steps: draft.definition.survey.steps.map(({ builder: _builder, ...step }) => step) },
+    } } };
+    mockedExperiences.getExperience.mockResolvedValue(survey);
+    mockedExperiences.updateExperience.mockResolvedValue(survey);
+    render(<MemoryRouter initialEntries={["/experiences/exp_1/edit"]}><Routes><Route path="/experiences/:experienceId/edit" element={<ExperienceEditorPage/>}/></Routes></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Add step" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add question" }));
+    fireEvent.change(screen.getByLabelText("Question type"), { target: { value: "nps" } });
+    await waitFor(() => expect(mockedExperiences.updateExperience).toHaveBeenLastCalledWith("org_1", "site_1", "exp_1",
+      expect.objectContaining({ revision: draft.revision, definition: expect.objectContaining({ survey: expect.objectContaining({
+        presentation: "structured", steps: expect.arrayContaining([expect.objectContaining({ questions: expect.arrayContaining([expect.objectContaining({ type: "nps", id: expect.any(String) })]) })]),
+      }) }) })));
+    expect(builderHarness.render).not.toHaveBeenCalled();
+    const current = mockedExperiences.updateExperience.mock.calls.at(-1)?.[3].definition;
+    if (!current || !("survey" in current) || !current.survey) throw new Error("Survey was not saved");
+    const instructions = "Think about the past week.";
+    mockedExperiences.proposeSurvey.mockResolvedValue({ survey: { ...current.survey, instructions } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft with AI" }));
+    fireEvent.change(screen.getByLabelText("Survey request"), { target: { value: "Add instructions" } });
+    fireEvent.click(screen.getByRole("button", { name: "Generate proposal" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Apply proposal" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo AI" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Redo AI" }));
+    await waitFor(() => expect(mockedExperiences.updateExperience.mock.calls.at(-1)?.[3].definition).toMatchObject({ survey: { instructions } }));
+    vi.unstubAllGlobals();
   });
   it("enables the on-site builder for Hotspots while preserving the dashboard choice",async()=>{
     const hotspot={...onsiteExperience(),widgetType:"hotspot" as const,builderMode:"onsite" as const};mockedExperiences.createExperience.mockResolvedValue(hotspot);mockedExperiences.createEditorSession.mockResolvedValue({sessionId:"ees",launchUrl:"https://app.example.com/home?movcues_editor_token=hotspot",expiresAt:"2027-01-01"});

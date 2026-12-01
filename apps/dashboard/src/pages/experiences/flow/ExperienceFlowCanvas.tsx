@@ -7,9 +7,11 @@ import { Button } from "@movcues/ui";
 import { ArrowLeft, ArrowRight, Check, CirclePlay, Copy, ExternalLink, Focus, LocateFixed, Minus, Plus, Route, ScanLine, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EventDefinitionSummary, PageDefinition } from "../../../types/api";
-import type { Experience, ExperienceDefinition, GuideStep, GuideStepPattern } from "../../../types/experiences";
+import type { Experience, ExperienceDefinition, GuideStep, GuideStepPattern, SurveyConfig, SurveyStep } from "../../../types/experiences";
 import { isGuideDefinition, isWidgetDefinition } from "../../../types/experiences";
 import { guideStepPage, END, moveStep, projectFlow, START, stepNodeId, surveyFlowError, type FlowConnection, type FlowStep } from "./flowGraph";
+import { SurveyStepFields } from "./SurveyStepFields";
+import { SurveyFlowTools } from "./SurveyFlowTools";
 import { FlowPreview, previewPayload } from "./FlowPreview";
 import { GuidePresentationSettings, GuideProgression, SurveyBranchSettings } from "./FlowProperties";
 import "@xyflow/react/dist/style.css";
@@ -41,6 +43,7 @@ type Props = {
   onOpenSettings: () => void;
   onSelectStep: (stepId?: string) => void;
   onChange: (definition: ExperienceDefinition) => void;
+  onProposeSurvey?: (prompt: string) => Promise<SurveyConfig>;
   onCreateGuideStep: (pattern: GuideStepPattern) => GuideStep;
 };
 
@@ -123,7 +126,7 @@ const edgeTypes = { flow: FlowEdge };
 const sameOrder = (nodes: CanvasNode[], next: CanvasNode[]) =>
   nodes.length === next.length && nodes.every((node, index) => node.id === next[index].id);
 
-function Canvas({ experience, definition, events = [], pages = [], editable, onOpenLive, onOpenSettings, onSelectStep, onChange, onCreateGuideStep }: Props) {
+function Canvas({ experience, definition, events = [], pages = [], editable, onOpenLive, onOpenSettings, onSelectStep, onChange, onCreateGuideStep, onProposeSurvey }: Props) {
   const graph = useMemo(() => projectFlow(experience, definition), [experience, definition]);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [problem, setProblem] = useState("");
@@ -136,6 +139,7 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
   const guide = isGuideDefinition(definition) ? definition : undefined;
   const widget = isWidgetDefinition(definition) ? definition : undefined;
   const survey = widget?.survey;
+  const structuredSurvey = survey?.presentation === "structured";
   const connection = selection?.kind === "connection" ? graph.connections.find(edge => edge.id === selection.id) : undefined;
   const active = selection?.kind === "step" ? graph.steps.find(step => step.id === selection.id)
     : connection && "stepId" in connection ? graph.steps.find(step => step.stepId === connection.stepId) : undefined;
@@ -218,6 +222,17 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
       requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }));
     }
   };
+  const changeSurveyStep = (next: SurveyStep) => {
+    if (editable && widget && survey) onChange({ ...widget, survey: {
+      ...survey, steps: survey.steps.map(step => step.id === next.id ? next : step),
+    } });
+  };
+  const addSurveyStep = () => {
+    if (!structuredSurvey || !survey || !widget || !editable || count >= 20) return;
+    const id = `step_${crypto.randomUUID()}`;
+    onChange({ ...widget, survey: { ...survey, steps: [...survey.steps, { id, content: { heading: "", body: "" }, questions: [] }] } });
+    select({ kind: "step", id: stepNodeId(id) });
+  };
   const move = (delta: -1 | 1) => {
     if (active?.index === undefined) return;
     if (guide) {
@@ -237,13 +252,24 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
   const remove = () => {
     if (!active || count <= 1 || !editable) return;
     if (survey && widget) {
-      const candidate = { ...survey, steps: survey.steps.filter(step => step.id !== active.stepId) };
-      const error = surveyFlowError(candidate);
-      if (error) {
+      const remaining = survey.steps.filter(step => step.id !== active.stepId);
+      const dependentCount = remaining.reduce((total, step) => total
+        + (step.branching?.rules.filter(rule => rule.nextStepId === active.stepId).length ?? 0)
+        + Number(step.branching?.defaultNextStepId === active.stepId), 0);
+      if (dependentCount && !structuredSurvey) {
         setProblem("Update any paths that lead to this slide before removing it.");
         return;
       }
-      if (!window.confirm(`Remove “${active.label}” from the survey?`)) return;
+      const dependentNotice = dependentCount ? ` This also removes ${dependentCount} incoming connection(s).` : "";
+      if (!window.confirm(`Remove ?${active.label}? from the survey?${dependentNotice}`)) return;
+      const candidate = { ...survey, steps: remaining.map(step => step.branching ? {
+        ...step, branching: {
+          rules: step.branching.rules.filter(rule => rule.nextStepId !== active.stepId),
+          defaultNextStepId: step.branching.defaultNextStepId === active.stepId ? undefined : step.branching.defaultNextStepId,
+        },
+      } : step) };
+      const error = surveyFlowError(candidate);
+      if (error) { setProblem(error); return; }
       onChange({ ...widget, survey: candidate });
     } else if (guide) {
       if (!window.confirm(`Remove “${active.label}” from the guide?`)) return;
@@ -322,6 +348,11 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
         <div className="flow-canvas-info"><Route size={16}/><span>Flow</span>
           {!!count && <small>{guide ? `${count} ${count === 1 ? "step" : "steps"}` : survey ? `${count} ${count === 1 ? "slide" : "slides"}` : graph.steps[0].format}</small>}
         </div>
+        {structuredSurvey && survey && <div className="flex flex-wrap gap-2">
+          {editable && <Button size="sm" variant="outline" disabled={count >= 20} onClick={addSurveyStep}><Plus/> Add step</Button>}
+          <SurveyFlowTools experience={experience} definition={definition} survey={survey} editable={editable}
+            stepId={active?.index === 0 ? active.stepId : undefined} propose={onProposeSurvey} onChange={onChange}/>
+        </div>}
         {guide && editable && !pending && !!count && <Button size="sm" variant="outline" disabled={count >= 20}
           onClick={() => select({ kind: "add", index: count })}><Plus /> Add step</Button>}
       </div>
@@ -351,7 +382,7 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
           </div>
         ) : <>
           <div className="flow-step-actions">
-            <Button type="button" size="sm" variant="outline" onClick={() => onOpenLive(active?.stepId)}><ExternalLink /> Edit on site</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => onOpenLive(active?.stepId)}><ExternalLink /> {structuredSurvey ? "Preview on site" : "Edit on site"}</Button>
             {active?.needsTarget && <Button type="button" size="sm" variant="ghost" onClick={() => onOpenLive(active.stepId)}><LocateFixed /> {active.target ? "Reselect target" : "Select target"}</Button>}
             {activePath && <span title={activePath} className="flow-inspector-path">{activePath}</span>}
             {active?.index === undefined && <Button type="button" size="sm" variant="ghost" onClick={onOpenSettings}>Launch settings</Button>}
@@ -371,6 +402,8 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
             key={`${activeGuide.id}:${activeGuide.label}:${JSON.stringify(activeGuide.presentation)}`} step={activeGuide}
             onChange={(label, presentation, behavior) => changeGuideStep({ ...activeGuide, label, presentation, behavior })}
           />}
+          {editable && structuredSurvey && survey && !connection && active?.index !== undefined &&
+            <SurveyStepFields key={active.stepId} step={survey.steps[active.index]} onChange={changeSurveyStep} onProblem={setProblem}/>}
           {editable && survey && widget && active?.index !== undefined && <SurveyBranchSettings
             key={`${active.stepId}:${connection?.id ?? "node"}:${JSON.stringify(survey.steps[active.index].branching)}`}
             survey={survey} index={active.index} focusedRule={connection?.kind === "rule" ? connection.order : undefined}

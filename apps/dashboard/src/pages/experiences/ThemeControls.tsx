@@ -6,7 +6,7 @@ import type { SiteThemeTokens, ThemeComponent, ThemeComponentStyle, ThemeControl
 export const controlNames: Record<ThemeControl, string> = {
   primaryButton: "Primary button", secondaryButton: "Secondary button", input: "Inputs and textareas",
   selection: "Selection and rating", progress: "Progress", closeButton: "Close button",
-  checklistItem: "Checklist item", navigation: "Navigation controls",
+  checklistItem: "Checklist item", navigation: "Navigation controls", validation: "Survey validation messages",
 };
 
 export const labelFor = (key: string) => {
@@ -124,6 +124,13 @@ export function ThemeControls({ tokens, onChange, focus }: {
         onClick={() => onChange({ ...tokens, components: { ...tokens.components, [selected]: undefined } })}>Reset experience to foundation</Button>
     </Group>
     <Group label="Colors">
+      <Label className="grid gap-1.5">Surface finish
+        <select className={selectClass} value={tokens.surfaceFinish ?? "solid"} onChange={event => onChange({
+          ...tokens, version: 2, surfaceFinish: event.target.value === "glass" ? "glass" : undefined,
+        })}>
+          <option value="solid">Solid</option><option value="glass">Frosted glass</option>
+        </select>
+      </Label>
       {(Object.keys(tokens.colors) as Array<keyof SiteThemeTokens["colors"]>).map(key =>
         <ColorControl key={key} name={labelFor(key)} value={tokens.colors[key]} update={value => onChange({ ...tokens, colors: { ...tokens.colors, [key]: value ?? "" } })}/>)}
       <ColorControl name="Focus ring" value={tokens.focusColor} inherited={tokens.colors.primary}

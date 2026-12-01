@@ -18,6 +18,8 @@ export function createSurveyQuestion(type: SurveyQuestion["type"]): SurveyQuesti
 }
 
 export function changeSurveyQuestionType(question: SurveyQuestion, type: SurveyQuestion["type"]): SurveyQuestion {
+  if (question.type === type) return question;
+  if ("options" in question && (type === "single_choice" || type === "multiple_choice")) return { ...question, type };
   const next = createSurveyQuestion(type);
   return { ...next, id: question.id, label: question.label, required: question.required } as SurveyQuestion;
 }

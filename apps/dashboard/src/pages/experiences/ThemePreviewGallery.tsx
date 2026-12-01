@@ -12,8 +12,8 @@ const frameHeight = 660;
 const desktopWidth = 900;
 const mobileWidth = 390;
 const galleryHeights: Record<ThemeComponent, number> = {
-  modal: 192, survey: 234, checklist: 226, anchored_card: 192, guide: 192,
-  banner: 136, slideout: 192, toast: 144, hotspot: 192, cursor_follow: 168, geo_agent: 234,
+  modal: 192, survey: 234, checklist: 226, anchored_card: 152, guide: 192,
+  banner: 94, slideout: 232, toast: 144, hotspot: 192, cursor_follow: 168, geo_agent: 234,
 };
 const allowedScriptOrigin = new URL(previewScript, window.location.href).origin;
 const frameDocument = `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -46,7 +46,7 @@ function PreviewFrame({ sample, focused, mobile, label }: { sample: ThemePreview
   const [loaded, setLoaded] = useState(0);
   const [observedWidth, setWidth] = useState(0);
   const [display, setDisplay] = useState<{ status: "loading" | "ready" | "error"; bounds?: Bounds }>({ status: "loading" });
-  const width = mobile ? mobileWidth : focused ? Math.max(740, Math.min(desktopWidth, Math.floor(observedWidth || desktopWidth))) : desktopWidth;
+  const width = mobile ? mobileWidth : focused ? Math.max(740, Math.min(desktopWidth, Math.floor(observedWidth || desktopWidth))) : sample.id === "banner" ? 660 : desktopWidth;
   const height = focused ? frameHeight : galleryHeights[sample.id];
 
   useEffect(() => {

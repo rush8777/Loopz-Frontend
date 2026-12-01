@@ -1,9 +1,9 @@
 import { listSavedThemes } from "@/api/themes";
 import type { SavedTheme } from "@/types/themes";
-import { Suspense, useEffect, useMemo, useState, type ComponentType, type FormEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
-import { MessageCircle } from "lucide-react";
+import { ArrowDown, ArrowLeft, ChevronDown, MessageSquareMore, Plus, Send } from "lucide-react";
 import * as experiences from "@/api/experiences";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
 import { getGeoAgentMetrics, previewGeoAgent } from "@/api/geoAgent";
@@ -15,6 +15,8 @@ import type { Segment } from "@/types/api";
 import type { Experience } from "@/types/experiences";
 import type { GeoAgentConfig, GeoAgentDefinition, GeoAgentMetrics, GeoAgentPreviewResult } from "@/types/geoAgent";
 import { geoAgentPages, type GeoAgentSection } from "@/lib/geoAgentNavigation";
+import { GeoAgentOverview } from "./GeoAgentOverview";
+import "./GeoAgentPreview.css";
 
 const rate = (count: number, total: number) => total ? `${Math.round(100 * count / total)}%` : "—";
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
@@ -28,6 +30,14 @@ const errors: Record<string, string> = {
   reviewed_draft_changed: "This draft changed after review. Reload and review it again.",
 };
 const explain = (error: unknown) => error instanceof Error ? errors[error.message] ?? error.message : "Something went wrong. Try again.";
+
+function launcherForeground(color: string) {
+  const luminance = [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+    const channel = parseInt(color.slice(1 + index * 2, 3 + index * 2), 16) / 255;
+    return sum + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  return luminance > 0.179 ? "#000" : "#fff";
+}
 
 export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, editable, dashboard }: {
   experience: Experience; initial: GeoAgentDefinition; orgId: string; siteId: string; segments: Segment[]; editable: boolean;
@@ -60,6 +70,11 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const [priorQuestion, setPriorQuestion] = useState("");
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(true);
+  const previewPanelId = useId();
+  const previewLauncher = useRef<HTMLButtonElement>(null);
+  const previewInput = useRef<HTMLInputElement>(null);
+  const focusPreview = useRef(false);
   const { geoAgent: config, targeting } = definition;
   const { appearance } = config;
   const guidance = config.guidance ?? { enabled: false, collapseOnStart: true, reopenOnEnd: true };
@@ -68,7 +83,11 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const dirty = JSON.stringify(saved.draftVersion?.definition) !== JSON.stringify(definition);
   const identityNeeded = targeting.audience.type !== "all";
   const launcherVisible = config.enabled && config.showLauncher;
+  const panelOpen = previewOpen || !launcherVisible;
+  const launcherText = appearance.launcher === "label" ? appearance.launcherLabel.trim() : "";
+  const launcherName = `Chat with ${appearance.name}`;
   const showsPreview = section === "overview" || section === "appearance";
+  const isDashboardOverview = Boolean(dashboard && section === "overview");
   const KnowledgePage = dashboard?.KnowledgePage;
   const pageTitle = dashboard && section !== "overview" ? geoAgentPages.find(page => page.id === section)?.label : experience.name;
   const pageDescription = dashboard?.siteName ?? "Configure your customer-facing assistant.";
@@ -76,7 +95,31 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
     try { const url = new URL(appearance.avatarUrl ?? ""); return url.protocol === "https:" && !url.username && !url.password ? url.href : null; }
     catch { return null; }
   }, [appearance.avatarUrl]);
-  const style = appearance.theme === "dark" ? "border-slate-700 bg-slate-900 text-white" : "bg-card text-card-foreground";
+  const previewStyle = {
+    "--geo-preview-brand": appearance.brandColor,
+    "--geo-preview-on-brand": launcherForeground(appearance.brandColor),
+    ...(theme ? {
+      "--geo-preview-bg": chatStyle?.background ?? theme.colors.background,
+      "--geo-preview-ink": chatStyle?.text ?? theme.colors.text,
+      "--geo-preview-border": theme.colors.border,
+      "--geo-preview-surface": theme.colors.surface,
+      "--geo-preview-radius": chatStyle?.radius ?? theme.radii.lg,
+      "--geo-preview-spacing": chatStyle?.spacing ?? theme.spacing,
+      fontFamily: theme.typography.bodyFontFamily,
+      fontSize: chatStyle?.bodyFontSize ?? theme.typography.bodyFontSize,
+    } : {}),
+  } as CSSProperties;
+
+  function togglePreview(open: boolean) {
+    focusPreview.current = true;
+    setPreviewOpen(open);
+  }
+
+  useLayoutEffect(() => {
+    if (!focusPreview.current) return;
+    focusPreview.current = false;
+    (panelOpen ? previewInput : previewLauncher).current?.focus();
+  }, [panelOpen]);
 
   useEffect(() => {
     if (!editable || section !== "knowledge" || KnowledgePage) return;
@@ -180,6 +223,10 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
 
   return <div className={dashboard ? undefined : "relative mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"}>
     {!dashboard && <div className="pointer-events-none absolute right-8 top-5 hidden lg:flex"><img src="/movcues_logo.png" alt="movcues" className="h-8 w-auto object-contain" /></div>}
+    {dashboard && section !== "overview" && <Link to={geoAgentPages[0].path}
+      className="mb-4 inline-flex min-h-8 items-center gap-1.5 rounded text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <ArrowLeft className="size-3.5" aria-hidden="true" /> Geo Agent overview
+    </Link>}
     {KnowledgePage && section === "knowledge" ? editable && <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
       <span className="text-sm font-medium">{experience.name}</span>{actions}
     </div> : <PageHeader section="Experiences" title={pageTitle} description={pageDescription} actions={actions} />}
@@ -192,15 +239,16 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
     {section === "knowledge" && (KnowledgePage ? <Suspense fallback={<p role="status">Loading knowledge…</p>}>
       <KnowledgePage agentSettings={knowledgeSettings} />
     </Suspense> : sources ? knowledgeSettings(sources) : !error && <p role="status">Loading knowledge…</p>)}
-    <div className={showsPreview ? "grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(280px,320px)]" : undefined}>
-      {section === "overview" && <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6" aria-label="Agent overview">
+    <div className={isDashboardOverview
+      ? "grid items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] min-[1100px]:gap-6"
+      : showsPreview ? "grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(280px,320px)]" : undefined}>
+      {section === "overview" && !dashboard && <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6" aria-label="Agent overview">
         <h2 className="text-base font-semibold">Overview</h2>
         <MetricGrid className="lg:grid-cols-3">
           <Metric label="Knowledge sources" value={config.sourceIds.length} />
           <Metric label="Skills" value={config.skillIds?.length ?? 0} />
           <Metric label="Page targeting" value={targeting.pageRules.length || "All pages"} />
         </MetricGrid>
-        {dashboard?.hasOtherAgents && <p className="text-sm text-muted-foreground">This site also has legacy agents. When targeting overlaps, visitors see one eligible launcher based on delivery priority and agent ID.</p>}
       </section>}
       {section === "appearance" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
         <div><h2 className="text-base font-semibold">Appearance</h2><p className="mt-1 text-sm text-muted-foreground">Customize how your assistant looks and greets visitors.</p></div>
@@ -218,7 +266,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         <div className="grid gap-5 sm:grid-cols-2">
           <Label className="grid gap-1.5">Brand color<Input type="color" value={appearance.brandColor} onChange={event => changeAppearance({ brandColor: event.target.value })} /></Label>
           <Label className="grid gap-1.5">Theme<select className={selectClass} value={appearance.theme} onChange={event => changeAppearance({ theme: event.target.value as typeof appearance.theme })}><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></Label>
-          <Label className="grid gap-1.5">Launcher style<select className={selectClass} value={appearance.launcher} onChange={event => changeAppearance({ launcher: event.target.value as typeof appearance.launcher })}><option value="icon">Icon</option><option value="label">Label</option></select></Label>
+          <Label className="grid gap-1.5">Launcher style<select className={selectClass} value={appearance.launcher} onChange={event => changeAppearance({ launcher: event.target.value as typeof appearance.launcher })}><option value="icon">Icon</option><option value="label">Icon + text</option></select></Label>
           <Label className="grid gap-1.5">Launcher position<select className={selectClass} value={appearance.position} onChange={event => changeAppearance({ position: event.target.value as typeof appearance.position })}><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></Label>
         </div>
         {appearance.launcher === "label" && <Label className="grid gap-1.5">Launcher label<Input value={appearance.launcherLabel} maxLength={35} onChange={event => changeAppearance({ launcherLabel: event.target.value })} /></Label>}
@@ -250,17 +298,70 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         <Label className="grid gap-1.5">Visitor identity public key{identityNeeded ? " (required for this audience)" : " (optional)"}
           <Textarea value={config.identityPublicKey ?? ""} maxLength={512} placeholder="-----BEGIN PUBLIC KEY-----" onChange={event => changeConfig({ identityPublicKey: event.target.value || undefined })} /></Label>
       </fieldset>}
-      {showsPreview && <section className="min-w-0 space-y-4 rounded-lg border bg-card p-4 sm:p-5" aria-label="Widget preview">
-        <div><h2 className="text-base font-semibold">Live preview</h2><p className="mt-1 text-sm text-muted-foreground">Preview and test your assistant privately.</p></div>
-        <div className={`min-w-0 space-y-4 rounded-lg border p-4 shadow-sm ${style}`} style={{ borderTopColor: appearance.brandColor, borderTopWidth: 3, ...(theme ? {
-          background: chatStyle?.background ?? theme.colors.background, color: chatStyle?.text ?? theme.colors.text,
-          borderRadius: chatStyle?.radius ?? theme.radii.lg, fontFamily: theme.typography.bodyFontFamily,
-          fontSize: chatStyle?.bodyFontSize ?? theme.typography.bodyFontSize, padding: chatStyle?.spacing ?? theme.spacing,
-        } : {}) }}>
-          <div className="flex items-center gap-2 font-medium">{avatar ? <img className="size-7 rounded-full object-cover" alt="" referrerPolicy="no-referrer" src={avatar} /> : <MessageCircle className="size-4" />}{appearance.name}</div>
-          <p className="whitespace-pre-wrap break-words text-sm">{appearance.welcome}</p>
-          {appearance.suggestions.length > 0 && <div className="flex flex-wrap gap-1">{appearance.suggestions.map((suggestion, index) => <Button key={index} size="sm" variant="outline" onClick={() => setQuestion(suggestion)}>{suggestion}</Button>)}</div>}
-          {editable && <details className="text-sm">
+      {showsPreview && <section className={isDashboardOverview
+        ? "min-w-0 space-y-4 rounded-lg border bg-card p-3 sm:p-4"
+        : "min-w-0 space-y-4 rounded-lg border bg-card p-4 sm:p-5"} aria-label="Widget preview">
+        <div className={isDashboardOverview ? "flex items-start justify-between gap-3 px-1 pt-1" : undefined}>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold">Live preview</h2>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">{isDashboardOverview
+              ? "See the visitor widget and test your current draft privately."
+              : "Preview and test your assistant privately."}</p>
+          </div>
+          {isDashboardOverview && <a href="#geo-agent-settings"
+            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring min-[1100px]:hidden">
+            Settings <ArrowDown className="size-3" aria-hidden="true" />
+          </a>}
+        </div>
+        <div className={isDashboardOverview ? "geo-agent-preview geo-agent-overview-stage rounded-lg border" : "geo-agent-preview"}
+          data-side={appearance.position} data-theme={appearance.theme} style={previewStyle}>
+          <div id={previewPanelId} className="geo-agent-preview__panel" data-open={panelOpen} inert={!panelOpen}
+            onKeyDown={event => {
+              if (event.key === "Escape" && launcherVisible && !event.defaultPrevented) {
+                event.preventDefault();
+                event.stopPropagation();
+                togglePreview(false);
+              }
+            }}>
+            <div className="geo-agent-preview__header">
+              {avatar && <img className="size-[26px] shrink-0 rounded-full object-cover" alt="" referrerPolicy="no-referrer" src={avatar} />}
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{appearance.name}</span>
+              <button type="button" className="geo-agent-preview__icon" aria-label="New preview chat" disabled={testing} onClick={() => {
+                setQuestion("");
+                setPreview(null);
+                setTestError("");
+                previewInput.current?.focus();
+              }}><Plus size={20} aria-hidden="true" /></button>
+              {launcherVisible && <button type="button" className="geo-agent-preview__icon" aria-label="Collapse chat preview" onClick={() => togglePreview(false)}><ChevronDown size={20} aria-hidden="true" /></button>}
+            </div>
+            <div className="geo-agent-preview__messages">
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{appearance.welcome}</p>
+              {appearance.suggestions.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{appearance.suggestions.map((suggestion, index) => <button key={index} type="button" className="geo-agent-preview__suggestion"
+                onClick={() => { setQuestion(suggestion); previewInput.current?.focus(); }}>{suggestion}</button>)}</div>}
+              {preview && <div className="mt-3 space-y-2 rounded-[10px] border border-[var(--geo-preview-border)] p-2.5 text-sm">
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{preview.message}</p>
+                {preview.citations.map(citation => <div key={citation.documentId}>{citation.url ? <a className="text-xs underline" href={citation.url} target="_blank" rel="noreferrer">{citation.title}</a> : <span className="text-xs">{citation.title}</span>}</div>)}
+                <SkillPreviewDiagnostics result={preview} />
+              </div>}
+            </div>
+            <div className="geo-agent-preview__footer">
+              <form className="geo-agent-preview__composer" onSubmit={test}>
+                <input ref={previewInput} aria-label="Preview question" maxLength={1000} value={question} onChange={event => setQuestion(event.target.value)} placeholder={appearance.placeholder} />
+                <button type="submit" className="geo-agent-preview__icon" aria-label="Ask" disabled={!editable || !question.trim() || testing || (mode === "visitor" && !visitorUrl.trim())}><Send size={20} aria-hidden="true" /></button>
+              </form>
+              {testing && <p role="status" className="mt-1 text-xs">Preparing a response…</p>}
+              {testError && <ErrorNotice>{testError}</ErrorNotice>}
+              <p className="geo-agent-preview__attribution">Powered by <a href="https://movcues.com/" target="_blank" rel="noopener noreferrer">Movcues</a></p>
+            </div>
+          </div>
+          {launcherVisible && <button ref={previewLauncher} type="button" className="geo-agent-preview__launcher" aria-label={launcherText ? `${launcherText} · ${launcherName}` : launcherName}
+            aria-controls={previewPanelId} aria-expanded={panelOpen} inert={panelOpen} onClick={() => togglePreview(true)}>
+            <MessageSquareMore size={24} aria-hidden="true" className="shrink-0" />
+            {launcherText && <span>{launcherText}</span>}
+          </button>}
+        </div>
+        {!launcherVisible && <p className="text-sm text-muted-foreground">The launcher is hidden.</p>}
+        {editable && <details className={isDashboardOverview ? "border-t px-1 pt-3 text-sm" : "text-sm"}>
             <summary className="cursor-pointer font-medium">Test context</summary>
             <div className="mt-2 grid gap-2">
               <Label className="grid gap-1.5">Preview mode<select className={selectClass} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setPreview(null); }}>
@@ -272,19 +373,9 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
               </>}
               <Label className="grid gap-1.5">Previous question (optional)<Input maxLength={1000} value={priorQuestion} onChange={event => setPriorQuestion(event.target.value)} /></Label>
             </div>
-          </details>}
-          <form className="flex min-w-0 gap-2" onSubmit={test}><Input className="min-w-0" aria-label="Preview question" maxLength={1000} value={question} onChange={event => setQuestion(event.target.value)} placeholder={appearance.placeholder} /><Button type="submit" disabled={!editable || !question.trim() || testing || (mode === "visitor" && !visitorUrl.trim())}>{testing ? "Asking…" : "Ask"}</Button></form>
-          {testError && <ErrorNotice>{testError}</ErrorNotice>}
-          {preview && <div className="rounded-md border p-2 text-sm">
-            <p className="whitespace-pre-wrap break-words">{preview.message}</p>
-            {preview.citations.map(citation => <div key={citation.documentId}>{citation.url ? <a className="text-xs underline" href={citation.url} target="_blank" rel="noreferrer">{citation.title}</a> : <span className="text-xs">{citation.title}</span>}</div>)}
-            <SkillPreviewDiagnostics result={preview} />
-          </div>}
-        </div>
-        {launcherVisible ? <div className={`flex ${appearance.position === "bottom-left" ? "justify-start" : "justify-end"}`}>
-          <div className="rounded-full px-3 py-2 text-sm text-white" style={{ background: appearance.brandColor }}>{appearance.launcher === "label" ? appearance.launcherLabel : <MessageCircle aria-label="Chat launcher" className="size-5" />}</div>
-        </div> : <div className="text-sm text-muted-foreground">The launcher is hidden.</div>}
+        </details>}
       </section>}
+      {isDashboardOverview && <GeoAgentOverview definition={definition} editable={editable} hasOtherAgents={Boolean(dashboard?.hasOtherAgents)} />}
     </div>
     {section === "conversations" && <section className="space-y-4" aria-label="Geo Agent activity">
       <div><h2 className="text-base font-semibold">Conversation activity</h2><p className="mt-1 text-sm text-muted-foreground">See how visitors are using your assistant.</p></div>

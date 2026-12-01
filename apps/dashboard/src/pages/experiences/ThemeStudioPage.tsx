@@ -28,7 +28,13 @@ type Draft = {
   sourceFallback?: boolean;
   imported?: ImportedDesign;
 };
-const builtInNames: Record<ThemePresetId, string> = { minimal: "Minimal", modern: "Modern", soft: "Soft", dark: "Dark" };
+const builtInNames: Record<ThemePresetId, string> = { minimal: "Editorial", modern: "Glacier", soft: "Botanical", dark: "Midnight" };
+const builtInDescriptions: Record<ThemePresetId, string> = {
+  minimal: "Warm cream and burgundy",
+  modern: "Frosted blue and white",
+  soft: "Sage and evergreen",
+  dark: "Ink and amber",
+};
 
 function previewContrast(foreground: string, background: string): number | undefined {
   if (![foreground, background].every(color => /^(#[\da-f]{3}|#[\da-f]{6}|rgb\()/i.test(color))) return;
@@ -224,7 +230,7 @@ function Studio({ orgId, siteId, siteName, domain, canManage, openSites }: {
           <div className="space-y-3 px-4 py-4">
             <div className="flex items-center gap-2"><Palette aria-hidden className="size-4 text-primary"/><h2 className="font-semibold">{siteName}</h2></div>
             <Label className="grid gap-1.5">Theme
-              <select className="w-full min-w-0 rounded-md border bg-background px-2.5 py-2 text-sm" value={selectionValue} disabled={busy || !!draft} onChange={event => choose(event.target.value)}>
+              <select aria-label="Theme" className="w-full min-w-0 rounded-md border bg-background px-2.5 py-2 text-sm" value={selectionValue} disabled={busy || !!draft} onChange={event => choose(event.target.value)}>
                 <option value="active">Site default{data.active ? "" : " · template defaults"}</option>
                 <optgroup label="Built-in">{Object.entries(builtInNames).map(([id, name]) => <option key={id} value={`preset:${id}`}>{name}</option>)}</optgroup>
                 {!!saved.length && <optgroup label="Saved themes">{saved.map(theme => <option key={theme.id} value={`saved:${theme.id}`}>{theme.name}</option>)}</optgroup>}
@@ -289,6 +295,30 @@ function Studio({ orgId, siteId, siteName, domain, canManage, openSites }: {
       </div>
 
       <div className="min-w-0 space-y-4">
+        {!draft && <section aria-labelledby="built-in-themes" className="space-y-3 rounded-xl border bg-card p-4">
+          <h2 id="built-in-themes" className="text-base font-semibold">Built-in themes</h2>
+          <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+            {(Object.keys(builtInNames) as ThemePresetId[]).map(id => {
+              const preset = data.builtIn[id];
+              const selected = selection.source === "preset" && selection.preset === id;
+              return <button key={id} type="button" aria-pressed={selected} disabled={busy} onClick={() => choose(`preset:${id}`)}
+                className="flex min-w-0 flex-col gap-2 rounded-lg border p-2 text-left hover:border-primary/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary">
+                <span aria-hidden className="flex h-12 items-center gap-1.5 px-2.5" style={{
+                  background: preset.surfaceFinish === "glass" ? `linear-gradient(145deg, white, ${preset.colors.surface})` : preset.colors.background,
+                  borderRadius: Math.min(preset.radii.lg, 12),
+                  color: preset.colors.text,
+                }}>
+                  <span className="mr-auto text-xl leading-none" style={{ fontFamily: preset.typography.headingFontFamily, fontWeight: preset.typography.headingFontWeight }}>Aa</span>
+                  <span className="size-3.5 rounded-full" style={{ background: preset.colors.primary }}/>
+                </span>
+                <span className="px-0.5">
+                  <span className="block text-sm font-medium">{builtInNames[id]}</span>
+                  <span className="block text-xs text-muted-foreground">{builtInDescriptions[id]}</span>
+                </span>
+              </button>;
+            })}
+          </div>
+        </section>}
         {draft?.imported && <section className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm" aria-label="Imported design summary">
           <p className="font-medium">Imported design draft</p>
           <p className="mt-1 text-muted-foreground">{draft.imported.explanation}</p>
