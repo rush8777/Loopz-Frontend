@@ -23,7 +23,8 @@ export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: 
   const query = search.trim().toLowerCase();
   const visible = skills?.filter(({ metadata }) => [metadata.name, metadata.description, ...metadata.keywords].some(text => text.toLowerCase().includes(query)));
   return <section className="grid gap-3">
-    <div><h2 className="text-base font-semibold">Guide skills</h2><p className="mt-1 text-sm text-muted-foreground">Select the guides this widget can recommend when a visitor is eligible.</p></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-base font-semibold">Guide skills</h2><p className="mt-1 text-sm text-muted-foreground">Select the published guides Geo can recommend to eligible visitors.</p></div><Link className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted" to="/experiences/guides">Add or manage guides</Link></div>
+    <div className="rounded-lg border bg-muted/30 p-3"><p className="text-sm font-medium">Adaptive guidance</p><p className="mt-1 text-xs text-muted-foreground">Geo can also guide visitors using supported numbered procedures in connected public knowledge. A separate recorded guide is not required for every task.</p></div>
     <div className="flex flex-wrap items-end gap-2">
       <Label className="grid grow gap-1.5">Search skills<Input value={search} onChange={event => setSearch(event.target.value)} /></Label>
       <Button type="button" variant="outline" size="sm" onClick={() => { setSkills(null); setError(false); setRefresh(n => n + 1); }}>Refresh</Button>
@@ -35,6 +36,7 @@ export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: 
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={checked} disabled={!checked && (!skill.enabled || selected.length >= 500)} onCheckedChange={value => onChange(value === true ? [...selected, skill.id] : selected.filter(id => id !== skill.id))} />
           <span>{skill.metadata.name} <span className="ml-1 text-xs text-muted-foreground">{skillStatus[skill.status]}</span></span>
         </label>
+        <p className="basis-full text-xs text-muted-foreground">{skill.metadata.description}</p>
         <Link aria-label={`Edit guide for ${skill.metadata.name}`} className="text-xs font-medium underline underline-offset-4" to={`/experiences/${encodeURIComponent(skill.guideId)}/edit`}>Edit guide</Link>
       </div>;
     })}

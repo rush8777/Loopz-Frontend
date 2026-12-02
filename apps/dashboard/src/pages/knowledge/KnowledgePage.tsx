@@ -1,6 +1,6 @@
 import { KnowledgeTabs } from "./KnowledgeTabs";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Badge, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
+import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
 import { Plus, Search } from "lucide-react";
 import { useWorkspace } from "@/auth/WorkspaceContext";
 import { knowledgeApi, type KnowledgeDocument, type KnowledgeMatch, type KnowledgeSource, type KnowledgeSourceInput, type KnowledgeSourceType, type KnowledgeVisibility, type SourceConfig } from "@/api/knowledge";
@@ -27,16 +27,18 @@ const errors: Record<string, string> = {
 const explain = (error: unknown) => error instanceof Error ? errors[error.message] ?? error.message : "Something went wrong. Try again.";
 const working = (source: KnowledgeSource) => source.status === "queued" || source.status === "processing";
 
-export function KnowledgePage({ agentSettings }: { agentSettings?: (sources: KnowledgeSource[]) => React.ReactNode } = {}) {
+export type KnowledgeAgentSelection = { selected: string[]; disabled: boolean; onChange: (ids: string[]) => void };
+
+export function KnowledgePage({ agentSelection }: { agentSelection?: KnowledgeAgentSelection } = {}) {
   const { currentOrg, currentSite } = useWorkspace();
   if (!currentOrg || !currentSite) return <EmptyState title="Choose a site" description="Select a site to manage its knowledge." />;
   if (!["OWNER", "ADMIN"].includes(currentOrg.role)) {
     return <EmptyState title="Administrator access required" description="Ask a workspace administrator to manage this site’s knowledge." />;
   }
-  return <SiteKnowledge key={`${currentOrg.orgId}/${currentSite.id}`} orgId={currentOrg.orgId} siteId={currentSite.id} agentSettings={agentSettings} />;
+  return <SiteKnowledge key={`${currentOrg.orgId}/${currentSite.id}`} orgId={currentOrg.orgId} siteId={currentSite.id} agentSelection={agentSelection} />;
 }
 
-function SiteKnowledge({ orgId, siteId, agentSettings }: { orgId: string; siteId: string; agentSettings?: (sources: KnowledgeSource[]) => React.ReactNode }) {
+function SiteKnowledge({ orgId, siteId, agentSelection }: { orgId: string; siteId: string; agentSelection?: KnowledgeAgentSelection }) {
   const api = useMemo(() => knowledgeApi(orgId, siteId), [orgId, siteId]);
   const [sources, setSources] = useState<KnowledgeSource[] | null>(null);
   const [error, setError] = useState("");
@@ -89,12 +91,13 @@ function SiteKnowledge({ orgId, siteId, agentSettings }: { orgId: string; siteId
     } />
     <KnowledgeTabs />
     {error && <ErrorNotice>{error} <Button size="sm" variant="ghost" onClick={() => { setError(""); refresh(value => value + 1); }}>Reload</Button></ErrorNotice>}
+    {agentSelection && <p className="mb-3 text-sm text-muted-foreground">Choose the visitor-accessible sources Geo can use. Selection changes are saved with your agent draft and take effect on publish. Source privacy and sync settings apply separately.</p>}
     <DataTableFrame>
       {!sources && !error && <LoadingRows />}
       {sources?.length === 0 && <EmptyState title="No knowledge sources" description="Add your help center, an article or a file to get started." />}
       {Boolean(sources?.length) && <div className="overflow-x-auto">
         <table className={dataTableClass}>
-          <thead><tr><th>Source</th><th>Type</th><th>Documents</th><th>Status</th><th>Last sync</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Source</th><th>Type</th><th>Documents</th><th>Status</th><th>Last sync</th>{agentSelection && <th>Used by Geo</th>}<th>Actions</th></tr></thead>
           <tbody>{sources?.map(source => <tr key={source.id}>
             <td><button className="font-medium underline-offset-4 hover:underline" onClick={() => setInspecting(source)}>{source.name}</button><div className="text-xs text-muted-foreground">{source.visibility === "public" ? "Visitor access" : "Private"}</div></td>
             <td>{names[source.type]}</td><td>{source.documentCount}</td>
@@ -103,21 +106,23 @@ function SiteKnowledge({ orgId, siteId, agentSettings }: { orgId: string; siteId
               {source.job?.errorCode && <div className="max-w-56 text-xs text-muted-foreground">{errors[source.job.errorCode] ?? source.job.errorCode.replaceAll("_", " ")}</div>}
             </td>
             <td>{source.lastSyncedAt ? formatRelativeTime(source.lastSyncedAt) : "Never"}</td>
-            <td><div className="flex flex-wrap gap-1">
+            {agentSelection && <td><Label className="flex items-center gap-2 whitespace-nowrap text-sm"><Checkbox aria-label={`Use ${source.name} with Geo`} checked={agentSelection.selected.includes(source.id)} disabled={agentSelection.disabled || (!agentSelection.selected.includes(source.id) && (!source.enabled || source.visibility !== "public"))} onCheckedChange={value => agentSelection.onChange(value === true ? [...agentSelection.selected.filter(id => id !== source.id), source.id] : agentSelection.selected.filter(id => id !== source.id))} /><span>{agentSelection.selected.includes(source.id) ? (source.enabled && source.visibility === "public" ? "Selected" : "Unavailable") : source.visibility === "private" ? "Private" : "Not selected"}</span></Label></td>}
+            <td><details><summary className="cursor-pointer text-sm font-medium">Actions</summary><div className="mt-1 flex flex-wrap gap-1">
               {working(source) && source.job ? <Button size="sm" variant="ghost" disabled={updating} onClick={() => void mutate(() => api.cancel(source.id, source.job!.id))}>Cancel</Button>
                 : <Button size="sm" variant="ghost" disabled={updating || !source.enabled} onClick={() => void mutate(() => api.sync(source.id))}>Sync</Button>}
               <Button size="sm" variant="ghost" disabled={updating} onClick={() => void mutate(async () => setEditor(await api.details(source.id)))}>Edit</Button>
               <Button size="sm" variant="ghost" disabled={updating} onClick={() => void mutate(() => api.update(source.id, { enabled: !source.enabled }))}>{source.enabled ? "Disable" : "Enable"}</Button>
               <Button size="sm" variant="ghost" disabled={updating} onClick={() => setRemoving(source)}>Delete</Button>
-            </div></td>
+            </div></details></td>
           </tr>)}</tbody>
         </table>
       </div>}
     </DataTableFrame>
-    {sources && agentSettings?.(sources)}
+    {sources && agentSelection && agentSelection.selected.filter(id => !sources.some(source => source.id === id)).map(id => <div key={id} className="mt-2 flex items-center justify-between rounded-md border p-3 text-sm"><span>Unavailable selected source</span><Button size="sm" variant="outline" disabled={agentSelection.disabled} onClick={() => agentSelection.onChange(agentSelection.selected.filter(value => value !== id))}>Remove unavailable source</Button></div>)}
 
-    <section aria-labelledby="knowledge-test-title" className="mt-6 space-y-3 rounded-xl border bg-card p-4">
-      <h2 id="knowledge-test-title" className="font-semibold">Test retrieval</h2>
+    <details className="mt-6 rounded-xl border bg-card p-4">
+      <summary className="cursor-pointer text-sm font-medium">Advanced: test source retrieval</summary>
+      <div className="mt-3 space-y-3">
       <form className="flex flex-wrap items-end gap-2" onSubmit={retrieve}>
         <Label className="grid min-w-48 flex-1 gap-1.5">Question<Input value={question} onChange={event => setQuestion(event.target.value)} required maxLength={1200} placeholder="How do I create an invoice?" /></Label>
         <Label className="grid gap-1.5">Source<select className={fieldClass} value={querySource} onChange={event => setQuerySource(event.target.value)}>
@@ -133,7 +138,7 @@ function SiteKnowledge({ orgId, siteId, agentSettings }: { orgId: string; siteId
         <p className="my-2 whitespace-pre-wrap break-words">{match.content}</p>
         {match.url && <a className="break-all underline" href={match.url} rel="noreferrer" target="_blank">View source</a>}
       </article>)}
-    </section>
+    </div></details>
 
     {editor && <SourceEditor source={editor === "new" ? null : editor} onClose={() => setEditor(null)} onSave={async (input) => {
       if (editor === "new") await api.create(input);
@@ -200,12 +205,12 @@ function SourceEditor({ source, onClose, onSave }: {
       </select></Label>}
       <Label className="grid gap-1.5">Name<Input name="name" defaultValue={source?.name} maxLength={120} required /></Label>
       {web && <Label className="grid gap-1.5">Documentation URL<Input type="url" name="url" required defaultValue={config?.url} /></Label>}
-      {type === "website" && <>
+      {type === "website" && <details className="rounded-md border p-3"><summary className="cursor-pointer text-sm font-medium">Advanced crawl settings</summary><div className="mt-3 grid gap-3">
         <div className="grid grid-cols-2 gap-3"><Label className="grid gap-1.5">Page limit<Input name="pageLimit" type="number" min={1} max={50} defaultValue={config?.pageLimit ?? 20} required /></Label>
           <Label className="grid gap-1.5">Crawl depth<Input name="crawlDepth" type="number" min={0} max={5} defaultValue={config?.crawlDepth ?? 2} required /></Label></div>
         <Label className="grid gap-1.5">Include paths, one per line<Textarea name="includePaths" placeholder="/help" defaultValue={config?.includePaths?.join("\n")} /></Label>
         <Label className="grid gap-1.5">Exclude paths, one per line<Textarea name="excludePaths" placeholder="/help/archive" defaultValue={config?.excludePaths?.join("\n")} /></Label>
-      </>}
+      </div></details>}
       {web && <Label className="grid gap-1.5">Sync schedule<select name="syncHours" className={fieldClass} defaultValue={source?.syncHours ?? ""}>
         <option value="">Manual</option><option value="6">Every six hours</option><option value="24">Daily</option><option value="168">Weekly</option>
         {source?.syncHours && ![6, 24, 168].includes(source.syncHours) && <option value={source.syncHours}>Every {source.syncHours} hours</option>}

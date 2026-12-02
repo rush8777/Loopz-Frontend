@@ -14,7 +14,14 @@ import type { Experience } from "@/types/experiences";
 import { geoAgentPages, geoAgentSection, type GeoAgentSection } from "@/lib/geoAgentNavigation";
 
 const GeoAgentEditor = lazy(() => import("./GeoAgentEditor").then(module => ({ default: module.GeoAgentEditor })));
-const KnowledgePage = lazy(() => import("../knowledge/KnowledgePage").then(module => ({ default: module.KnowledgePage })));
+const SourcesPage = lazy(() => import("../knowledge/KnowledgePage").then(module => ({ default: module.KnowledgePage })));
+const InterfacePage = lazy(() => import("../knowledge/InterfaceKnowledgePage").then(module => ({ default: module.InterfaceKnowledgePage })));
+import type { KnowledgeAgentSelection } from "../knowledge/KnowledgePage";
+
+function KnowledgePage({ agentSelection }: { agentSelection?: KnowledgeAgentSelection }) {
+  const { pathname } = useLocation();
+  return pathname.startsWith("/knowledge/interface") ? <InterfacePage /> : <SourcesPage agentSelection={agentSelection} />;
+}
 
 export function GeoAgentDashboard() {
   const { currentOrg, currentSite } = useWorkspace();

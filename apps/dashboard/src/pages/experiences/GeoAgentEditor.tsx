@@ -1,7 +1,7 @@
 import { listSavedThemes } from "@/api/themes";
 import type { SavedTheme } from "@/types/themes";
-import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
 import { ArrowDown, ArrowLeft, MessageSquareMore, Minus, SendHorizontal, SquarePen } from "lucide-react";
 import * as experiences from "@/api/experiences";
@@ -14,8 +14,10 @@ import { AudienceTargeting } from "@/components/experiences/AudienceTargeting";
 import type { Segment } from "@/types/api";
 import type { Experience } from "@/types/experiences";
 import type { GeoAgentConfig, GeoAgentDefinition, GeoAgentMetrics, GeoAgentPreviewResult } from "@/types/geoAgent";
-import { geoAgentPages, type GeoAgentSection } from "@/lib/geoAgentNavigation";
+import { geoAgentPages, geoAgentSettingsTab, type GeoAgentSection } from "@/lib/geoAgentNavigation";
 import { GeoAgentOverview } from "./GeoAgentOverview";
+import { GeoAgentPageTargeting } from "./GeoAgentPageTargeting";
+import type { KnowledgeAgentSelection } from "../knowledge/KnowledgePage";
 import "./GeoAgentPreview.css";
 
 const rate = (count: number, total: number) => total ? `${Math.round(100 * count / total)}%` : "—";
@@ -44,7 +46,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   dashboard?: {
     siteName: string;
     section: GeoAgentSection;
-    KnowledgePage: ComponentType<{ agentSettings?: (sources: KnowledgeSource[]) => ReactNode }>;
+    KnowledgePage: ComponentType<{ agentSelection?: KnowledgeAgentSelection }>;
     hasOtherAgents: boolean;
     hasOtherPublishedAgent: boolean;
     segmentError: boolean;
@@ -52,8 +54,12 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
 }) {
   const [saved, setSaved] = useState(experience);
   const [definition, setDefinition] = useState(initial);
-  const [legacySection, setLegacySection] = useState<GeoAgentSection>("appearance");
+  const [legacySection, setLegacySection] = useState<GeoAgentSection>("settings");
   const section = dashboard?.section ?? legacySection;
+  const { pathname } = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const settingsTab = geoAgentSettingsTab(pathname, searchParams.get("tab"));
+  const setSettingsTab = (tab: "chat" | "launcher" | "advanced") => setSearchParams(current => { const next = new URLSearchParams(current); next.set("tab", tab); return next; });
   const [sources, setSources] = useState<KnowledgeSource[] | null>(null);
   const [savedThemes, setSavedThemes] = useState<SavedTheme[]>([]);
   const [metrics, setMetrics] = useState<GeoAgentMetrics | null>(null);
@@ -86,7 +92,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const panelOpen = previewOpen || !launcherVisible;
   const launcherText = appearance.launcher === "label" ? appearance.launcherLabel.trim() : "";
   const launcherName = `Chat with ${appearance.name}`;
-  const showsPreview = section === "overview" || section === "appearance";
+  const showsPreview = section === "overview" || (section === "settings" && settingsTab !== "advanced");
   const isDashboardOverview = Boolean(dashboard && section === "overview");
   const KnowledgePage = dashboard?.KnowledgePage;
   const pageTitle = dashboard && section !== "overview" ? geoAgentPages.find(page => page.id === section)?.label : experience.name;
@@ -149,7 +155,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   }, [editable, orgId, siteId, section, KnowledgePage]);
 
   useEffect(() => {
-    if (!editable || section !== "conversations") return;
+    if (!editable || section !== "activity") return;
     const controller = new AbortController();
     setMetricsError(false);
     void getGeoAgentMetrics(orgId, siteId, experience.id).then(result => {
@@ -159,11 +165,11 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   }, [editable, orgId, siteId, experience.id, section]);
 
   useEffect(() => {
-    if (section !== "appearance" || !editable) return;
+    if (section !== "settings" || settingsTab !== "chat" || !editable) return;
     let current = true;
     void listSavedThemes(orgId, siteId).then(result => { if (current) setSavedThemes(result.presets); }).catch(() => {});
     return () => { current = false; };
-  }, [section, editable, orgId, siteId]);
+  }, [section, settingsTab, editable, orgId, siteId]);
 
   function changeConfig(patch: Partial<GeoAgentConfig>) {
     setDefinition(current => ({ ...current, geoAgent: { ...current.geoAgent, ...patch } }));
@@ -176,6 +182,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   }
 
   async function saveDraft() {
+    if (targeting.pageRules.some(rule => !rule.value.trim())) throw new Error("Enter a value for every page rule before saving.");
     const draft = saved.draftVersion;
     if (!draft) throw new Error("Draft not found.");
     if (!dirty) return draft;
@@ -208,6 +215,8 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
     finally { setTesting(false); }
   }
 
+  const agentSelection: KnowledgeAgentSelection = { selected: config.sourceIds, disabled: !editable || busy, onChange: sourceIds => changeConfig({ sourceIds }) };
+
   function knowledgeSettings(availableSources: KnowledgeSource[]) {
     return <fieldset disabled={!editable || busy} className="mt-6 grid gap-5 rounded-lg border bg-card p-4 sm:p-6">
       <div><h2 className="text-base font-semibold">Agent knowledge settings</h2>
@@ -221,8 +230,6 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         </label>;
       })}
       {config.sourceIds.filter(id => !availableSources.some(source => source.id === id)).map(id => <Button key={id} variant="outline" size="sm" onClick={() => changeConfig({ sourceIds: config.sourceIds.filter(sourceId => sourceId !== id) })}>Remove unavailable source</Button>)}
-      <Label className="grid gap-1.5">Tone and presentation instructions<Textarea value={config.instructions} maxLength={1500} onChange={event => changeConfig({ instructions: event.target.value })} /></Label>
-      <Label className="grid gap-1.5">Fallback reply<Textarea value={config.fallback} maxLength={350} onChange={event => changeConfig({ fallback: event.target.value })} /></Label>
     </fieldset>;
   }
 
@@ -254,8 +261,9 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
     </nav>}
     {error && !review && <ErrorNotice>{error}</ErrorNotice>}{notice && <p role="status" className="my-2 text-sm">{notice}</p>}
     {!editable && <p className="my-2 text-sm text-muted-foreground">Workspace administrators can edit and publish this widget.</p>}
+    {section === "settings" && <nav aria-label="Agent settings sections" className="mb-5 flex gap-1 border-b">{(["chat", "launcher", "advanced"] as const).map(tab => <Button key={tab} type="button" variant="ghost" aria-pressed={settingsTab === tab} className={settingsTab === tab ? "rounded-b-none border-b-2 border-primary" : ""} onClick={() => setSettingsTab(tab)}>{tab === "chat" ? "Chat" : tab === "launcher" ? "Launcher" : "Advanced"}</Button>)}</nav>}
     {section === "knowledge" && (KnowledgePage ? <Suspense fallback={<p role="status">Loading knowledge…</p>}>
-      <KnowledgePage agentSettings={knowledgeSettings} />
+      <KnowledgePage agentSelection={agentSelection} />
     </Suspense> : sources ? knowledgeSettings(sources) : !error && <p role="status">Loading knowledge…</p>)}
     <div className={isDashboardOverview
       ? "grid items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] min-[1100px]:gap-6"
@@ -268,8 +276,8 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
           <Metric label="Page targeting" value={targeting.pageRules.length || "All pages"} />
         </MetricGrid>
       </section>}
-      {section === "appearance" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
-        <div><h2 className="text-base font-semibold">Appearance</h2><p className="mt-1 text-sm text-muted-foreground">Customize how your assistant looks and greets visitors.</p></div>
+      {section === "settings" && settingsTab === "chat" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
+        <div><h2 className="text-base font-semibold">Chat identity</h2><p className="mt-1 text-sm text-muted-foreground">Customize how Geo looks, greets visitors and responds.</p></div>
         <Label className="grid gap-1.5">Saved design system<select className={selectClass} value="" onChange={event => {
           const preset = savedThemes.find(savedTheme => savedTheme.id === event.target.value);
           if (preset) changeConfig({ themeSnapshot: preset.tokens, themeName: preset.name });
@@ -284,11 +292,10 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         <div className="grid gap-5 sm:grid-cols-2">
           <Label className="grid gap-1.5">Brand color<Input type="color" value={appearance.brandColor} onChange={event => changeAppearance({ brandColor: event.target.value })} /></Label>
           <Label className="grid gap-1.5">Theme<select className={selectClass} value={appearance.theme} onChange={event => changeAppearance({ theme: event.target.value as typeof appearance.theme })}><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></Label>
-          <Label className="grid gap-1.5">Launcher style<select className={selectClass} value={appearance.launcher} onChange={event => changeAppearance({ launcher: event.target.value as typeof appearance.launcher })}><option value="icon">Icon</option><option value="label">Icon + text</option></select></Label>
-          <Label className="grid gap-1.5">Launcher position<select className={selectClass} value={appearance.position} onChange={event => changeAppearance({ position: event.target.value as typeof appearance.position })}><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></Label>
         </div>
-        {appearance.launcher === "label" && <Label className="grid gap-1.5">Launcher label<Input value={appearance.launcherLabel} maxLength={35} onChange={event => changeAppearance({ launcherLabel: event.target.value })} /></Label>}
         <Label className="grid gap-1.5">Welcome message<Textarea value={appearance.welcome} maxLength={500} onChange={event => changeAppearance({ welcome: event.target.value })} /></Label>
+        <Label className="grid gap-1.5">Tone and presentation instructions<Textarea value={config.instructions} maxLength={1500} onChange={event => changeConfig({ instructions: event.target.value })} /></Label>
+        <Label className="grid gap-1.5">Fallback reply<Textarea value={config.fallback} maxLength={350} onChange={event => changeConfig({ fallback: event.target.value })} /></Label>
         <Label className="grid gap-1.5">Input placeholder<Input value={appearance.placeholder} maxLength={80} onChange={event => changeAppearance({ placeholder: event.target.value })} /></Label>
         <Label className="grid gap-1.5">Suggested questions, one per line<Textarea key={saved.draftVersion?.revision} defaultValue={appearance.suggestions.join("\n")} maxLength={605} onChange={event => changeAppearance({ suggestions: event.target.value.split("\n").map(value => value.trim().slice(0, 120)).filter(Boolean).slice(0, 5) })} /></Label>
       </fieldset>}
@@ -297,28 +304,41 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         <div className="mt-5 grid gap-3 border-t pt-4">
           <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={guidance.enabled}
             onCheckedChange={value => changeConfig({ guidance: { ...guidance, enabled: value === true } })} />Allow visitors to launch guides</label>
+        </div>
+      </fieldset>}
+      {section === "settings" && settingsTab === "launcher" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
+        <div><h2 className="text-base font-semibold">Launcher and targeting</h2><p className="mt-1 text-sm text-muted-foreground">Choose where Geo appears and who can open it.</p></div>
+        {dashboard?.segmentError && <ErrorNotice>Couldn’t load saved segments. Reload to try again.</ErrorNotice>}
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={config.showLauncher} onCheckedChange={value => changeConfig({ showLauncher: value === true })} />Show launcher</label>
+          <Label className="grid gap-1.5">Launcher style<select className={selectClass} value={appearance.launcher} onChange={event => changeAppearance({ launcher: event.target.value as typeof appearance.launcher })}><option value="icon">Icon</option><option value="label">Icon + text</option></select></Label>
+          <Label className="grid gap-1.5">Launcher position<select className={selectClass} value={appearance.position} onChange={event => changeAppearance({ position: event.target.value as typeof appearance.position })}><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></Label>
+        {appearance.launcher === "label" && <Label className="grid gap-1.5">Launcher label<Input value={appearance.launcherLabel} maxLength={35} onChange={event => changeAppearance({ launcherLabel: event.target.value })} /></Label>}
+
+        <GeoAgentPageTargeting orgId={orgId} siteId={siteId} rules={targeting.pageRules} onChange={pageRules => changeTargeting({ pageRules })} editable={editable && !busy} />
+        <AudienceTargeting audience={targeting.audience} segments={segments} onChange={audience => changeTargeting({ audience })} />
+        {identityNeeded && !config.identityPublicKey && <p className="text-sm text-muted-foreground">Verified audiences require a visitor identity public key. <Button variant="ghost" type="button" onClick={() => setSettingsTab("advanced")}>Open advanced settings</Button></p>}
+      </fieldset>}
+      {section === "settings" && settingsTab === "advanced" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
+        <div><h2 className="text-base font-semibold">Advanced settings</h2><p className="mt-1 text-sm text-muted-foreground">Manage availability, conversation history and verified visitor identity.</p></div>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={config.enabled} onCheckedChange={value => changeConfig({ enabled: value === true })} />Enable Geo Agent</label>
+        <Label className="grid gap-1.5">Remember conversation<select className={selectClass} value={config.persistence} onChange={event => changeConfig({ persistence: event.target.value as GeoAgentConfig["persistence"] })}><option value="tab">Across pages in this tab</option><option value="page">On this page only</option></select></Label>
+        <Label className="grid gap-1.5">Visitor identity public key{identityNeeded ? " (required for this audience)" : " (optional)"}
+          <Textarea value={config.identityPublicKey ?? ""} maxLength={512} placeholder="-----BEGIN PUBLIC KEY-----" onChange={event => changeConfig({ identityPublicKey: event.target.value || undefined })} /></Label>
+
+        <div className="grid gap-3 border-t pt-4"><h3 className="text-sm font-semibold">Walkthrough preferences</h3>
           {guidance.enabled && <>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={guidance.collapseOnStart}
               onCheckedChange={value => changeConfig({ guidance: { ...guidance, collapseOnStart: value === true } })} />Collapse chat when guidance starts</label>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={guidance.reopenOnEnd}
               onCheckedChange={value => changeConfig({ guidance: { ...guidance, reopenOnEnd: value === true } })} />Reopen chat when guidance ends</label>
           </>}
+
+        {!guidance.enabled && <p className="text-sm text-muted-foreground">Enable guide launches in Skills to configure these preferences.</p>}
         </div>
-      </fieldset>}
-      {section === "behaviour" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
-        <div><h2 className="text-base font-semibold">Behaviour and targeting</h2><p className="mt-1 text-sm text-muted-foreground">Control where the assistant appears and who can see it.</p></div>
-        {dashboard?.segmentError && <ErrorNotice>Couldn’t load saved segments. Reload to try again.</ErrorNotice>}
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={config.enabled} onCheckedChange={value => changeConfig({ enabled: value === true })} />Enable Geo Agent</label>
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={config.showLauncher} onCheckedChange={value => changeConfig({ showLauncher: value === true })} />Show launcher</label>
-        <Label className="grid gap-1.5">Remember conversation<select className={selectClass} value={config.persistence} onChange={event => changeConfig({ persistence: event.target.value as GeoAgentConfig["persistence"] })}><option value="tab">Across pages in this tab</option><option value="page">On this page only</option></select></Label>
-        <Label className="grid gap-1.5">Page paths, one per line<Textarea key={saved.draftVersion?.revision} defaultValue={targeting.pageRules.map(rule => rule.value).join("\n")} placeholder="All pages when empty" onChange={event => changeTargeting({ pageRules: event.target.value.split("\n").map(path => path.trim()).filter(Boolean).slice(0, 30).map((value, index) => ({ id: `geo-page-${index + 1}`, kind: "include", operator: "starts_with", value })) })} /></Label>
-        <AudienceTargeting audience={targeting.audience} segments={segments} onChange={audience => changeTargeting({ audience })} />
-        <Label className="grid gap-1.5">Visitor identity public key{identityNeeded ? " (required for this audience)" : " (optional)"}
-          <Textarea value={config.identityPublicKey ?? ""} maxLength={512} placeholder="-----BEGIN PUBLIC KEY-----" onChange={event => changeConfig({ identityPublicKey: event.target.value || undefined })} /></Label>
       </fieldset>}
       {showsPreview && <section className={isDashboardOverview
         ? "min-w-0 space-y-4 rounded-lg border bg-card p-3 sm:p-4"
-        : "min-w-0 space-y-4 rounded-lg border bg-card p-4 sm:p-5"} aria-label="Widget preview">
+        : "min-w-0 space-y-4 rounded-lg border bg-card p-4 sm:p-5"} aria-label="Widget preview" id="geo-agent-preview">
         <div className={isDashboardOverview ? "flex items-start justify-between gap-3 px-1 pt-1" : undefined}>
           <div className="min-w-0">
             <h2 className="text-base font-semibold">Live preview</h2>
@@ -380,7 +400,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         </div>
         {!launcherVisible && <p className="text-sm text-muted-foreground">The launcher is hidden.</p>}
         {editable && <details className={isDashboardOverview ? "border-t px-1 pt-3 text-sm" : "text-sm"}>
-            <summary className="cursor-pointer font-medium">Test context</summary>
+            <summary className="cursor-pointer font-medium">Advanced test context</summary>
             <div className="mt-2 grid gap-2">
               <Label className="grid gap-1.5">Preview mode<select className={selectClass} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setPreview(null); }}>
                 <option value="admin">Admin diagnostics</option><option value="visitor">Simulated visitor</option>
@@ -393,29 +413,38 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
             </div>
         </details>}
       </section>}
-      {isDashboardOverview && <GeoAgentOverview definition={definition} editable={editable} hasOtherAgents={Boolean(dashboard?.hasOtherAgents)} />}
+      {isDashboardOverview && <GeoAgentOverview definition={definition} editable={editable} hasOtherAgents={Boolean(dashboard?.hasOtherAgents)} tested={Boolean(preview?.message)} published={saved.status === "published"} />}
     </div>
-    {section === "conversations" && <section className="space-y-4" aria-label="Geo Agent activity">
-      <div><h2 className="text-base font-semibold">Conversation activity</h2><p className="mt-1 text-sm text-muted-foreground">See how visitors are using your assistant.</p></div>
+    {section === "activity" && <section className="space-y-4" aria-label="Geo Agent activity">
+      <div><h2 className="text-base font-semibold">Statistics</h2><p className="mt-1 text-sm text-muted-foreground">See how visitors are using your assistant.</p></div>
       {!editable ? <p className="text-sm text-muted-foreground">Workspace administrators can view conversation activity.</p>
         : metricsError ? <ErrorNotice>Couldn’t load conversation activity.</ErrorNotice>
-        : !metrics ? <p role="status">Loading conversation activity…</p> : <MetricGrid>
-        {[
-          ["Conversations", metrics.conversations], ["Unique visitors", metrics.visitors], ["Messages", metrics.messages], ["Responses", metrics.responses],
-          ["Failed responses", metrics.failed], ["Helpful votes", metrics.helpful], ["Unhelpful votes", metrics.unhelpful],
-          ["Responses with retrieved knowledge", metrics.answeredWithKnowledge], ["AI tokens", metrics.tokens],
-          ...(metrics.guidance ? [
-            ["Guide recommendations", metrics.guidanceRecommendations ?? 0], ["Walkthroughs accepted", metrics.guidance.accepted],
-            ["Walkthroughs started", metrics.guidance.started], ["Walkthroughs completed", metrics.guidance.completed],
-            ["Walkthroughs cancelled", metrics.guidance.cancelled], ["Walkthroughs failed", metrics.guidance.failed],
-            ["Missing targets", metrics.guidance.missingTargets], ["Recoveries", metrics.guidance.recoveries],
-            ["Acceptance rate", rate(metrics.guidance.accepted, metrics.guidanceRecommendations ?? 0)],
-            ["Launch rate", rate(metrics.guidance.started, metrics.guidance.accepted)],
-            ["Walkthrough completion rate", rate(metrics.guidance.completed, metrics.guidance.started)],
-          ] : []),
-          ["Average response time", metrics.averageLatencyMs === null ? "—" : `${metrics.averageLatencyMs} ms`],
-        ].map(([label, value]) => <Metric key={label} label={String(label)} value={value} />)}
-      </MetricGrid>}
+        : !metrics ? <p role="status">Loading conversation activity…</p> : <div className="space-y-5">
+          <MetricGrid>
+            <Metric label="Conversations" value={metrics.conversations} />
+            <Metric label="Unique visitors" value={metrics.visitors} />
+            <Metric label="Positive feedback" value={rate(metrics.helpful, metrics.helpful + metrics.unhelpful)} />
+            <Metric label="Average response time" value={metrics.averageLatencyMs === null ? "—" : `${metrics.averageLatencyMs} ms`} />
+          </MetricGrid>
+          {metrics.guidance && <section className="space-y-3 rounded-lg border bg-card p-4"><h3 className="text-sm font-semibold">Published guide performance</h3><MetricGrid>
+            <Metric label="Guide recommendations" value={metrics.guidanceRecommendations ?? 0} />
+            <Metric label="Walkthroughs accepted" value={metrics.guidance.accepted} />
+            <Metric label="Walkthroughs started" value={metrics.guidance.started} />
+            <Metric label="Walkthroughs completed" value={metrics.guidance.completed} />
+            <Metric label="Acceptance rate" value={rate(metrics.guidance.accepted, metrics.guidanceRecommendations ?? 0)} />
+            <Metric label="Walkthrough completion rate" value={rate(metrics.guidance.completed, metrics.guidance.started)} />
+          </MetricGrid></section>}
+          <details className="rounded-lg border bg-card p-4"><summary className="cursor-pointer text-sm font-medium">Advanced performance metrics</summary><div className="mt-3"><MetricGrid>
+            {[
+              ["Messages", metrics.messages], ["Responses", metrics.responses], ["Failed responses", metrics.failed],
+              ["Helpful votes", metrics.helpful], ["Unhelpful votes", metrics.unhelpful],
+              ["Responses with retrieved knowledge", metrics.answeredWithKnowledge], ["AI tokens", metrics.tokens],
+              ...(metrics.guidance ? [["Walkthroughs cancelled", metrics.guidance.cancelled], ["Walkthroughs failed", metrics.guidance.failed],
+                ["Missing targets", metrics.guidance.missingTargets], ["Recoveries", metrics.guidance.recoveries],
+                ["Launch rate", rate(metrics.guidance.started, metrics.guidance.accepted)]] : []),
+            ].map(([label, value]) => <Metric key={String(label)} label={String(label)} value={value} />)}
+          </MetricGrid></div></details>
+        </div>}
     </section>}
     {review && <Dialog open onOpenChange={open => { if (!open && !busy) { setReview(null); setError(""); } }}><DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto">
       <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">Publish {experience.name}?</DialogTitle><DialogDescription className="text-[13px] leading-5">{launcherVisible ? "Visitors who match your page and audience rules will see this launcher." : "The launcher is currently hidden by the widget settings."}</DialogDescription></DialogHeader>

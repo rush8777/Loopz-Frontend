@@ -1,5 +1,5 @@
 import { ArrowLeft, BookOpen, UserRoundPen, CheckSquare, ChevronDown, FileText, Gauge, LayoutTemplate, ListChecks, PanelLeftClose, PanelLeftOpen, Settings, Waypoints, X, GalleryVerticalEnd, CreditCard, MessageSquareText, Pointer, SquareMousePointer, PanelRight, MapPinned, Bot, Globe2, Compass, Workflow, Eye, UsersRound, ChartNoAxesCombined } from "lucide-react";
-import type { ComponentType } from "react";
+import { Fragment, type ComponentType } from "react";
 import { matchPath, NavLink, useLocation } from "react-router-dom";
 import { useWorkspace } from "@/auth/WorkspaceContext";
 import { useEffect, useRef, useState } from "react";
@@ -36,7 +36,7 @@ const EXPERIENCE_ITEMS: NavItem[] = [
   { label: "Checklists", path: "/experiences/checklists", icon: CheckSquare },
 ];
 
-const geoAgentIcons = { overview: Gauge, skills: Compass, behaviour: Workflow, knowledge: BookOpen, conversations: FileText, appearance: LayoutTemplate };
+const geoAgentIcons = { overview: Gauge, settings: Settings, skills: Compass, knowledge: BookOpen, activity: ChartNoAxesCombined };
 
 interface SidebarProps {
   onOpenSettings: (section?: SettingsSection) => void;
@@ -80,12 +80,13 @@ export function Sidebar({ onOpenSettings, collapsed = false, onCollapsedChange, 
 
   const navItem = (item: NavItem, compact: boolean, onNavigate?: () => void, nested = false) => {
     const Icon = item.icon;
+    const agentCurrent = nested && geoAgentPages.some(page => page.path === item.path && page.id === geoAgentSection(pathname));
     return item.disabled || !item.path ? (
       <div key={item.label} title={compact ? item.label : undefined} className={cn("flex h-8 items-center rounded-lg text-[13px] text-[#141414]/35", compact ? "justify-center" : "gap-2 px-2")} aria-disabled="true">
         <Icon className="size-4" />{!compact && <><span className="flex-1">{item.label}</span><span className="rounded border border-white/50 px-1 text-[10px]">Soon</span></>}
       </div>
     ) : (
-      <NavLink key={item.path} end={nested && item.path !== "/knowledge"} to={item.path} onClick={onNavigate} aria-label={compact ? item.label : undefined} title={compact ? item.label : undefined} className={({ isActive }) => cn("flex h-8 items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2", isActive && "bg-[#eff6ff]/80 font-medium text-[#1d4ed8] shadow-[0_1px_2px_rgba(59,130,246,0.15)]")}>
+      <NavLink key={item.path} end={nested && item.path !== "/knowledge"} to={item.path} onClick={onNavigate} aria-label={compact ? item.label : undefined} title={compact ? item.label : undefined} aria-current={agentCurrent ? "page" : undefined} className={({ isActive }) => cn("flex h-8 items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2", (isActive || agentCurrent) && "bg-[#eff6ff]/80 font-medium text-[#1d4ed8] shadow-[0_1px_2px_rgba(59,130,246,0.15)]")}>
         <Icon className="size-4" />{!compact && item.label}
       </NavLink>
     );
@@ -110,7 +111,10 @@ export function Sidebar({ onOpenSettings, collapsed = false, onCollapsedChange, 
           {!compact && <div className="pt-3 text-[10px] font-semibold uppercase text-[#474747]/70">{focusedSection === "agent" ? "Agent" : "Experiences"}</div>}
           <div className="space-y-0.5">
             {focusedSection === "agent"
-              ? geoAgentPages.filter(item => item.id !== "knowledge" || isAdmin).map(item => navItem({ label: item.label, path: item.path, icon: geoAgentIcons[item.id] }, compact, onMobileClose, true))
+              ? geoAgentPages.filter(item => item.id !== "knowledge" || isAdmin).map((item, index, items) => <Fragment key={item.id}>
+                {!compact && item.group && item.group !== items[index - 1]?.group && <div className="px-2 pt-3 pb-1 text-[10px] font-semibold uppercase text-[#474747]/70">{item.group}</div>}
+                {navItem({ label: item.label, path: item.path, icon: geoAgentIcons[item.id] }, compact, onMobileClose, true)}
+              </Fragment>)
               : <>{EXPERIENCE_ITEMS.map(item => navItem(item, compact, onMobileClose))}{!compact && <div className="px-2 pt-4 text-[10px] font-semibold uppercase text-[#474747]/70">More experiences</div>}{OTHER_EXPERIENCE_ITEMS.map(item => navItem(item, compact, onMobileClose))}</>}
           </div>
         </> : SECTIONS.map((section) => (

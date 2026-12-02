@@ -5,7 +5,7 @@ import { ApiError } from "@/api/client";
 import type { Experience } from "@/types/experiences";
 import type { GeoAgentDefinition } from "@/types/geoAgent";
 import { GeoAgentDashboard } from "./GeoAgentDashboard";
-import { geoAgentPages } from "@/lib/geoAgentNavigation";
+import { geoAgentPages, geoAgentLegacyPaths } from "@/lib/geoAgentNavigation";
 
 const api = vi.hoisted(() => ({
   list: vi.fn(), create: vi.fn(), update: vi.fn(), publish: vi.fn(), pause: vi.fn(), segments: vi.fn(), sources: vi.fn(), skills: vi.fn(), metrics: vi.fn(), preview: vi.fn(),
@@ -16,6 +16,7 @@ vi.mock("@/auth/WorkspaceContext", () => ({ useWorkspace: () => ({
   currentOrg: { orgId: workspace.orgId, role: workspace.role }, currentSite: { id: workspace.siteId, name: workspace.siteId },
 }) }));
 vi.mock("@/api/experiences", () => ({ listExperiences: api.list, createExperience: api.create, updateExperience: api.update, publishExperience: api.publish, pauseExperience: api.pause }));
+vi.mock("@/api/pages", () => ({ listPages: async () => ({ pages: [] }) }));
 vi.mock("@/api/segments", () => ({ listSegments: api.segments }));
 vi.mock("@/api/knowledge", () => ({ knowledgeApi: () => ({ list: api.sources }) }));
 vi.mock("@/api/agentSkills", async importOriginal => ({
@@ -41,6 +42,7 @@ const page = (initialPath = geoAgentPages[0].path as string) => <MemoryRouter in
   <nav>{geoAgentPages.map(item => <Link key={item.id} to={item.path}>{item.label}</Link>)}</nav>
   <Routes><Route element={<GeoAgentDashboard />}>
     {geoAgentPages.map(item => <Route key={item.id} path={item.path} element={null} />)}
+    {geoAgentLegacyPaths.map(path => <Route key={path} path={path} element={null} />)}
   </Route></Routes>
 </MemoryRouter>;
 
@@ -94,6 +96,7 @@ it("previews the draft launcher text and toggles the chat with keyboard focus", 
   api.preview.mockResolvedValue({ message: "Open Billing for your invoices.", citations: [] });
   render(page("/experiences/geo-agents/appearance"));
 
+  fireEvent.click(await screen.findByRole("button", { name: "Launcher" }));
   const style = await screen.findByLabelText("Launcher style");
   fireEvent.change(style, { target: { value: "label" } });
   fireEvent.change(screen.getByLabelText("Launcher label"), { target: { value: "Help with billing" } });
@@ -126,21 +129,22 @@ it("uses the overview as a hub for live preview and agent settings", async () =>
   for (const item of geoAgentPages.filter(item => item.id !== "overview")) {
     expect(manage.getByRole("link", { name: item.label })).toHaveAttribute("href", item.path);
   }
-  expect(manage.getByRole("link", { name: "Behaviour" })).toHaveAccessibleDescription(/All pages/);
+  expect(manage.getByRole("link", { name: "Settings" })).toHaveAccessibleDescription(/All pages/);
 
-  fireEvent.click(manage.getByRole("link", { name: "Appearance" }));
+  fireEvent.click(manage.getByRole("link", { name: "Settings" }));
   fireEvent.change(screen.getByLabelText("Assistant name"), { target: { value: "Billing assistant" } });
+  fireEvent.click(screen.getByRole("button", { name: "Launcher" }));
   fireEvent.change(screen.getByLabelText("Launcher style"), { target: { value: "label" } });
   fireEvent.click(screen.getByRole("link", { name: "Geo Agent overview" }));
   expect(within(screen.getByRole("region", { name: "Widget preview" })).getByText("Billing assistant")).toBeVisible();
-  expect(within(screen.getByRole("navigation", { name: "Manage agent" })).getByRole("link", { name: "Appearance" })).toHaveAccessibleDescription(/Icon \+ text/);
+  expect(within(screen.getByRole("navigation", { name: "Manage agent" })).getByRole("link", { name: "Settings" })).toHaveAccessibleDescription(/Icon \+ text/);
   expect(api.update).not.toHaveBeenCalled();
 
   workspace.role = "VIEWER";
   view.rerender(page());
   const readOnlyManage = within(screen.getByRole("navigation", { name: "Manage agent" }));
   expect(readOnlyManage.queryByRole("link", { name: "Knowledge" })).toBeNull();
-  expect(readOnlyManage.getByRole("link", { name: "Conversations" })).toHaveAccessibleDescription(/Admin access/);
+  expect(readOnlyManage.getByRole("link", { name: "Activity" })).toHaveAccessibleDescription(/Admin access/);
 });
 
 it("selects a stable primary without exposing legacy agents and ignores responses from a previous site", async () => {
@@ -192,19 +196,24 @@ it("retains unsaved changes across pages, reuses Knowledge, and publishes one re
   for (const name of [/Docs/, /FAQs/]) fireEvent.click(await screen.findByRole("checkbox", { name }));
   open("Skills");
   for (const name of [/Invoices/, /Teams/]) fireEvent.click(await screen.findByRole("checkbox", { name }));
-  open("Behaviour");
-  fireEvent.change(screen.getByLabelText("Page paths, one per line"), { target: { value: "/billing\n/settings" } });
+  open("Settings");
+  fireEvent.click(screen.getByRole("button", { name: "Launcher" }));
+  fireEvent.change(screen.getByLabelText("Product page"), { target: { value: "custom" } });
+  fireEvent.change(screen.getByLabelText("Page rule 1 path"), { target: { value: "/billing" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add custom rule" }));
+  fireEvent.change(screen.getByLabelText("Page rule 2 path"), { target: { value: "/settings" } });
   fireEvent.change(screen.getByLabelText("Who should see this?"), { target: { value: "segment_rules" } });
   fireEvent.click(screen.getByRole("button", { name: "Add Segment rule" }));
   fireEvent.click(screen.getByRole("button", { name: "Add Segment rule" }));
   fireEvent.change(screen.getByLabelText("Match"), { target: { value: "any" } });
   fireEvent.change(screen.getByLabelText("Segment rule 2 segment"), { target: { value: "beta" } });
   fireEvent.change(screen.getByLabelText("Segment rule 2 operator"), { target: { value: "not_matches" } });
+  fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
   fireEvent.change(screen.getByLabelText(/Visitor identity public key/), { target: { value: "test-public-key" } });
-  open("Conversations");
+  open("Activity");
   expect(await screen.findByText("60 ms")).toBeVisible();
   expect(api.metrics).toHaveBeenCalledExactlyOnceWith("org", "site-a", "a");
-  open("Appearance");
+  open("Settings");
   expect(screen.getByLabelText("Assistant name")).toHaveValue("Invoice support");
   open("Knowledge");
   expect(await screen.findByRole("checkbox", { name: /Docs/ })).toBeChecked();
@@ -233,6 +242,8 @@ it("keeps interactive guidance opt-in and saves the chosen chat behavior with th
   const enable = await screen.findByRole("checkbox", { name: "Allow visitors to launch guides" });
   expect(enable).not.toBeChecked();
   fireEvent.click(enable);
+  fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
   const collapse = screen.getByRole("checkbox", { name: "Collapse chat when guidance starts" });
   expect(collapse).toBeChecked();
   fireEvent.click(collapse);

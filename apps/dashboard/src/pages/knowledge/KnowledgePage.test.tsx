@@ -38,6 +38,7 @@ it("creates a private manual source and shows the returned status", async () => 
 it("searches the current site and renders matching excerpts as plain text", async () => {
   api.retrieve.mockResolvedValue([{ chunkId: "chunk", title: "Invoices", heading: "Billing", content: "<script>Open Billing</script>", url: "https://docs.example.com/invoices" }]);
   render(<MemoryRouter><KnowledgePage /></MemoryRouter>);
+  fireEvent.click(screen.getByText("Advanced: test source retrieval"));
   fireEvent.change(screen.getByLabelText("Question"), { target: { value: "How do I open Billing?" } });
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   expect(await screen.findByText("<script>Open Billing</script>")).toBeInTheDocument();

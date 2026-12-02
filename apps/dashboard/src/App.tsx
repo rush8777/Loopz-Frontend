@@ -27,8 +27,7 @@ import { FunnelDetailPage } from "./pages/funnels/FunnelDetailPage";
 import { ExperienceListPage } from "./pages/experiences/ExperienceListPage";
 import { ExperienceEditorPage } from "./pages/experiences/ExperienceEditorPage";
 import { GeoAgentDashboard } from "./pages/experiences/GeoAgentDashboard";
-const InterfaceKnowledgePage = lazy(() => import("./pages/knowledge/InterfaceKnowledgePage").then(module => ({ default: module.InterfaceKnowledgePage })));
-import { geoAgentPages } from "./lib/geoAgentNavigation";
+import { geoAgentPages, geoAgentLegacyPaths } from "./lib/geoAgentNavigation";
 import { SurveyResultsPage } from "./pages/experiences/SurveyResultsPage";
 import { DashboardListPage } from "./pages/dashboard/DashboardListPage";
 import { DashboardWorkspacePage } from "./pages/dashboard/DashboardWorkspacePage";
@@ -79,9 +78,10 @@ export default function App() {
               <Route path="billing" element={<BillingPage />} />
               <Route element={<GeoAgentDashboard />}>
                 {geoAgentPages.map(page => <Route key={page.id} path={page.path} element={null} />)}
+                {geoAgentLegacyPaths.map(path => <Route key={path} path={path} element={null} />)}
+                <Route path="/knowledge/interface" element={null} />
+                <Route path="/knowledge/interface/:pageId" element={null} />
               </Route>
-              <Route path="knowledge/interface" element={<Suspense fallback={<p role="status">Loading interface…</p>}><InterfaceKnowledgePage /></Suspense>} />
-              <Route path="knowledge/interface/:pageId" element={<Suspense fallback={<p role="status">Loading interface…</p>}><InterfaceKnowledgePage /></Suspense>} />
               <Route path="ai" element={<MovcuesAiPage />} />
               <Route path="dashboard" element={<DashboardListPage />} />
               <Route path="dashboard/new" element={<DashboardWorkspacePage mode="new" />} />

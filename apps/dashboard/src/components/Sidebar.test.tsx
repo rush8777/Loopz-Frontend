@@ -44,8 +44,8 @@ describe("Sidebar navigation", () => {
     expect(screen.queryByRole("button", { name: "Experiences" })).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Agent navigation" })).toBeInTheDocument();
     for (const [name, path] of [["Overview", "/experiences/geo-agents"], ["Skills", "/experiences/geo-agents/skills"],
-      ["Behaviour", "/experiences/geo-agents/behaviour"], ["Knowledge", "/knowledge"],
-      ["Conversations", "/experiences/geo-agents/conversations"], ["Appearance", "/experiences/geo-agents/appearance"]]) {
+      ["Settings", "/experiences/geo-agents/settings"], ["Knowledge", "/knowledge"],
+      ["Activity", "/experiences/geo-agents/activity"]]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", path);
     }
     fireEvent.click(screen.getByRole("button", { name: "All navigation" }));
@@ -64,8 +64,8 @@ describe("Sidebar navigation", () => {
     expect(screen.queryByRole("link", { name: "Knowledge" })).not.toBeInTheDocument();
   });
 
-  it.each([["/knowledge", "Knowledge"], ["/knowledge/interface", "Knowledge"], ["/knowledge/interface/page-fixture", "Knowledge"], ["/experiences/geo-agents/skills", "Skills"], ["/experiences/geo-agents/appearance", "Appearance"],
-    ["/experiences/geo-agents/behaviour", "Behaviour"], ["/experiences/geo-agents/conversations", "Conversations"]]
+  it.each([["/knowledge", "Knowledge"], ["/knowledge/interface", "Knowledge"], ["/knowledge/interface/page-fixture", "Knowledge"], ["/experiences/geo-agents/skills", "Skills"], ["/experiences/geo-agents/settings", "Settings"],
+    ["/experiences/geo-agents/activity", "Activity"]]
   )("opens Geo Agent at %s and marks %s current", (path, name) => {
     vi.mocked(workspace.useWorkspace).mockReturnValue({ currentOrg: { role: "ADMIN" } } as never);
     render(<MemoryRouter initialEntries={[path]}><Sidebar onOpenSettings={vi.fn()} /></MemoryRouter>);
