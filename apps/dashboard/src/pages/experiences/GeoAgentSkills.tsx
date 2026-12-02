@@ -95,6 +95,14 @@ export function SkillPreviewDiagnostics({ result }: { result: GeoAgentPreviewRes
       </div> : result.guidance && <p>{result.guidance.reason === "guidance_disabled" ? "Interactive guidance is disabled."
         : result.guidance.reason === "guidance_entry_unavailable" ? "The guide has no approved entry from this page."
         : "No eligible guide action."}</p>}
+      {result.highlight && <p>{result.highlight.available
+        ? `Highlight target ${result.highlight.label} · Requires visitor screen access` : result.highlight.reason}</p>}
+      {result.navigation && (result.navigation.kind === "planned" ? <div className="grid gap-1">
+        <h3 className="font-medium">Route to {result.navigation.destination}</h3>
+        <ol className="grid gap-1">
+          {result.navigation.steps.map((step, index) => <li key={index}>{step.from} · {step.control} · {step.to}</li>)}
+        </ol>
+      </div> : <p>{result.navigation.message}</p>)}
       <h3 className="font-medium">Skill candidates</h3>
       {result.candidates?.length ? <ol className="grid gap-1">
         {result.candidates.map(candidate => <li key={candidate.id}><strong>{candidate.name}</strong> · {candidate.score.toFixed(3)} · {candidate.eligible ? "Eligible" : "Excluded"}{candidate.reason ? ` · ${explanations[candidate.reason] ?? candidate.reason.replaceAll("_", " ")}` : ""}</li>)}

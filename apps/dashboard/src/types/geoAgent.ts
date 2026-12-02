@@ -47,6 +47,9 @@ export type GeoReasoningFlag =
   | "embedding_failure" | "missing_context" | "grounded";
 
 export interface GeoAgentPreviewResult {
+  highlight?: { available: true; label: string } | { available: false; reason: string };
+  navigation?: { kind: "planned"; destination: string; steps: { from: string; to: string; control: string }[] }
+    | { kind: "unreachable" | "clarify"; message: string };
   message: string;
   citations: GeoAgentCitation[];
   decision?: { decision: "answer_only" | "clarify" | "insufficient_evidence" }

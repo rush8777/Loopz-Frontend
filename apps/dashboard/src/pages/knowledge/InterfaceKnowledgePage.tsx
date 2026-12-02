@@ -134,6 +134,8 @@ function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded
 function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; siteId: string; pageId: string }) {
   const [page, setPage] = useState<InterfacePageDetails | null>(null);
   const [draft, setDraft] = useState<InterfaceDefinition | null>(null);
+  const [destinations, setDestinations] = useState<InterfacePage[]>([]);
+  const [destinationsLoaded, setDestinationsLoaded] = useState(false);
   const [skills, setSkills] = useState<AgentSkill[]>([]);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
@@ -157,6 +159,14 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
     }).catch(() => {});
     return () => controller.abort();
   }, [api, epoch, orgId, siteId, pageId]);
+  useEffect(() => {
+    if (tab !== "details") return;
+    const controller = new AbortController();
+    void api.list(controller.signal).then(items => {
+      if (!controller.signal.aborted) { setDestinations(items); setDestinationsLoaded(true); }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [api, epoch, tab]);
   async function apply(action: () => Promise<void>) {
     setIssue(""); setNotice(""); setPending(true);
     try { await action(); } catch (error) { setIssue(message(error)); }
@@ -286,6 +296,36 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
             <option value="all">Eligible visitors</option><option value="verified">Verified visitors</option>
           </select></Label>
           <Label className="grid gap-1">Suggest a rescan after days<Input type="number" min={1} max={365} value={draft.staleDays} onChange={event => setDraft({ ...draft, staleDays: Number(event.target.value) })} /></Label>
+          <section className="grid gap-2 border-t pt-3" aria-label="Navigation relationships">
+            <h3 className="text-sm font-semibold">Navigation relationships</h3>
+            <p className="text-xs text-muted-foreground">Confirm where an actual same-site link leads, then save and approve the revision.</p>
+            {draft.elements.filter(element => element.role === "link" || element.destination).map(element => {
+              const destination = destinations.find(item => item.route === element.destination && item.id !== pageId);
+              const candidates = destinations.filter(item => item.id !== pageId && !item.route.includes(":") && item.enabled && !item.archived && item.revision);
+              const approved = page.active?.elements.some(item => item.id === element.id && item.readable && item.role === "link" && item.destination === element.destination);
+              const status = !element.destination ? "No destination" : !destinationsLoaded ? "Destination status unavailable"
+                : !destination ? "Destination is unregistered" : !destination.enabled || destination.archived || !destination.revision
+                  ? "Destination is inactive" : approved && page.enabled && !page.archived ? "Verified for eligible visitors" : "Pending readability or revision approval";
+              return <div className="grid gap-1 rounded-md border p-2" key={element.id}>
+                <Label className="grid gap-1">{element.label || "Unnamed link"}
+                  <select className={field} disabled={element.role !== "link" || !destinationsLoaded} value={element.destination ?? ""}
+                    onChange={event => changeElement(element.id, { destination: event.target.value || undefined })}>
+                    <option value="">No destination</option>
+                    {element.destination && !candidates.some(item => item.route === element.destination) &&
+                      <option value={element.destination}>{destination?.name ?? element.destination}</option>}
+                    {candidates.map(item => <option key={item.id} value={item.route}>{item.name} ({item.route})</option>)}
+                  </select>
+                </Label>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>{status}</span>
+                  {destination && <Link className="underline" to={`${root}/${destination.id}`}>Open destination</Link>}
+                  {element.destination && <Button type="button" variant="ghost" size="sm"
+                    onClick={() => changeElement(element.id, { destination: undefined })}>Remove relationship</Button>}
+                </div>
+              </div>;
+            })}
+            {!draft.elements.some(element => element.role === "link" || element.destination) && <p className="text-xs text-muted-foreground">Scan a page with navigation links to add relationships.</p>}
+          </section>
           <div className="text-xs text-muted-foreground"><p>Approved route {page.route}</p><p>Scan URL {page.launchUrl}</p><p>Last scanned {scanned(page.lastScannedAt)}</p></div>
         </div>}
       </fieldset>
