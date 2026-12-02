@@ -52,3 +52,18 @@ it("does not load sources for viewers", () => {
   expect(screen.getByText("Administrator access required")).toBeInTheDocument();
   expect(knowledgeApi).not.toHaveBeenCalled();
 });
+
+it("keeps private sources unavailable and does not change their visibility when selecting sources", async () => {
+  api.list.mockResolvedValue([
+    { id: "public", name: "Public help", type: "manual", visibility: "public", enabled: true, status: "ready", documentCount: 1 },
+    { id: "private", name: "Internal notes", type: "manual", visibility: "private", enabled: true, status: "ready", documentCount: 1 },
+    { id: "disabled", name: "Disabled help", type: "manual", visibility: "public", enabled: false, status: "disabled", documentCount: 1 },
+  ]);
+  const onChange = vi.fn();
+  render(<MemoryRouter><KnowledgePage agentSelection={{ selected: [], disabled: false, onChange }} /></MemoryRouter>);
+  expect(await screen.findByRole("checkbox", { name: "Use Internal notes with Geo" })).toBeDisabled();
+  expect(screen.getByRole("checkbox", { name: "Use Disabled help with Geo" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Use Public help with Geo" }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(["public"]);
+  expect(api.create).not.toHaveBeenCalled();
+});

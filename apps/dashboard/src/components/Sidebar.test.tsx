@@ -65,7 +65,7 @@ describe("Sidebar navigation", () => {
   });
 
   it.each([["/knowledge", "Knowledge"], ["/knowledge/interface", "Knowledge"], ["/knowledge/interface/page-fixture", "Knowledge"], ["/experiences/geo-agents/skills", "Skills"], ["/experiences/geo-agents/settings", "Settings"],
-    ["/experiences/geo-agents/activity", "Activity"]]
+    ["/experiences/geo-agents/activity", "Activity"], ["/experiences/geo-agents/appearance", "Settings"], ["/experiences/geo-agents/behaviour", "Settings"], ["/experiences/geo-agents/conversations", "Activity"]]
   )("opens Geo Agent at %s and marks %s current", (path, name) => {
     vi.mocked(workspace.useWorkspace).mockReturnValue({ currentOrg: { role: "ADMIN" } } as never);
     render(<MemoryRouter initialEntries={[path]}><Sidebar onOpenSettings={vi.fn()} /></MemoryRouter>);

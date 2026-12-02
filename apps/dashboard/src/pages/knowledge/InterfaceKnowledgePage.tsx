@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useMatch, useSearchParams } from "react-router-dom";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
 import { ArrowLeft, ExternalLink, LayoutTemplate, Plus, Search } from "lucide-react";
 import { agentSkills, type AgentSkill } from "@/api/agentSkills";
@@ -23,7 +23,7 @@ type Api = ReturnType<typeof interfaceKnowledgeApi>;
 
 export function InterfaceKnowledgePage() {
   const { currentOrg, currentSite } = useWorkspace();
-  const { pageId } = useParams();
+  const pageId = useMatch("/knowledge/interface/:pageId")?.params.pageId;
   if (!currentOrg || !currentSite) return <EmptyState title="Choose a site" description="Select a site to manage its knowledge." />;
   if (!["OWNER", "ADMIN"].includes(currentOrg.role)) return <EmptyState title="Administrator access required" description="Ask a workspace administrator to manage this site’s knowledge." />;
   return <SiteInterface key={`${currentOrg.orgId}/${currentSite.id}/${pageId ?? ""}`} orgId={currentOrg.orgId} siteId={currentSite.id} pageId={pageId} />;
@@ -50,7 +50,7 @@ function Overview({ api }: { api: Api }) {
   const results = rows?.filter(page => `${page.name} ${page.route}`.toLowerCase().includes(query.trim().toLowerCase()));
   return <>
     <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use."
-      actions={<Button onClick={() => setOpen(true)}><Plus />Add page</Button>} />
+      actions={<Button onClick={() => setOpen(true)}><Plus />Scan page</Button>} />
     <KnowledgeTabs />
     <div className="relative mb-4 max-w-md"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
       <Input className="pl-9" aria-label="Search interface pages" placeholder="Search pages" value={query} onChange={event => setQuery(event.target.value)} />
@@ -69,7 +69,7 @@ function Overview({ api }: { api: Api }) {
           {!page.archived && <Link className="mt-3 inline-block text-sm font-medium underline" to={`${root}/${page.id}?action=scan`}>Rescan</Link>}
         </article>)}
       </div>}
-    {open && <AddPage api={api} close={() => setOpen(false)} onAdded={page => navigate(`${root}/${page.id}`)} />}
+    {open && <AddPage api={api} close={() => setOpen(false)} onAdded={page => navigate(`${root}/${page.id}?action=scan`)} />}
   </>;
 }
 
@@ -106,7 +106,7 @@ function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded
   }
   return <Dialog open onOpenChange={value => { if (!value) close(); }}>
     <DialogContent>
-      <DialogHeader><DialogTitle>Add interface page</DialogTitle><DialogDescription>Choose a tagged page or enter a sample URL for this site.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>Scan a product page</DialogTitle><DialogDescription>Choose a tagged page or enter a sample URL. Review discovered controls before Geo can use them.</DialogDescription></DialogHeader>
       <form className="grid gap-4" onSubmit={save}>
         {!!tagged?.length && <Label className="grid gap-1">Tagged page
           <select className={field} disabled={saving} value={tagId} onChange={event => selectTag(event.target.value)}>
@@ -119,13 +119,15 @@ function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded
         {selected && !selected.sample && <p role="status" className="text-sm text-muted-foreground">This tag has no matching URL that can be used for an interface page. Enter an example URL and route.</p>}
         <Label className="grid gap-1">Page name<Input required maxLength={100} value={state.name} onChange={event => setState({ ...state, name: event.target.value })} /></Label>
         <Label className="grid gap-1">Application URL<Input required type="url" value={state.url} onChange={event => setState({ ...state, url: event.target.value })} /></Label>
+        <details className="rounded-md border p-3" open={!selected?.sample || undefined}><summary className="cursor-pointer text-sm font-medium">Advanced page settings</summary><div className="mt-3 grid gap-3">
         <Label className="grid gap-1">Approved route<Input required placeholder="/projects/:projectId" value={state.route} onChange={event => setState({ ...state, route: event.target.value })} /></Label>
         <Label className="grid gap-1">Description<Textarea maxLength={360} value={state.description} onChange={event => setState({ ...state, description: event.target.value })} /></Label>
         <Label className="grid gap-1">Learning mode<select className={field} value={state.mode} onChange={event => setState({ ...state, mode: event.target.value as InterfaceDefinition["mode"] })}>
           <option value="curated">Scan and curate</option><option value="live">Read live</option>
         </select></Label>
+        </div></details>
         {error && <ErrorNotice>{error}</ErrorNotice>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={close}>Cancel</Button><Button type="submit" disabled={saving}>Add page</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={close}>Cancel</Button><Button type="submit" disabled={saving}>Continue to scanner</Button></div>
       </form>
     </DialogContent>
   </Dialog>;
@@ -142,6 +144,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
   const [pending, setPending] = useState(false);
   const [epoch, setEpoch] = useState(0);
   const [launchUrl, setLaunchUrl] = useState("");
+  const [awaitingScan, setAwaitingScan] = useState(false);
   const [search, setSearch] = useState("");
   const [elementFilter, setElementFilter] = useState("all");
   const [selectedElements, setSelectedElements] = useState<string[]>([]);
@@ -160,7 +163,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
     return () => controller.abort();
   }, [api, epoch, orgId, siteId, pageId]);
   useEffect(() => {
-    if (tab !== "details") return;
+    if (tab !== "interface") return;
     const controller = new AbortController();
     void api.list(controller.signal).then(items => {
       if (!controller.signal.aborted) { setDestinations(items); setDestinationsLoaded(true); }
@@ -197,6 +200,39 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
     setSelectedElements([]);
   }
   const dirty = page && draft && JSON.stringify(page.draft) !== JSON.stringify(draft);
+  useEffect(() => {
+    if (!awaitingScan || dirty || pending) return;
+    const controller = new AbortController();
+    const refresh = () => {
+      void api.load(pageId, controller.signal).then(value => {
+        if (!controller.signal.aborted && value.version > (page?.version ?? 0)) {
+          setPage(value); setDraft(value.draft); setSelectedElements([]); setAwaitingScan(false); setLaunchUrl("");
+          setNotice("Scan changes ready for review.");
+        }
+      }).catch(() => {});
+    };
+    window.addEventListener("focus", refresh);
+    return () => { controller.abort(); window.removeEventListener("focus", refresh); };
+  }, [api, pageId, page?.version, awaitingScan, dirty, pending]);
+
+  async function openScanner() {
+    if (!page || dirty || pending) return;
+    // Open during the user gesture, then navigate only to the server-issued editor URL.
+    // A blocked popup falls back to an explicit secure link.
+    let popup: Window | null = null;
+    try { popup = window.open("about:blank", "_blank"); } catch { /* use secure link fallback */ }
+    if (popup) popup.opener = null;
+    await apply(async () => {
+      try {
+        const { launchUrl: url } = await api.scan(pageId);
+        setAwaitingScan(true);
+        if (popup && !popup.closed) {
+          try { popup.location.replace(url); setLaunchUrl(""); }
+          catch { popup.close(); setLaunchUrl(url); }
+        } else setLaunchUrl(url);
+      } catch (error) { popup?.close(); throw error; }
+    });
+  }
   const status = issue ? <ErrorNotice>{issue}</ErrorNotice> : notice ? <p role="status" className="text-sm">{notice}</p> : null;
   return <>
     <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use." />
@@ -209,17 +245,18 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
         <div><h2 className="text-xl font-semibold">{page.name}</h2>
           <p className="mt-1 break-all text-sm text-muted-foreground">{page.route} · {modeLabel[page.mode]} · {labels[page.status]} · {scanned(page.lastScannedAt)}</p></div>
         {!page.archived && <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={pending || !!dirty} onClick={() => void apply(async () => { setLaunchUrl((await api.scan(pageId)).launchUrl); })}>
-            {params.get("action") === "scan" ? "Prepare rescan" : "Rescan"}
+          <Button variant="outline" disabled={pending || !!dirty} onClick={() => void openScanner()}>
+            {page.lastScannedAt ? "Rescan" : "Scan page"}
           </Button>
-          {launchUrl && <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium" href={launchUrl} target="_blank" rel="noopener noreferrer">Edit on site<ExternalLink className="size-4" /></a>}
-          <Button variant="outline" disabled={pending} onClick={() => { setLaunchUrl(""); setEpoch(value => value + 1); }}>Reload page</Button>
+          {launchUrl && <a className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium" href={launchUrl} target="_blank" rel="noopener noreferrer">Open scanner<ExternalLink className="size-4" /></a>}
+          <Button variant="ghost" disabled={pending || !!dirty} onClick={() => { setLaunchUrl(""); setAwaitingScan(false); setEpoch(value => value + 1); }}>Refresh review</Button>
         </div>}
       </div>
+      {awaitingScan && <p role="status" className="mb-3 text-sm text-muted-foreground">Finish the scan on your site, then return here to review the changes. Use Refresh review if needed.</p>}
       <nav className="mb-4 flex gap-2 border-b" aria-label="Interface page sections">
         {(["interface", "skills", "details"] as const).map(value => <Button key={value} variant="ghost" aria-current={tab === value ? "page" : undefined}
           className={tab === value ? "border-b-2 border-primary rounded-b-none" : ""} onClick={() => setParams(value === "interface" ? {} : { tab: value })}>
-          {value.charAt(0).toUpperCase() + value.slice(1)}
+          {value === "interface" ? "Elements" : value === "details" ? "Settings" : "Skills"}
         </Button>)}
       </nav>
       <fieldset disabled={pending || page.archived} className="min-w-0">
@@ -245,11 +282,11 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
             <Button variant="outline" disabled={!selectedElements.length} onClick={() => setBulkReadability(true)}>Allow selected</Button>
             <Button variant="outline" disabled={!selectedElements.length} onClick={() => setBulkReadability(false)}>Exclude selected</Button>
           </div>}
-          {!draft.elements.length && <p className="text-sm text-muted-foreground">Scan this page or add a reviewed element manually.</p>}
+          {!draft.elements.length && <p className="text-sm text-muted-foreground">Scan this page to discover controls, then review and approve them. You can also add a reviewed element manually.</p>}
           {elementCategories.map(category => {
             const elements = filtered.filter(element => element.category === category);
-            return elements.length > 0 && <section key={category} className="mb-4 rounded-lg border bg-card p-4">
-              <h3 className="mb-2 text-sm font-semibold">{category} <span className="text-muted-foreground">{elements.length}</span></h3>
+            return elements.length > 0 && <details key={category} className="mb-4 rounded-lg border bg-card p-4" open={!!search || elementFilter !== "all" || undefined}>
+              <summary className="cursor-pointer text-sm font-semibold">{category} <span className="text-muted-foreground">{elements.length}</span></summary>
               {elements.map(element => <div key={element.id} className="flex items-start gap-2 border-t py-2">
                 <input type="checkbox" className="mt-1" aria-label={`Select ${element.label || "new element"}`}
                   checked={selectedElements.includes(element.id)} onChange={event => setSelectedElements(current =>
@@ -258,13 +295,40 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
                 <summary className="cursor-pointer text-sm">{element.label || "New element"} · {element.role} · {element.readable ? "Readable" : "Excluded"}</summary>
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">
                   <Label className="grid gap-1">Approved static label<Input maxLength={100} value={element.label} onChange={event => changeElement(element.id, { label: event.target.value })} /></Label>
-                  <Label className="grid gap-1">Role<select className={field} value={element.role} onChange={event => changeElement(element.id, { role: event.target.value as InterfaceElement["role"] })}>{elementRoles.map(role => <option key={role}>{role}</option>)}</select></Label>
-                  <Label className="grid gap-1">Category<select className={field} value={element.category} onChange={event => changeElement(element.id, { category: event.target.value as InterfaceElement["category"] })}>{elementCategories.map(name => <option key={name}>{name}</option>)}</select></Label>
                   <Label className="grid gap-1 sm:col-span-2">About this element<Textarea maxLength={360} value={element.description} onChange={event => changeElement(element.id, { description: event.target.value })} /></Label>
                   <Label className="flex items-center gap-2"><input type="checkbox" checked={element.readable} onChange={event => changeElement(element.id, { readable: event.target.checked })} />Allow Geo to read</Label>
                   <span className="text-xs text-muted-foreground">{element.parentLabel ?? element.container ?? "Page"}{element.region ? ` · ${element.region}` : ""} · {scanned(element.lastObservedAt ?? null)}</span>
+                  {(element.role === "link" || element.destination) && (() => {
+              const destination = destinations.find(item => item.route === element.destination && item.id !== pageId);
+              const candidates = destinations.filter(item => item.id !== pageId && !item.route.includes(":") && item.enabled && !item.archived && item.revision);
+              const approved = page.active?.elements.some(item => item.id === element.id && item.readable && item.role === "link" && item.destination === element.destination);
+              const status = !element.destination ? "No destination" : !destinationsLoaded ? "Destination status unavailable"
+                : !destination ? "Destination is unregistered" : !destination.enabled || destination.archived || !destination.revision
+                  ? "Destination is inactive" : approved && page.enabled && !page.archived ? "Verified for eligible visitors" : "Pending readability or revision approval";
+              return <div className="grid gap-1 rounded-md border p-2 sm:col-span-2">
+                <Label className="grid gap-1">Linked destination
+                  <select className={field} disabled={element.role !== "link" || !destinationsLoaded} value={element.destination ?? ""}
+                    onChange={event => changeElement(element.id, { destination: event.target.value || undefined })}>
+                    <option value="">No destination</option>
+                    {element.destination && !candidates.some(item => item.route === element.destination) &&
+                      <option value={element.destination}>{destination?.name ?? element.destination}</option>}
+                    {candidates.map(item => <option key={item.id} value={item.route}>{item.name} ({item.route})</option>)}
+                  </select>
+                </Label>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span>{status}</span>
+                  {destination && <Link className="underline" to={`${root}/${destination.id}`}>Open destination</Link>}
+                  {element.destination && <Button type="button" variant="ghost" size="sm"
+                    onClick={() => changeElement(element.id, { destination: undefined })}>Remove relationship</Button>}
+                </div>
+              </div>;
+                  })()}
                   <details className="sm:col-span-2">
-                    <summary className="cursor-pointer text-sm">Advanced selectors · {element.selectors.length ? "Reviewed locator" : "Label and role"}</summary>
+                    <summary className="cursor-pointer text-sm">Advanced element settings · {element.selectors.length ? "Reviewed locator" : "Label and role"}</summary>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <Label className="grid gap-1">Role<select className={field} value={element.role} onChange={event => changeElement(element.id, { role: event.target.value as InterfaceElement["role"] })}>{elementRoles.map(role => <option key={role}>{role}</option>)}</select></Label>
+                  <Label className="grid gap-1">Category<select className={field} value={element.category} onChange={event => changeElement(element.id, { category: event.target.value as InterfaceElement["category"] })}>{elementCategories.map(name => <option key={name}>{name}</option>)}</select></Label>
+                    </div>
                     {[0, 1, 2].map(index => <Label className="mt-2 grid gap-1" key={index}>{index ? `Fallback selector ${index}` : "Primary selector"}
                       <Input placeholder={'[data-testid="create-project"]'} defaultValue={element.selectors[index] ?? ""}
                         onBlur={event => {
@@ -275,7 +339,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
                   <Button className="w-fit" variant="ghost" onClick={() => setDraft({ ...draft, elements: draft.elements.filter(item => item.id !== element.id) })}>Remove from draft</Button>
                 </div>
               </details></div>)}
-            </section>;
+            </details>;
           })}
         </>}
         {tab === "skills" && <div className="grid gap-3 rounded-lg border bg-card p-4">
@@ -296,36 +360,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
             <option value="all">Eligible visitors</option><option value="verified">Verified visitors</option>
           </select></Label>
           <Label className="grid gap-1">Suggest a rescan after days<Input type="number" min={1} max={365} value={draft.staleDays} onChange={event => setDraft({ ...draft, staleDays: Number(event.target.value) })} /></Label>
-          <section className="grid gap-2 border-t pt-3" aria-label="Navigation relationships">
-            <h3 className="text-sm font-semibold">Navigation relationships</h3>
-            <p className="text-xs text-muted-foreground">Confirm where an actual same-site link leads, then save and approve the revision.</p>
-            {draft.elements.filter(element => element.role === "link" || element.destination).map(element => {
-              const destination = destinations.find(item => item.route === element.destination && item.id !== pageId);
-              const candidates = destinations.filter(item => item.id !== pageId && !item.route.includes(":") && item.enabled && !item.archived && item.revision);
-              const approved = page.active?.elements.some(item => item.id === element.id && item.readable && item.role === "link" && item.destination === element.destination);
-              const status = !element.destination ? "No destination" : !destinationsLoaded ? "Destination status unavailable"
-                : !destination ? "Destination is unregistered" : !destination.enabled || destination.archived || !destination.revision
-                  ? "Destination is inactive" : approved && page.enabled && !page.archived ? "Verified for eligible visitors" : "Pending readability or revision approval";
-              return <div className="grid gap-1 rounded-md border p-2" key={element.id}>
-                <Label className="grid gap-1">{element.label || "Unnamed link"}
-                  <select className={field} disabled={element.role !== "link" || !destinationsLoaded} value={element.destination ?? ""}
-                    onChange={event => changeElement(element.id, { destination: event.target.value || undefined })}>
-                    <option value="">No destination</option>
-                    {element.destination && !candidates.some(item => item.route === element.destination) &&
-                      <option value={element.destination}>{destination?.name ?? element.destination}</option>}
-                    {candidates.map(item => <option key={item.id} value={item.route}>{item.name} ({item.route})</option>)}
-                  </select>
-                </Label>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>{status}</span>
-                  {destination && <Link className="underline" to={`${root}/${destination.id}`}>Open destination</Link>}
-                  {element.destination && <Button type="button" variant="ghost" size="sm"
-                    onClick={() => changeElement(element.id, { destination: undefined })}>Remove relationship</Button>}
-                </div>
-              </div>;
-            })}
-            {!draft.elements.some(element => element.role === "link" || element.destination) && <p className="text-xs text-muted-foreground">Scan a page with navigation links to add relationships.</p>}
-          </section>
+          <p className="text-xs text-muted-foreground">Navigation relationships are configured on individual link elements in Elements. Confirm their actual destination before approval.</p>
           <div className="text-xs text-muted-foreground"><p>Approved route {page.route}</p><p>Scan URL {page.launchUrl}</p><p>Last scanned {scanned(page.lastScannedAt)}</p></div>
         </div>}
       </fieldset>
@@ -334,7 +369,11 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
           <Button disabled={pending || !dirty || draft.elements.some(element => !element.label.trim())} variant="outline" onClick={() => void apply(async () => {
             adopt(await api.update(pageId, { version: page.version, draft })); setNotice("Draft saved.");
           })}>Save draft</Button>
-          <Button disabled={pending || !!dirty} onClick={() => void apply(async () => { adopt(await api.approve(pageId, page.version)); setNotice("Revision approved."); })}>Approve revision</Button>
+          <Button disabled={pending || draft.elements.some(element => !element.label.trim())} onClick={() => void apply(async () => {
+            const savedPage = dirty ? await api.update(pageId, { version: page.version, draft }) : page;
+            adopt(savedPage);
+            adopt(await api.approve(pageId, savedPage.version)); setNotice("Changes approved.");
+          })}>Approve changes</Button>
           <Button variant="ghost" disabled={pending || !!dirty} onClick={() => void apply(async () => adopt(await api.update(pageId, { version: page.version, enabled: !page.enabled })))}>{page.enabled ? "Disable page" : "Enable page"}</Button>
         </>}
         <Button variant="ghost" disabled={pending || !!dirty} onClick={() => void apply(async () => adopt(await api.update(pageId, { version: page.version, archived: !page.archived })))}>{page.archived ? "Restore page" : "Archive page"}</Button>

@@ -20,7 +20,7 @@ import type { KnowledgeAgentSelection } from "../knowledge/KnowledgePage";
 
 function KnowledgePage({ agentSelection }: { agentSelection?: KnowledgeAgentSelection }) {
   const { pathname } = useLocation();
-  return pathname.startsWith("/knowledge/interface") ? <InterfacePage /> : <SourcesPage agentSelection={agentSelection} />;
+  return pathname.toLowerCase().startsWith("/knowledge/interface") ? <InterfacePage /> : <SourcesPage agentSelection={agentSelection} />;
 }
 
 export function GeoAgentDashboard() {

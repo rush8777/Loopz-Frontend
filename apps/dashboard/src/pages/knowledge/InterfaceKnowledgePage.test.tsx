@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { interfaceKnowledgeApi } from "@/api/interfaceKnowledge";
 import { useWorkspace } from "@/auth/WorkspaceContext";
 import { InterfaceKnowledgePage } from "./InterfaceKnowledgePage";
 
 vi.mock("@/api/interfaceKnowledge");
+vi.mock("@/api/agentSkills", () => ({ agentSkills: () => ({ list: async () => ({ skills: [] }) }) }));
 vi.mock("@/auth/WorkspaceContext");
 
 it("prefills and submits the selected tagged page without typing a URL", async () => {
@@ -23,7 +24,7 @@ it("prefills and submits the selected tagged page without typing a URL", async (
   vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "ADMIN" }, currentSite: { id: "site" } } as never);
 
   render(<MemoryRouter><InterfaceKnowledgePage /></MemoryRouter>);
-  fireEvent.click(screen.getByRole("button", { name: "Add page" }));
+  fireEvent.click(screen.getByRole("button", { name: "Scan page" }));
   const dialog = within(screen.getByRole("dialog"));
   const picker = await dialog.findByLabelText("Tagged page");
   fireEvent.change(picker, { target: { value: "dashboard" } });
@@ -32,6 +33,21 @@ it("prefills and submits the selected tagged page without typing a URL", async (
   fireEvent.change(picker, { target: { value: "reports" } });
   expect(dialog.getByLabelText("Application URL")).toHaveValue("");
   fireEvent.change(picker, { target: { value: "dashboard" } });
-  fireEvent.click(dialog.getByRole("button", { name: "Add page" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Continue to scanner" }));
   await waitFor(() => expect(create).toHaveBeenCalledWith({ name: "Dashboard", url, route, description: "", mode: "curated" }));
+});
+
+it("saves changed interface details before explicitly approving the returned revision", async () => {
+  const draft = { schemaVersion: 1 as const, description: "", mode: "curated" as const, liveEnabled: false, audience: "all" as const, staleDays: 30, skillIds: [], elements: [] };
+  const page = { id: "p", name: "Projects", route: "/projects", launchUrl: "https://example.com/projects", version: 1, enabled: true, archived: false, revision: null, lastScannedAt: null, status: "draft", mode: "curated", liveEnabled: false, elementCount: 0, skillCount: 0, active: null, draft };
+  const update = vi.fn().mockImplementation(async (_id, body) => ({ ...page, version: 2, draft: body.draft }));
+  const approve = vi.fn().mockImplementation(async (_id, version) => ({ ...page, version: version + 1, active: { ...draft, description: "Project management" }, draft: { ...draft, description: "Project management" }, revision: "approved", status: "ready" }));
+  vi.mocked(interfaceKnowledgeApi).mockReturnValue({ load: vi.fn().mockResolvedValue(page), list: vi.fn().mockResolvedValue([]), update, approve } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
+  vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "ADMIN" }, currentSite: { id: "site" } } as never);
+  render(<MemoryRouter initialEntries={["/knowledge/interface/p?tab=details"]}><Routes><Route path="/knowledge/interface/:pageId" element={<InterfaceKnowledgePage />} /></Routes></MemoryRouter>);
+  fireEvent.change(await screen.findByLabelText("Description"), { target: { value: "Project management" } });
+  fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith("p", { version: 1, draft: { ...draft, description: "Project management" } }));
+  await waitFor(() => expect(approve).toHaveBeenCalledExactlyOnceWith("p", 2));
+  expect(await screen.findByText("Changes approved.")).toBeInTheDocument();
 });

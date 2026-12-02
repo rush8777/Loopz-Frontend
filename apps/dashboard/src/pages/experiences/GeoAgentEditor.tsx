@@ -253,7 +253,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
       <ArrowLeft className="size-3.5" aria-hidden="true" /> Geo Agent overview
     </Link>}
     {KnowledgePage && section === "knowledge" ? editable && <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-      <span className="text-sm font-medium">{experience.name}</span>{actions}
+      <span className="text-sm font-medium">{experience.name} · Agent settings</span>{actions}
     </div> : <PageHeader section="Experiences" title={pageTitle} description={pageDescription} actions={actions} />}
     {!dashboard && <nav className="mb-5 flex flex-wrap gap-2" aria-label="Agent management">
       {geoAgentPages.filter(page => page.id !== "knowledge" || editable).map(page => <Button type="button" key={page.id} variant={section === page.id ? "outline" : "ghost"}
@@ -400,7 +400,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         </div>
         {!launcherVisible && <p className="text-sm text-muted-foreground">The launcher is hidden.</p>}
         {editable && <details className={isDashboardOverview ? "border-t px-1 pt-3 text-sm" : "text-sm"}>
-            <summary className="cursor-pointer font-medium">Advanced test context</summary>
+            <summary className="cursor-pointer font-medium">Test context</summary>
             <div className="mt-2 grid gap-2">
               <Label className="grid gap-1.5">Preview mode<select className={selectClass} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setPreview(null); }}>
                 <option value="admin">Admin diagnostics</option><option value="visitor">Simulated visitor</option>
