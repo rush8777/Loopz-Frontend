@@ -3,7 +3,7 @@ import type { SavedTheme } from "@/types/themes";
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
-import { ArrowDown, ArrowLeft, MessageSquareMore, MessageSquarePlus, PanelBottomClose, SendHorizontal } from "lucide-react";
+import { ArrowDown, ArrowLeft, MessageSquareMore, Minus, SendHorizontal, SquarePen } from "lucide-react";
 import * as experiences from "@/api/experiences";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
 import { getGeoAgentMetrics, previewGeoAgent } from "@/api/geoAgent";
@@ -119,6 +119,24 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
     if (!focusPreview.current) return;
     focusPreview.current = false;
     (panelOpen ? previewInput : previewLauncher).current?.focus();
+    const launcher = previewLauncher.current;
+    launcher?.getAnimations?.().forEach(animation => animation.cancel());
+    const label = launcher?.querySelector("span");
+    label?.getAnimations?.().forEach(animation => animation.cancel());
+    if (!panelOpen && launcher && window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) {
+      const width = launcher.getBoundingClientRect().width;
+      launcher.animate([
+        { opacity: 0, width: "52px", borderRadius: "26px", offset: 0, easing: "ease-out" },
+        { opacity: 1, width: "52px", borderRadius: "26px", offset: 0.3, easing: "ease-in-out" },
+        { opacity: 1, width: `${width}px`, borderRadius: "12px", offset: 0.8 },
+        { opacity: 1, width: `${width}px`, borderRadius: "12px", offset: 1 },
+      ].map(frame => ({ ...frame, overflow: "hidden", justifyContent: "flex-start" })), { duration: 500 });
+      label?.animate([
+        { opacity: 0, whiteSpace: "nowrap", flexShrink: "0", offset: 0 },
+        { opacity: 0, whiteSpace: "nowrap", flexShrink: "0", offset: 0.7 },
+        { opacity: 1, whiteSpace: "nowrap", flexShrink: "0", offset: 1 },
+      ], { duration: 500, easing: "linear" });
+    }
   }, [panelOpen]);
 
   useEffect(() => {
@@ -331,8 +349,8 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
                 setPreview(null);
                 setTestError("");
                 previewInput.current?.focus();
-              }}><MessageSquarePlus size={20} aria-hidden="true" /></button>
-              {launcherVisible && <button type="button" className="geo-agent-preview__icon" aria-label="Collapse chat preview" onClick={() => togglePreview(false)}><PanelBottomClose size={20} aria-hidden="true" /></button>}
+              }}><SquarePen size={16} aria-hidden="true" /></button>
+              {launcherVisible && <button type="button" className="geo-agent-preview__icon" aria-label="Collapse chat preview" onClick={() => togglePreview(false)}><Minus size={16} aria-hidden="true" /></button>}
             </div>
             <div className="geo-agent-preview__messages">
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{appearance.welcome}</p>

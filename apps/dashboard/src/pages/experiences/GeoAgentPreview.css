@@ -81,6 +81,7 @@
   opacity: 0;
   transform: translateY(8px) scale(.98);
   pointer-events: none;
+  transition: none;
 }
 
 .geo-agent-preview__header {
