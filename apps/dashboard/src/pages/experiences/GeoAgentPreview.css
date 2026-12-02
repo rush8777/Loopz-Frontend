@@ -95,9 +95,13 @@
 
 .geo-agent-preview__messages {
   overflow: auto;
+  scrollbar-width: none;
   padding: var(--geo-preview-spacing, 16px);
 }
 
+.geo-agent-preview__messages::-webkit-scrollbar {
+  display: none;
+}
 .geo-agent-preview__icon {
   display: grid;
   flex: none;

@@ -3,7 +3,7 @@ import type { SavedTheme } from "@/types/themes";
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
-import { ArrowDown, ArrowLeft, ChevronDown, MessageSquareMore, Plus, Send } from "lucide-react";
+import { ArrowDown, ArrowLeft, MessageSquareMore, MessageSquarePlus, PanelBottomClose, SendHorizontal } from "lucide-react";
 import * as experiences from "@/api/experiences";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
 import { getGeoAgentMetrics, previewGeoAgent } from "@/api/geoAgent";
@@ -331,14 +331,14 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
                 setPreview(null);
                 setTestError("");
                 previewInput.current?.focus();
-              }}><Plus size={20} aria-hidden="true" /></button>
-              {launcherVisible && <button type="button" className="geo-agent-preview__icon" aria-label="Collapse chat preview" onClick={() => togglePreview(false)}><ChevronDown size={20} aria-hidden="true" /></button>}
+              }}><MessageSquarePlus size={20} aria-hidden="true" /></button>
+              {launcherVisible && <button type="button" className="geo-agent-preview__icon" aria-label="Collapse chat preview" onClick={() => togglePreview(false)}><PanelBottomClose size={20} aria-hidden="true" /></button>}
             </div>
             <div className="geo-agent-preview__messages">
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{appearance.welcome}</p>
               {appearance.suggestions.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{appearance.suggestions.map((suggestion, index) => <button key={index} type="button" className="geo-agent-preview__suggestion"
                 onClick={() => { setQuestion(suggestion); previewInput.current?.focus(); }}>{suggestion}</button>)}</div>}
-              {preview && <div className="mt-3 space-y-2 rounded-[10px] border border-[var(--geo-preview-border)] p-2.5 text-sm">
+              {preview && <div className="mt-3 space-y-2 text-sm leading-relaxed">
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{preview.message}</p>
                 {preview.citations.map(citation => <div key={citation.documentId}>{citation.url ? <a className="text-xs underline" href={citation.url} target="_blank" rel="noreferrer">{citation.title}</a> : <span className="text-xs">{citation.title}</span>}</div>)}
                 <SkillPreviewDiagnostics result={preview} />
@@ -347,7 +347,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
             <div className="geo-agent-preview__footer">
               <form className="geo-agent-preview__composer" onSubmit={test}>
                 <input ref={previewInput} aria-label="Preview question" maxLength={1000} value={question} onChange={event => setQuestion(event.target.value)} placeholder={appearance.placeholder} />
-                <button type="submit" className="geo-agent-preview__icon" aria-label="Ask" disabled={!editable || !question.trim() || testing || (mode === "visitor" && !visitorUrl.trim())}><Send size={20} aria-hidden="true" /></button>
+                <button type="submit" className="geo-agent-preview__icon" aria-label="Ask" disabled={!editable || !question.trim() || testing || (mode === "visitor" && !visitorUrl.trim())}><SendHorizontal size={20} aria-hidden="true" /></button>
               </form>
               {testing && <p role="status" className="mt-1 text-xs">Preparing a response…</p>}
               {testError && <ErrorNotice>{testError}</ErrorNotice>}
