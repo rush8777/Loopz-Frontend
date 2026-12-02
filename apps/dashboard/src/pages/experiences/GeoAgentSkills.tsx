@@ -67,6 +67,7 @@ const reasoningFlags: Record<GeoReasoningFlag, string> = {
   embedding_failure: "Vector search unavailable",
   missing_context: "Conversation context missing or expired",
   grounded: "Answer supported by evidence",
+  reasoning_timeout: "Reasoning deadline reached",
 };
 
 export function SkillPreviewDiagnostics({ result }: { result: GeoAgentPreviewResult }) {
@@ -81,7 +82,12 @@ export function SkillPreviewDiagnostics({ result }: { result: GeoAgentPreviewRes
       <p>{recommendation ? `Recommend ${recommendedName ?? "the selected skill"}` : decision ? decisions[decision.decision as keyof typeof decisions] : "Answer only"}</p>
       {recommendation && <p>{recommendation.reason}</p>}
       <p>Retrieval {result.retrievalMs ?? 0} ms</p>
+      {result.adaptiveTask && <p>{result.adaptiveTask.source === "document" ? "Adaptive guidance from approved documentation" : "Adaptive guidance from a verified route"}</p>}
+      {result.adaptiveTask?.instruction && <p>{result.adaptiveTask.instruction}</p>}
       {result.reasoning && <>
+        {result.reasoning.path && <p>Reasoning path {result.reasoning.path} · Retrieval rounds {result.reasoning.retrievalRounds ?? 0}</p>}
+        {result.reasoning.firstDeltaMs !== null && <p>First grounded response {result.reasoning.firstDeltaMs} ms</p>}
+        {result.reasoning.fallbackReason && <p>Fallback {result.reasoning.fallbackReason.replaceAll("_", " ")}</p>}
         <ul className="grid gap-1" aria-label="Reasoning results">
           {result.reasoning.flags.map(flag => <li key={flag}>{reasoningFlags[flag]}</li>)}
         </ul>

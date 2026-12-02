@@ -44,9 +44,10 @@ export type GeoAgentPreviewContext = {
 export type GeoReasoningFlag =
   | "no_documents" | "no_eligible_skills" | "low_relevance" | "ambiguous_intent"
   | "invalid_provider_output" | "invalid_attribution" | "unsupported_claim" | "provider_failure"
-  | "embedding_failure" | "missing_context" | "grounded";
+  | "reasoning_timeout" | "embedding_failure" | "missing_context" | "grounded";
 
 export interface GeoAgentPreviewResult {
+  adaptiveTask?: { source: "route" | "document"; available: boolean; instruction?: string };
   highlight?: { available: true; label: string } | { available: false; reason: string };
   navigation?: { kind: "planned"; destination: string; steps: { from: string; to: string; control: string }[] }
     | { kind: "unreachable" | "clarify"; message: string };
@@ -60,6 +61,9 @@ export interface GeoAgentPreviewResult {
   reasoning?: {
     flags: GeoReasoningFlag[];
     providerCalls: number;
+    retrievalRounds?: number;
+    path?: "fast" | "standard" | "adaptive";
+    fallbackReason?: string;
     interfaceFacts?: number;
     liveFacts?: number;
     embeddingCalls: number;
