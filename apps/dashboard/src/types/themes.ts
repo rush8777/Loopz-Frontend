@@ -7,6 +7,12 @@ export interface ThemeComponentStyle {
   background?: string; surface?: string; text?: string; shadow?: ThemeShadow;
 }
 
+export interface ThemePresentation {
+  version: 1;
+  css: string;
+  html?: string;
+}
+
 export interface SiteThemeTokens {
   version: 1 | 2;
   colors: { background: string; surface: string; text: string; mutedText: string; primary: string; primaryForeground: string; border: string };
@@ -20,6 +26,7 @@ export interface SiteThemeTokens {
   focusColor?: string;
   shared?: Partial<Record<ThemeControl, ThemeControlStyle>>;
   components?: Partial<Record<ThemeComponent, ThemeComponentStyle>>;
+  presentations?: Partial<Record<ThemeComponent, ThemePresentation>>;
 }
 export type ThemeComponent = "modal" | "anchored_card" | "survey" | "checklist" | "banner" | "slideout" | "toast" | "hotspot" | "cursor_follow" | "guide" | "geo_agent";
 export type ThemePresetId = "minimal" | "modern" | "soft" | "dark";
@@ -45,7 +52,19 @@ export type ThemeImportResult =
   | { status: "awaiting_generation" | "working" }
   | { status: "ready"; proposal: ImportedDesign }
   | { status: "failed"; reason: "unavailable" | "daily_limit" | "timeout" | "provider_error" | "invalid_design"; fallback: SiteThemeTokens };
-export type ThemeEditScope = "auto" | "theme" | "foundation" | ThemeComponent | ThemeControl;
+export const themeElementLabels = {
+  heading: "Heading", description: "Description", image: "Image", primary: "Primary button", secondary: "Secondary button",
+  surveyHeading: "Heading", surveyOptions: "Options", surveyInput: "Answer input", surveyProgress: "Progress", surveyNavigation: "Navigation",
+  checklistTitle: "Title", checklistProgress: "Progress", checklistItems: "Tasks", geoMessages: "Messages", geoComposer: "Composer", geoSuggestion: "Suggestions",
+} as const;
+export type ThemeElement = keyof typeof themeElementLabels;
+export const themeSharedLabels: Record<ThemeControl, string> = {
+  primaryButton: "Primary buttons", secondaryButton: "Secondary buttons", input: "Inputs", selection: "Choices", progress: "Progress",
+  closeButton: "Dismiss buttons", checklistItem: "Checklist items", navigation: "Navigation", validation: "Validation",
+};
+
+export type ThemeEditScope = "auto" | "theme" | "foundation" | ThemeComponent | ThemeControl | { widgets: ThemeComponent[] } | { widget: ThemeComponent; element: ThemeElement };
+export type ThemeReference = { mimeType: "image/png" | "image/jpeg" | "image/webp"; data: string };
 export type ThemeProposal = { tokens: SiteThemeTokens; explanation: string; scope: ThemeEditScope; revision: number };
 
 export interface VisualThemeState {

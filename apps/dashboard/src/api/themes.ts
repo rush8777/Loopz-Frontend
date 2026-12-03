@@ -1,5 +1,5 @@
 import { apiRequest } from "./client";
-import type { SavedTheme, SiteThemeResponse, SiteThemeTokens, ThemeCapture, ThemeEditScope, ThemeImportResult, ThemePreview, ThemeProposal, ThemeSelection } from "../types/themes";
+import type { SavedTheme, SiteThemeResponse, SiteThemeTokens, ThemeCapture, ThemeEditScope, ThemeImportResult, ThemePreview, ThemeProposal, ThemeReference, ThemeSelection } from "../types/themes";
 import type { ExperienceTemplateSummary } from "./experiences";
 
 const root = (orgId: string, siteId: string) => `/orgs/${orgId}/sites/${siteId}`;
@@ -24,5 +24,5 @@ export const getImportedDesign = (orgId: string, siteId: string, captureId: stri
   apiRequest<ThemeImportResult>(designPath(orgId, siteId, captureId), { signal });
 export const generateImportedDesign = (orgId: string, siteId: string, captureId: string, retry: boolean, signal: AbortSignal) =>
   apiRequest<ThemeImportResult>(designPath(orgId, siteId, captureId), { method: "POST", body: { retry }, signal });
-export const proposeThemeEdit = (orgId: string, siteId: string, body: { tokens: SiteThemeTokens; request: string; scope: ThemeEditScope; revision: number; history?: { request: string; reply: string }[] }, signal: AbortSignal) =>
+export const proposeThemeEdit = (orgId: string, siteId: string, body: { tokens: SiteThemeTokens; request: string; scope: ThemeEditScope; revision: number; image?: ThemeReference; history?: { request: string; reply: string }[] }, signal: AbortSignal) =>
   apiRequest<ThemeProposal>(`${root(orgId, siteId)}/theme-proposals`, { method: "POST", body, signal });

@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { Alert, Button, Input, Label } from "@movcues/ui";
-import { Copy, Palette, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+import { Alert, Button, Input } from "@movcues/ui";
+import { Ellipsis, Redo2, Undo2 } from "lucide-react";
 import * as api from "../../api/themes";
 import { deleteSavedTemplate, listSavedTemplates, type ExperienceTemplateSummary } from "../../api/experiences";
 import { useWorkspace } from "../../auth/WorkspaceContext";
 import { NoSiteMessage } from "../../components/settings/SettingsShared";
 import type { SettingsSection } from "../../components/settings/SettingsModal";
-import { colorPickerValue, isValidThemeTokens, themeComponentNames } from "../../components/settings/ThemesSettings";
-import type { ImportedDesign, SavedTheme, SiteThemeResponse, SiteThemeTokens, ThemeComponent, ThemePresetId, ThemeProposal, ThemeSelection } from "../../types/themes";
-import { ThemeControls } from "./ThemeControls";
+import { isValidThemeTokens, themeComponentNames } from "../../components/settings/ThemesSettings";
+import { themeElementLabels, themeSharedLabels } from "../../types/themes";
+import type { ImportedDesign, SavedTheme, SiteThemeResponse, SiteThemeTokens, ThemeComponent, ThemeControl, ThemeEditScope, ThemeElement, ThemePresetId, ThemeProposal, ThemeSelection } from "../../types/themes";
 import { ThemeGeo } from "./ThemeGeo";
 import { ThemeImport } from "./ThemeImport";
 import { ThemePreviewGallery } from "./ThemePreviewGallery";
@@ -29,55 +29,10 @@ type Draft = {
   imported?: ImportedDesign;
 };
 const builtInNames: Record<ThemePresetId, string> = { minimal: "Editorial", modern: "Glacier", soft: "Botanical", dark: "Midnight" };
-const builtInDescriptions: Record<ThemePresetId, string> = {
-  minimal: "Warm cream and burgundy",
-  modern: "Frosted blue and white",
-  soft: "Sage and evergreen",
-  dark: "Ink and amber",
-};
-
-function previewContrast(foreground: string, background: string): number | undefined {
-  if (![foreground, background].every(color => /^(#[\da-f]{3}|#[\da-f]{6}|rgb\()/i.test(color))) return;
-  const luminance = (value: string) => {
-    const hex = colorPickerValue(value);
-    const [r, g, b] = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255)
-      .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
-    return r * .2126 + g * .7152 + b * .0722;
-  };
-  const [a, b] = [luminance(foreground), luminance(background)].sort((first, second) => second - first);
-  return (a + .05) / (b + .05);
-}
-
-function designWarnings(tokens: SiteThemeTokens, focus: ThemeComponent | null) {
-  const style = focus ? tokens.components?.[focus] : undefined;
-  const disclaimer = [];
-  const palette = { ...tokens.colors };
-  palette.text = style?.text ?? palette.text;
-  palette.background = style?.background ?? palette.background;
-  palette.surface = style?.surface ?? palette.surface;
-  const button = tokens.shared?.primaryButton;
-  const checks = [
-    [palette.text, palette.background],
-    [palette.text, palette.surface],
-    [palette.mutedText, palette.surface],
-    [button?.foreground ?? palette.primaryForeground, button?.background ?? palette.primary],
-  ];
-  if (checks.some(([foreground, background]) => (previewContrast(foreground, background) ?? 4.5) < 4.5)) disclaimer.push("Some text falls below 4.5:1 contrast.");
-  const heading = style?.headingFontSize ?? tokens.typography.headingFontSize;
-  const body = style?.bodyFontSize ?? tokens.typography.bodyFontSize;
-  if (body < 12 || heading < body || (style?.bodyLineHeight ?? tokens.typography.bodyLineHeight) < 1.25) disclaimer.push("Review font sizes and line heights for readability.");
-  if (Object.entries(tokens.shared ?? {}).some(([id, style]) => id !== "progress" && style.minHeight !== undefined && style.minHeight < 24)) disclaimer.push("Some controls have a minimum height below 24 px.");
-  return disclaimer.join(" ");
-}
-
 export function ThemeStudioPage() {
   const { currentOrg, currentSite } = useWorkspace();
   const openSettings = useOutletContext<(section: SettingsSection) => void>();
-  return <div className="space-y-5 pt-1">
-    <header>
-      <h1 className="text-3xl font-semibold tracking-tight">Theme Studio</h1>
-      <p className="mt-1.5 text-sm text-muted-foreground">Design reusable styles for your in-app experiences.</p>
-    </header>
+  return <div className="min-w-0">
     {currentOrg && currentSite ? <Studio key={`${currentOrg.orgId}:${currentSite.id}`} orgId={currentOrg.orgId} siteId={currentSite.id}
       siteName={currentSite.name} domain={currentSite.domain} canManage={currentOrg.role === "ADMIN" || currentOrg.role === "OWNER"}
       openSites={() => openSettings("sites")}/> : <NoSiteMessage/>}
@@ -94,9 +49,14 @@ function Studio({ orgId, siteId, siteName, domain, canManage, openSites }: {
   const [selection, select] = useState<Selection>({ source: "active" });
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftKey = useRef(0);
-  const [focus, setFocus] = useState<ThemeComponent | null>(null);
+  const [focus, setFocus] = useState<ThemeComponent[]>([]);
+  const [element, selectElement] = useState<ThemeElement>();
+  const [shared, selectShared] = useState<ThemeControl>();
+  const [mobile, setMobile] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const [chatVersion, resetChat] = useState(0);
   const [proposal, setProposal] = useState<ThemeProposal | null>(null);
-  const [geoOpen, setGeoOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -117,8 +77,23 @@ function Studio({ orgId, siteId, siteName, domain, canManage, openSites }: {
   const tokens = draft?.tokens ?? (selection.source === "preset" ? data?.builtIn[selection.preset] : savedTheme?.tokens ?? data?.active?.tokens ?? data?.builtIn.modern);
   const selectionValue = selection.source === "active" ? "active" : selection.source === "preset" ? `preset:${selection.preset}` : `saved:${selection.presetId}`;
   const valid = !!draft && isValidThemeTokens(draft.tokens);
-  const warning = valid && draft ? designWarnings(draft.tokens, focus) : "";
   const comparison = proposal?.revision === draft?.revision ? proposal?.tokens : undefined;
+  const scope: ThemeEditScope = element && focus[0] ? { widget: focus[0], element }
+    : focus.length > 1 ? { widgets: focus } : focus[0] ?? shared ?? "theme";
+  const scopeKey = JSON.stringify(scope);
+  const changeFocus = useCallback((value: ThemeComponent[]) => {
+    setFocus(value);
+    selectElement(undefined);
+    selectShared(undefined);
+    setProposal(null);
+  }, []);
+  useEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) changeFocus([]);
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [changeFocus]);
 
   async function change(work: () => Promise<void>, message: string) {
     if (busy) return;
@@ -137,6 +112,8 @@ function Studio({ orgId, siteId, siteName, domain, canManage, openSites }: {
   function choose(value: string) {
     setConfirmDelete(false);
     setNotice("");
+    resetChat(value => value + 1);
+    changeFocus([]);
     if (value.startsWith("preset:")) select({ source: "preset", preset: value.slice(7) as ThemePresetId });
     else if (value.startsWith("saved:")) select({ source: "saved", presetId: value.slice(6) });
     else select({ source: "active" });
@@ -145,7 +122,7 @@ function Studio({ orgId, siteId, siteName, domain, canManage, openSites }: {
   function begin(tokens: SiteThemeTokens, name: string, saved?: SavedTheme, importId?: string, imported?: ImportedDesign, sourcePresetId?: string, sourceFallback?: boolean) {
     const key = ++draftKey.current;
     setProposal(null);
-    setDraft({ key, name, tokens, saved, importId, imported, sourcePresetId, sourceFallback, undo: [], redo: [], revision: 0 });
+    setDraft({ key, name, tokens, saved, importId, imported, sourcePresetId, sourceFallback, undo: [], redo: [], revision: key });
     if (importId && !imported) {
       void api.getImportedDesign(orgId, siteId, importId).then(design => {
         const original = design.status === "ready" ? design.proposal : design.status === "failed"
@@ -153,13 +130,14 @@ function Studio({ orgId, siteId, siteName, domain, canManage, openSites }: {
         setDraft(current => current?.key === key ? { ...current, imported: original } : current);
       }).catch(() => {});
     }
+    return key;
   }
 
   function startEditing(value: SiteThemeTokens, duplicate = false) {
-    if (draft) return;
+    if (draft) return draft.revision;
     const name = savedTheme ? duplicate ? `${savedTheme.name.slice(0, 75)} copy` : savedTheme.name
-      : selection.source === "preset" ? `${builtInNames[selection.preset]} copy` : "";
-    begin(value, name, !duplicate ? savedTheme : undefined, savedTheme?.sourceCaptureId ?? undefined, savedTheme?.sourceDesign ?? undefined, savedTheme?.id);
+      : selection.source === "preset" ? `${builtInNames[selection.preset]} copy` : "New theme";
+    return begin(value, name, !duplicate ? savedTheme : undefined, savedTheme?.sourceCaptureId ?? undefined, savedTheme?.sourceDesign ?? undefined, savedTheme?.id);
   }
 
   function updateDraft(value: SiteThemeTokens, expectedRevision?: number) {
@@ -215,131 +193,112 @@ function Studio({ orgId, siteId, siteName, domain, canManage, openSites }: {
     }, "Saved theme deleted.");
   }
 
-  const compareProposal = useCallback((value: ThemeProposal | null) => {
-    if (value) setFocus(current => value.scope in themeComponentNames ? value.scope as ThemeComponent : current ?? "modal");
-    setProposal(value);
-  }, []);
 
-  return <div className="space-y-4">
+
+  function resetWidget() {
+    if (!draft || !focus.length) return;
+    const next = { ...draft.tokens, components: { ...draft.tokens.components }, presentations: { ...draft.tokens.presentations } };
+    for (const widget of focus) {
+      delete next.components[widget];
+      delete next.presentations[widget];
+    }
+    updateDraft(next);
+  }
+
+  return <section className="flex min-h-[34rem] flex-col overflow-hidden rounded-2xl border bg-card lg:h-[calc(100dvh-7.5rem)]" aria-label="Theme Studio">
+    <header className="flex min-w-0 flex-wrap items-center gap-2 border-b px-3 py-2.5 sm:px-4">
+      <h1 className="mr-2 whitespace-nowrap text-sm font-semibold">Theme Studio</h1>
+      {data && tokens && <>
+        <select aria-label="Theme" className="h-8 max-w-40 rounded-md border bg-background px-2 text-sm" value={selectionValue} disabled={busy || !!draft} onChange={event => choose(event.target.value)}>
+          <option value="active">Site default</option>
+          <optgroup label="Built-in">{Object.entries(builtInNames).map(([id, name]) => <option key={id} value={`preset:${id}`}>{name}</option>)}</optgroup>
+          {!!saved.length && <optgroup label="Saved themes">{saved.map(theme => <option key={theme.id} value={`saved:${theme.id}`}>{theme.name}</option>)}</optgroup>}
+        </select>
+        {draft && <Input aria-label="Theme name" className="h-8 max-w-40" maxLength={80} value={draft.name} onChange={event => {
+          const name = event.target.value;
+          setDraft(current => current && { ...current, name });
+        }}/>}
+        {canManage && <Button size="sm" variant="ghost" aria-expanded={importOpen} onClick={() => setImportOpen(value => !value)}>Import theme</Button>}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {canManage && <>
+            <Button size="sm" variant="ghost" disabled={busy || !draft?.undo.length} onClick={() => moveHistory("undo")} aria-label="Undo"><Undo2/></Button>
+            <Button size="sm" variant="ghost" disabled={busy || !draft?.redo.length} onClick={() => moveHistory("redo")} aria-label="Redo"><Redo2/></Button>
+          </>}
+          <select className="mr-1 h-8 rounded-md border bg-background px-2 text-xs" aria-label="Preview device" value={mobile ? "mobile" : "desktop"} onChange={event => setMobile(event.target.value === "mobile")}>
+            <option value="desktop">Desktop</option><option value="mobile">Mobile</option>
+          </select>
+          {canManage && <>
+            <Button size="sm" disabled={busy || !valid || !draft?.name.trim()} onClick={() => save()}>Save theme</Button>
+            <details ref={menu} className="relative">
+              <summary className="grid size-8 cursor-pointer list-none place-items-center rounded-md hover:bg-muted" aria-label="Theme actions"><Ellipsis className="size-4"/></summary>
+              <div className="absolute right-0 z-20 mt-1 grid w-48 rounded-lg border bg-card p-1 shadow-lg" onClick={event => {
+                if (event.target instanceof HTMLButtonElement && menu.current) menu.current.open = false;
+              }}>
+                {!draft && <Button variant="ghost" size="sm" className="justify-start" onClick={() => startEditing(tokens)}>{savedTheme ? "Rename theme" : "New theme"}</Button>}
+                {!draft && <Button variant="ghost" size="sm" className="justify-start" onClick={() => startEditing(tokens, true)}>Duplicate theme</Button>}
+                {!draft && selection.source !== "active" && <Button variant="ghost" size="sm" className="justify-start" disabled={busy} onClick={() => activate(selection)}>Set as default</Button>}
+                {!draft && selection.source === "active" && data.active && <Button variant="ghost" size="sm" className="justify-start" disabled={busy} onClick={() => activate({ source: "none" })}>Clear default</Button>}
+                {!draft && savedTheme && <Button variant="ghost" size="sm" className="justify-start text-destructive" onClick={() => setConfirmDelete(true)}>Delete theme</Button>}
+                {draft?.saved && <Button variant="ghost" size="sm" className="justify-start" disabled={busy || !valid || !draft.name.trim()} onClick={() => save(true)}>Save as new</Button>}
+                {draft?.imported && <Button variant="ghost" size="sm" className="justify-start" disabled={busy} onClick={() => updateDraft(draft.imported!.tokens)}>Restore imported design</Button>}
+                {draft && focus.length > 0 && <Button variant="ghost" size="sm" className="justify-start" disabled={busy} onClick={resetWidget}>Reset selected widgets</Button>}
+                {draft && <Button variant="ghost" size="sm" className="justify-start" disabled={busy} onClick={() => updateDraft(data.builtIn.modern)}>Reset theme</Button>}
+                {draft && <Button variant="ghost" size="sm" className="justify-start" disabled={busy} onClick={() => {
+                  setDraft(null); setProposal(null); resetChat(value => value + 1);
+                }}>Discard draft</Button>}
+              </div>
+            </details>
+          </>}
+        </div>
+      </>}
+    </header>
+
     {error && <Alert role="alert" className="border-destructive/25 text-destructive">{error}</Alert>}
-    {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-    {!data && !error && <p role="status" className="text-sm text-muted-foreground">Loading themes…</p>}
-    {data && tokens && <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(245px,286px)_minmax(0,1fr)]">
-      <div className="min-w-0 space-y-3">
-        <section className="rounded-xl border bg-card">
-          <div className="space-y-3 px-4 py-4">
-            <div className="flex items-center gap-2"><Palette aria-hidden className="size-4 text-primary"/><h2 className="font-semibold">{siteName}</h2></div>
-            <Label className="grid gap-1.5">Theme
-              <select aria-label="Theme" className="w-full min-w-0 rounded-md border bg-background px-2.5 py-2 text-sm" value={selectionValue} disabled={busy || !!draft} onChange={event => choose(event.target.value)}>
-                <option value="active">Site default{data.active ? "" : " · template defaults"}</option>
-                <optgroup label="Built-in">{Object.entries(builtInNames).map(([id, name]) => <option key={id} value={`preset:${id}`}>{name}</option>)}</optgroup>
-                {!!saved.length && <optgroup label="Saved themes">{saved.map(theme => <option key={theme.id} value={`saved:${theme.id}`}>{theme.name}</option>)}</optgroup>}
-              </select>
-            </Label>
-            <div className="flex flex-wrap gap-1.5" aria-label="Theme colors">
-              {Object.entries(tokens.colors).map(([name, color]) => <span key={name} title={`${name} ${color}`} className="size-5 rounded-full border" style={{ background: color }}/>)}
-            </div>
-            {canManage && !draft && <div className="flex flex-wrap gap-1.5">
-              <Button size="sm" disabled={busy} onClick={() => startEditing(tokens)}>{savedTheme ? "Edit theme" : <><Plus/>New theme</>}</Button>
-              {selection.source !== "active" && <Button size="sm" variant="outline" disabled={busy} onClick={() => activate(selection)}>Set as site default</Button>}
-              {savedTheme && <Button size="sm" variant="ghost" disabled={busy} onClick={() => startEditing(tokens, true)}><Copy/>Duplicate</Button>}
-              {data.active && selection.source === "active" && <Button size="sm" variant="ghost" disabled={busy} onClick={() => activate({ source: "none" })}>Clear default</Button>}
-              {savedTheme && <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDelete(!confirmDelete)} aria-label="Delete saved theme"><Trash2/></Button>}
-            </div>}
-            {confirmDelete && !draft && <div className="space-y-2 rounded-md border border-destructive/30 p-3 text-sm">
-              <p>Delete {savedTheme?.name}? Experiences that use this theme keep their saved styles.</p>
-              <Button size="sm" variant="destructive" disabled={busy} onClick={remove}>Delete theme</Button>
-            </div>}
-          </div>
-          {canManage && <ThemeImport orgId={orgId} siteId={siteId} domain={domain} resumableId={data.candidate?.captureId} hasDraft={!!draft} openSites={openSites}
+    {notice && <p role="status" className="border-b px-4 py-2 text-xs text-muted-foreground">{notice}</p>}
+    {!data && !error && <p role="status" className="p-4 text-sm text-muted-foreground">Loading themes…</p>}
+    {confirmDelete && !draft && <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-sm">
+      <p>Delete {savedTheme?.name}? Experiences using it keep their saved styles.</p>
+      <Button size="sm" variant="destructive" disabled={busy} onClick={remove}>Delete theme</Button>
+      <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>Cancel</Button>
+    </div>}
+    {data && tokens && <div className={`relative grid min-h-0 flex-1 ${canManage ? "lg:grid-cols-[minmax(230px,30%)_minmax(0,1fr)]" : ""}`}>
+      {canManage && <>
+        <div className="flex min-h-80 min-w-0 flex-col border-b lg:min-h-0 lg:border-r lg:border-b-0">
+          <ThemeGeo key={chatVersion} orgId={orgId} siteId={siteId} tokens={tokens} scope={scope} scopeKey={scopeKey}
+            scopeLabel={focus.length ? `${focus.map(value => themeComponentNames[value]).join(", ")}${element ? ` · ${themeElementLabels[element]}` : ""}` : shared ? themeSharedLabels[shared] : "Entire theme"}
+            clearScope={focus.length || shared ? () => changeFocus([]) : undefined}
+            selectShared={!focus.length && !shared ? value => { selectShared(value); setProposal(null); } : undefined}
+            revision={draft?.revision} startDraft={() => startEditing(tokens)} disabled={busy || !isValidThemeTokens(tokens)}
+            onApply={value => updateDraft(value.tokens, value.revision)} onCompare={setProposal}/>
+        </div>
+        <div hidden={!importOpen} className="absolute inset-x-2 top-2 z-10 max-w-md rounded-xl border bg-card shadow-lg sm:left-3">
+          <ThemeImport orgId={orgId} siteId={siteId} domain={domain} resumableId={data.candidate?.captureId} hasDraft={!!draft} openSites={openSites}
             onReview={(captureId, imported, replaceDraft, fallback) => {
               if (busy || draft && !replaceDraft) return false;
               begin(imported.tokens, `${siteName.slice(0, 65)} theme`, undefined, captureId, imported, undefined, fallback);
-              setFocus(null);
-              setGeoOpen(false);
+              changeFocus([]);
+              setImportOpen(false);
+              resetChat(value => value + 1);
+              setNotice(imported.explanation);
               return true;
-            }}/>}
-        </section>
-
-        {draft && <section className="min-w-0 rounded-xl border bg-card">
-          <fieldset disabled={busy} className="min-w-0">
-          <div className="space-y-3 px-4 py-4">
-            <h2 className="font-semibold">Edit design</h2>
-            <Label className="grid gap-1.5">Theme name
-              <Input maxLength={80} value={draft.name} onChange={event => {
-                const name = event.target.value;
-                setDraft(current => current && { ...current, name });
-              }}/>
-            </Label>
-            <div className="flex flex-wrap gap-1.5">
-              <Button size="sm" disabled={busy || !valid || !draft.name.trim()} onClick={() => save()}>{draft.saved ? "Save changes" : "Save theme"}</Button>
-              {draft.saved && <Button size="sm" variant="outline" disabled={busy || !valid || !draft.name.trim()} onClick={() => save(true)}>Save as new</Button>}
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setDraft(null); setProposal(null); }}>Discard draft</Button>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <Button variant="ghost" size="sm" disabled={!draft.undo.length} onClick={() => moveHistory("undo")}><Undo2/>Undo</Button>
-              <Button variant="ghost" size="sm" disabled={!draft.redo.length} onClick={() => moveHistory("redo")}><Redo2/>Redo</Button>
-              {draft.imported && <Button variant="ghost" size="sm" onClick={() => updateDraft(draft.imported!.tokens)}>Restore imported design</Button>}
-            </div>
-            {!valid && <p role="alert" className="text-xs text-destructive">Correct the highlighted values before saving or asking Geo.</p>}
-            {warning && <p role="status" className="text-xs text-muted-foreground">{warning}</p>}
-          </div>
-          <ThemeControls tokens={draft.tokens} onChange={updateDraft} focus={focus}/>
-          </fieldset>
-        </section>}
-        {canManage && <ThemeGeo key={draft?.key ?? "idle"} orgId={orgId} siteId={siteId} tokens={tokens} revision={draft?.revision ?? -1}
-          disabled={!valid || busy} expanded={geoOpen} toggle={() => {
-            if (!draft) startEditing(tokens);
-            setGeoOpen(value => !value);
-          }} onApply={value => updateDraft(value.tokens, value.revision)} onCompare={compareProposal}/>}
-      </div>
-
-      <div className="min-w-0 space-y-4">
-        {!draft && <section aria-labelledby="built-in-themes" className="space-y-3 rounded-xl border bg-card p-4">
-          <h2 id="built-in-themes" className="text-base font-semibold">Built-in themes</h2>
-          <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
-            {(Object.keys(builtInNames) as ThemePresetId[]).map(id => {
-              const preset = data.builtIn[id];
-              const selected = selection.source === "preset" && selection.preset === id;
-              return <button key={id} type="button" aria-pressed={selected} disabled={busy} onClick={() => choose(`preset:${id}`)}
-                className="flex min-w-0 flex-col gap-2 rounded-lg border p-2 text-left hover:border-primary/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary">
-                <span aria-hidden className="flex h-12 items-center gap-1.5 px-2.5" style={{
-                  background: preset.surfaceFinish === "glass" ? `linear-gradient(145deg, white, ${preset.colors.surface})` : preset.colors.background,
-                  borderRadius: Math.min(preset.radii.lg, 12),
-                  color: preset.colors.text,
-                }}>
-                  <span className="mr-auto text-xl leading-none" style={{ fontFamily: preset.typography.headingFontFamily, fontWeight: preset.typography.headingFontWeight }}>Aa</span>
-                  <span className="size-3.5 rounded-full" style={{ background: preset.colors.primary }}/>
-                </span>
-                <span className="px-0.5">
-                  <span className="block text-sm font-medium">{builtInNames[id]}</span>
-                  <span className="block text-xs text-muted-foreground">{builtInDescriptions[id]}</span>
-                </span>
-              </button>;
-            })}
-          </div>
-        </section>}
-        {draft?.imported && <section className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm" aria-label="Imported design summary">
-          <p className="font-medium">Imported design draft</p>
-          <p className="mt-1 text-muted-foreground">{draft.imported.explanation}</p>
-          {!!draft.imported.assumptions.length && <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">{draft.imported.assumptions.map((value, index) => <li key={index}>{value}</li>)}</ul>}
-        </section>}
-        <ThemePreviewGallery orgId={orgId} siteId={siteId} tokens={tokens} focus={focus} setFocus={setFocus} comparison={comparison}/>
-        <details className="rounded-xl border bg-card">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Saved experience templates</summary>
-          {layouts.length ? <ul className="divide-y border-t">{layouts.map(layout => <li key={layout.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-            <div><div className="font-medium">{layout.name}</div><div className="text-xs capitalize text-muted-foreground">{(layout.widgetType ?? layout.category).replaceAll("_", " ")}</div></div>
-            {canManage && (layoutToDelete === layout.id ? <div className="flex gap-2">
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setLayoutToDelete(null)}>Cancel</Button>
-              <Button size="sm" variant="destructive" disabled={busy} onClick={() => void change(async () => {
-                await deleteSavedTemplate(orgId, siteId, layout.id);
-                setLayouts(items => items.filter(item => item.id !== layout.id));
-                setLayoutToDelete(null);
-              }, "Template deleted.")}>Delete template</Button>
-            </div> : <Button size="sm" variant="ghost" disabled={busy} onClick={() => setLayoutToDelete(layout.id)} aria-label={`Delete template ${layout.name}`}><Trash2/></Button>)}
-          </li>)}</ul> : <p className="border-t px-4 py-3 text-sm text-muted-foreground">Save an experience as a template to reuse its layout.</p>}
-        </details>
-      </div>
+            }}/>
+        </div>
+      </>}
+      <ThemePreviewGallery orgId={orgId} siteId={siteId} tokens={comparison ?? tokens} focus={focus} setFocus={changeFocus} selectElement={value => { selectElement(value); setProposal(null); }} mobile={mobile} comparing={!!comparison}/>
     </div>}
-  </div>;
+    {data && <details className="max-h-48 overflow-auto border-t bg-card px-4 py-2">
+      <summary className="cursor-pointer text-xs text-muted-foreground">Saved experience templates</summary>
+      {layouts.length ? <ul className="mt-2 divide-y">{layouts.map(layout => <li key={layout.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+        <span>{layout.name}</span>
+        {canManage && (layoutToDelete === layout.id ? <div className="flex gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setLayoutToDelete(null)}>Cancel</Button>
+          <Button size="sm" variant="destructive" disabled={busy} onClick={() => void change(async () => {
+            await deleteSavedTemplate(orgId, siteId, layout.id);
+            setLayouts(items => items.filter(item => item.id !== layout.id));
+            setLayoutToDelete(null);
+          }, "Template deleted.")}>Delete template</Button>
+        </div> : <Button size="sm" variant="ghost" onClick={() => setLayoutToDelete(layout.id)} aria-label={`Delete template ${layout.name}`}>Delete</Button>)}
+      </li>)}</ul> : <p className="py-2 text-xs text-muted-foreground">Save an experience as a template to reuse its layout.</p>}
+    </details>}
+  </section>;
 }
