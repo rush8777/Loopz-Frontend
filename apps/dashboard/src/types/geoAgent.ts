@@ -1,6 +1,13 @@
 import type { SiteThemeTokens } from "./themes";
 import type { ExperienceTargeting } from "./experiences";
 
+export interface GuidancePreferences {
+  mode: "highlight" | "cursor_follow" | "anchored";
+  autoScroll: boolean;
+  outline: boolean;
+  backdrop: { enabled: boolean; opacity: number };
+}
+
 export interface GeoAgentConfig {
   schemaVersion: 1;
   appearance: {
@@ -14,6 +21,7 @@ export interface GeoAgentConfig {
   sourceIds: string[];
   skillIds?: string[];
   guidance?: { enabled: boolean; collapseOnStart: boolean; reopenOnEnd: boolean };
+  guidancePresentation?: GuidancePreferences;
   themeSnapshot?: SiteThemeTokens;
   themeName?: string;
   instructions: string;

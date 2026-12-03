@@ -255,3 +255,27 @@ it("keeps interactive guidance opt-in and saves the chosen chat behavior with th
     }) }),
   }));
 });
+
+it("saves dynamic presentation settings without opting into prerecorded guides", async () => {
+  const draft = agent("a", "Billing assistant");
+  api.list.mockResolvedValue({ experiences: [draft] });
+  api.update.mockImplementation(async (_org, _site, _id, input) => ({
+    ...draft, draftVersion: { ...draft.draftVersion!, definition: input.definition, revision: 2 },
+  }));
+  render(page(geoAgentPages.find(item => item.id === "settings")!.path));
+  fireEvent.click(await screen.findByRole("button", { name: "Advanced" }));
+  const style = screen.getByLabelText("Presentation style");
+  expect(style).toHaveValue("highlight");
+  fireEvent.change(style, { target: { value: "anchored" } });
+  expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Enable backdrop" }));
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "61" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(api.update).toHaveBeenCalledWith("org", "site-a", "a", {
+    revision: 1, definition: expect.objectContaining({ geoAgent: expect.objectContaining({
+      guidancePresentation: { mode: "anchored", autoScroll: true, outline: true, backdrop: { enabled: true, opacity: 0.61 } },
+    }) }),
+  }));
+  fireEvent.click(screen.getByRole("link", { name: "Skills" }));
+  expect(await screen.findByRole("checkbox", { name: "Allow visitors to launch guides" })).not.toBeChecked();
+});

@@ -1,3 +1,4 @@
+import { GeoGuidancePreview } from "./GeoGuidancePreview";
 import { listSavedThemes } from "@/api/themes";
 import type { SavedTheme } from "@/types/themes";
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from "react";
@@ -13,7 +14,7 @@ import { ErrorNotice, Metric, MetricGrid } from "@/components/PageSurface";
 import { AudienceTargeting } from "@/components/experiences/AudienceTargeting";
 import type { Segment } from "@/types/api";
 import type { Experience } from "@/types/experiences";
-import type { GeoAgentConfig, GeoAgentDefinition, GeoAgentMetrics, GeoAgentPreviewResult } from "@/types/geoAgent";
+import type { GuidancePreferences, GeoAgentConfig, GeoAgentDefinition, GeoAgentMetrics, GeoAgentPreviewResult } from "@/types/geoAgent";
 import { geoAgentPages, geoAgentSettingsTab, type GeoAgentSection } from "@/lib/geoAgentNavigation";
 import { GeoAgentOverview } from "./GeoAgentOverview";
 import { GeoAgentPageTargeting } from "./GeoAgentPageTargeting";
@@ -21,6 +22,8 @@ import type { KnowledgeAgentSelection } from "../knowledge/KnowledgePage";
 import "./GeoAgentPreview.css";
 
 const rate = (count: number, total: number) => total ? `${Math.round(100 * count / total)}%` : "—";
+const legacyPresentation: GuidancePreferences = { mode: "highlight", autoScroll: true, outline: true,
+  backdrop: { enabled: false, opacity: 0.4 } };
 const selectClass = "h-9 w-full rounded-md border border-input bg-background px-2 text-sm";
 const errors: Record<string, string> = {
   invalid_geo_agent_sources: "Each selected source must be enabled and available to visitors before publishing.",
@@ -83,8 +86,9 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const focusPreview = useRef(false);
   const { geoAgent: config, targeting } = definition;
   const { appearance } = config;
-  const guidance = config.guidance ?? { enabled: false, collapseOnStart: true, reopenOnEnd: true };
+  const guidance = config.guidance ?? { enabled: false, collapseOnStart: !config.guidancePresentation, reopenOnEnd: true };
   const theme = config.themeSnapshot;
+  const presentation = config.guidancePresentation ?? legacyPresentation;
   const chatStyle = theme?.components?.geo_agent;
   const dirty = JSON.stringify(saved.draftVersion?.definition) !== JSON.stringify(definition);
   const identityNeeded = targeting.audience.type !== "all";
@@ -325,16 +329,34 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         <Label className="grid gap-1.5">Visitor identity public key{identityNeeded ? " (required for this audience)" : " (optional)"}
           <Textarea value={config.identityPublicKey ?? ""} maxLength={512} placeholder="-----BEGIN PUBLIC KEY-----" onChange={event => changeConfig({ identityPublicKey: event.target.value || undefined })} /></Label>
 
-        <div className="grid gap-3 border-t pt-4"><h3 className="text-sm font-semibold">Walkthrough preferences</h3>
-          {guidance.enabled && <>
+        <section className="grid gap-3 border-t pt-4" aria-label="Guidance preferences">
+          <h3 className="text-sm font-semibold">Guidance preferences</h3>
+          <Label className="grid gap-1.5">Presentation style
+            <select className={selectClass} value={presentation.mode}
+              onChange={event => changeConfig({ guidancePresentation: { ...presentation, mode: event.target.value as GuidancePreferences["mode"] } })}>
+              <option value="highlight">Highlight</option>
+              <option value="cursor_follow">Cursor follower</option>
+              <option value="anchored">Anchored instruction</option>
+            </select>
+          </Label>
+          <label className="flex items-center gap-2 text-sm"><Checkbox checked={presentation.autoScroll}
+            onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, autoScroll: value === true } })} />Automatically scroll to target</label>
+          <label className="flex items-center gap-2 text-sm"><Checkbox checked={presentation.outline}
+            onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, outline: value === true } })} />Show target outline</label>
+          <label className="flex items-center gap-2 text-sm"><Checkbox checked={presentation.backdrop.enabled}
+            onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, backdrop: { ...presentation.backdrop, enabled: value === true } } })} />Enable backdrop</label>
+          {presentation.backdrop.enabled && <Label className="grid gap-1.5">Backdrop opacity ({Math.round(presentation.backdrop.opacity * 100)}%)
+            <input type="range" min={0} max={75} step={1} value={Math.round(presentation.backdrop.opacity * 100)}
+              onChange={event => changeConfig({ guidancePresentation: { ...presentation, backdrop: { ...presentation.backdrop, opacity: Number(event.target.value) / 100 } } })} />
+          </Label>}
+          <GeoGuidancePreview appearance={appearance} theme={theme} preferences={presentation} />
+          {(guidance.enabled || config.guidancePresentation) && <>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={guidance.collapseOnStart}
               onCheckedChange={value => changeConfig({ guidance: { ...guidance, collapseOnStart: value === true } })} />Collapse chat when guidance starts</label>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={guidance.reopenOnEnd}
               onCheckedChange={value => changeConfig({ guidance: { ...guidance, reopenOnEnd: value === true } })} />Reopen chat when guidance ends</label>
           </>}
-
-        {!guidance.enabled && <p className="text-sm text-muted-foreground">Enable guide launches in Skills to configure these preferences.</p>}
-        </div>
+        </section>
       </fieldset>}
       {showsPreview && <section className={isDashboardOverview
         ? "min-w-0 space-y-4 rounded-lg border bg-card p-3 sm:p-4"
