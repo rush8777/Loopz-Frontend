@@ -205,7 +205,7 @@ function Studio({ orgId, siteId, siteName, domain, canManage, openSites }: {
     updateDraft(next);
   }
 
-  return <section className="flex min-h-[34rem] flex-col overflow-hidden rounded-2xl border bg-card lg:h-[calc(100dvh-7.5rem)]" aria-label="Theme Studio">
+  return <section className="flex min-h-[34rem] flex-col overflow-hidden border bg-card lg:h-dvh lg:min-h-0" aria-label="Theme Studio">
     <header className="flex min-w-0 flex-wrap items-center gap-2 border-b px-3 py-2.5 sm:px-4">
       <h1 className="mr-2 whitespace-nowrap text-sm font-semibold">Theme Studio</h1>
       {data && tokens && <>
