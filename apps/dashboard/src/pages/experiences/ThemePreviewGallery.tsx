@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@movcues/ui";
 import { ArrowUpRight, Maximize, Minus, Plus } from "lucide-react";
 import { getThemePreviews } from "../../api/themes";
@@ -33,8 +33,8 @@ function validBounds(value: Bounds | undefined, width: number): value is Bounds 
 
 type FrameInspection = Omit<ThemeInspectionReport, "widget">;
 
-function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear, inspect }: {
-  sample: ThemePreview; focused?: boolean; mobile?: boolean; zoom: number;
+function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear, inspect, updating }: {
+  sample: ThemePreview; updating?: boolean; focused?: boolean; mobile?: boolean; zoom: number;
   selectElement?: (value: ThemeElement) => void; clear?: () => void; inspect?: (report: FrameInspection) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -56,8 +56,8 @@ function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear, ins
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (!loaded) return;
+  useLayoutEffect(() => {
+    if (!loaded || updating) return;
     const renderId = ++generation.current;
     const timeout = window.setTimeout(() => {
       setDisplay(current => current.status === "ready" ? current : { ...current, status: "error" });
@@ -88,7 +88,7 @@ function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear, ins
       clearTimeout(timeout);
       window.removeEventListener("message", onMessage);
     };
-  }, [loaded, sample, width, inspecting]);
+  }, [loaded, sample, width, inspecting, updating]);
 
   useEffect(() => {
     if (!focused) return;
@@ -124,23 +124,24 @@ function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear, ins
 }
 
 function usePreviewSamples(orgId: string, siteId: string, tokens: SiteThemeTokens | undefined) {
-  const [result, setResult] = useState<ThemePreview[]>();
-  const [status, setStatus] = useState<"ready" | "error" | "loading">("loading");
-  useEffect(() => {
+  const [snapshot, setSnapshot] = useState<{ tokens: SiteThemeTokens; result?: ThemePreview[]; status: "ready" | "error" }>();
+  useLayoutEffect(() => {
     if (!tokens || !isValidThemeTokens(tokens)) return;
     const abort = new AbortController();
     const timer = window.setTimeout(() => {
-      setStatus("loading");
       void getThemePreviews(orgId, siteId, tokens, abort.signal).then(data => {
-        if (!abort.signal.aborted) { setResult(previous => data.previews.map(sample => {
-          const current = previous?.find(item => item.id === sample.id);
+        if (abort.signal.aborted) return;
+        setSnapshot(previous => ({ tokens, status: "ready", result: data.previews.map(sample => {
+          const current = previous?.result?.find(item => item.id === sample.id);
           return current && JSON.stringify(current) === JSON.stringify(sample) ? current : sample;
-        })); setStatus("ready"); }
-      }).catch(() => { if (!abort.signal.aborted) setStatus("error"); });
+        }) }));
+      }).catch(() => {
+        if (!abort.signal.aborted) setSnapshot(previous => ({ tokens, status: "error", result: previous?.result }));
+      });
     }, 160);
     return () => { abort.abort(); clearTimeout(timer); };
   }, [orgId, siteId, tokens]);
-  return { result, status };
+  return { result: snapshot?.result, status: snapshot?.tokens === tokens ? snapshot?.status ?? "loading" : "loading" };
 }
 
 export function ThemePreviewInspector({ orgId, siteId, candidate, onReports }: {
@@ -239,6 +240,7 @@ export function ThemePreviewGallery({ orgId, siteId, tokens, focus, setFocus, se
     </div>
     <div ref={canvas} className="min-h-0 flex-1 overflow-auto bg-muted/60 p-5 pt-16 [background-image:radial-gradient(color-mix(in_srgb,var(--muted-foreground)_24%,transparent)_1px,transparent_1px)] [background-size:18px_18px] sm:p-7 sm:pt-16"
       onClick={event => { if (event.target === event.currentTarget) setFocus([]); }}>
+      {status === "loading" && result && localReady && <p role="status" className="text-xs text-muted-foreground">Updating previews…</p>}
       {status === "error" && <p role="alert" className="text-sm text-destructive">Experience previews couldn’t be prepared.</p>}
       {localReady === false && <p role="alert" className="text-sm text-muted-foreground">The SDK preview bundle couldn’t be loaded.</p>}
       {status !== "error" && localReady !== false && (!result || localReady === null) && <p role="status" className="text-sm text-muted-foreground">Preparing runtime previews…</p>}
@@ -259,7 +261,7 @@ export function ThemePreviewGallery({ orgId, siteId, tokens, focus, setFocus, se
               className="relative z-[1] flex w-full items-center justify-between px-2 py-1.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground">
               {themeComponentNames[sample.id]}{enlarged && <span className="ml-auto mr-2 text-[10px] font-normal">Shift-click an element to edit it</span>}{selected && <ArrowUpRight aria-hidden className="size-3.5"/>}
             </button>
-            <PreviewFrame sample={sample} focused={enlarged} mobile={mobile} zoom={zoom} selectElement={selectElement} clear={() => setFocus([])}/>
+            <PreviewFrame sample={sample} updating={status !== "ready"} focused={enlarged} mobile={mobile} zoom={zoom} selectElement={selectElement} clear={() => setFocus([])}/>
             {!enlarged && <button type="button" aria-label={`Select ${themeComponentNames[sample.id]} preview`} tabIndex={-1}
               className="absolute inset-x-0 bottom-0 top-7 rounded-b-xl" onClick={event => choose(event.shiftKey)}/>}
           </article>;

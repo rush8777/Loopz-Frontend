@@ -27,16 +27,16 @@ function readReference(file: File): Promise<{ name: string; image: ThemeReferenc
   });
 }
 
-export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, scopeLabel, clearScope, selectShared, startDraft, disabled, onApply, onCompare }: {
-  orgId: string; siteId: string; tokens: SiteThemeTokens; revision?: number; scope: ThemeEditScope; scopeKey: string; scopeLabel: string;
-  clearScope?: () => void; selectShared?: (value: ThemeControl) => void; startDraft: () => number; disabled: boolean;
-  onApply: (proposal: ThemeProposal) => void; onCompare: (proposal: ThemeProposal | null) => void;
+export function ThemeGeo({ orgId, siteId, revision, scope, scopeKey, scopeLabel, clearScope, selectShared, startDraft, disabled, comparing, onApply, onCompare }: {
+  orgId: string; siteId: string; revision?: number; scope: ThemeEditScope; scopeKey: string; scopeLabel: string;
+  clearScope?: () => void; selectShared?: (value: ThemeControl) => void; startDraft: () => { revision: number; tokens: SiteThemeTokens }; disabled: boolean; comparing: boolean;
+  onApply: (proposal: ThemeProposal, scope: string) => string | null;
+  onCompare: (proposal: ThemeProposal | null, scope: string) => string | null;
 }) {
   const [prompt, setPrompt] = useState("");
   const [reference, attach] = useState<{ name: string; image: ThemeReference }>();
   const [history, setHistory] = useState<Array<{ request: string; reply?: string; scope: string; attachment?: string }>>([]);
   const [proposal, setProposal] = useState<{ result: ThemeProposal; scope: string }>();
-  const [comparing, setComparing] = useState(false);
   const [working, setWorking] = useState(false);
   const [progress, setProgress] = useState<ThemeProgress>("generating");
   const [candidate, setCandidate] = useState<ThemeCandidate>();
@@ -50,10 +50,6 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
   useEffect(() => { latest.current?.scrollIntoView({ block: "nearest" }); }, [history]);
   const stale = !!proposal && (proposal.result.revision !== revision || proposal.scope !== scopeKey);
   useEffect(() => {
-    if (stale) { onCompare(null); setComparing(false); }
-  }, [stale, onCompare]);
-
-  useEffect(() => {
     const active = activeRequest.current;
     if (!active || (active.revision === revision && active.scope === scopeKey)) return;
     controller.current?.abort();
@@ -66,9 +62,8 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
   }, [revision, scopeKey]);
 
   function dismiss() {
-    onCompare(null);
+    onCompare(null, scopeKey);
     setProposal(undefined);
-    setComparing(false);
   }
 
   function request() {
@@ -76,7 +71,8 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
     if (!submitted || disabled || controller.current) return;
     const pending = new AbortController();
     controller.current = pending;
-    const draftRevision = revision ?? startDraft();
+    const workingDraft = startDraft();
+    const draftRevision = workingDraft.revision;
     activeRequest.current = { revision: draftRevision, scope: scopeKey, prompt: submitted };
     setProgress("generating");
     setWorking(true);
@@ -86,14 +82,19 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
     setHistory(items => [...items, { request: submitted, scope: scopeKey, attachment: reference?.name }]);
     setPrompt("");
     const context = history.flatMap(entry => entry.reply && entry.scope === scopeKey ? [{ request: entry.request, reply: entry.reply }] : []).slice(-4);
-    void proposeThemeEdit(orgId, siteId, { request: submitted, scope, tokens, revision: draftRevision, history: context, image: reference?.image }, pending.signal, event => {
+    void proposeThemeEdit(orgId, siteId, { request: submitted, scope, tokens: workingDraft.tokens, revision: draftRevision, history: context, image: reference?.image }, pending.signal, event => {
       if (pending.signal.aborted) return;
       if (event.type === "progress") { setProgress(event.stage); setCandidate(undefined); }
       if (event.type === "candidate" && event.revision === draftRevision) setCandidate(event);
     }).then(result => {
       if (pending.signal.aborted) return;
       setHistory(items => items.map((item, index) => index === items.length - 1 ? { ...item, reply: result.explanation } : item));
-      if (!result.noChange && result.revision === draftRevision && JSON.stringify(result.tokens) !== JSON.stringify(tokens)) setProposal({ result, scope: scopeKey });
+      if (result.revision !== draftRevision) {
+        setError("This proposal is out of date. Ask Geo to update the current draft.");
+        setPrompt(submitted);
+        return;
+      }
+      if (!result.noChange && JSON.stringify(result.tokens) !== JSON.stringify(workingDraft.tokens)) setProposal({ result, scope: scopeKey });
       attach(undefined);
     }).catch((cause: unknown) => {
       if (!pending.signal.aborted) {
@@ -145,9 +146,13 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
         <div className="mt-2 flex flex-wrap items-center gap-1">
           {!stale && <>
             <Button size="sm" variant="outline" aria-pressed={comparing} onClick={() => {
-              onCompare(comparing ? null : proposal.result); setComparing(!comparing);
+              setError(onCompare(comparing ? null : proposal.result, proposal.scope) ?? "");
             }}>{comparing ? "Show current" : "Preview"}</Button>
-            <Button size="sm" disabled={disabled} onClick={() => { onApply(proposal.result); dismiss(); }}>Apply</Button>
+            <Button size="sm" disabled={disabled} onClick={() => {
+              const failure = onApply(proposal.result, proposal.scope);
+              setError(failure ?? "");
+              if (!failure) dismiss();
+            }}>Apply</Button>
           </>}
           <Button size="sm" variant="ghost" onClick={dismiss}>Reject</Button>
         </div>
