@@ -65,7 +65,11 @@ export const themeSharedLabels: Record<ThemeControl, string> = {
 
 export type ThemeEditScope = "auto" | "theme" | "foundation" | ThemeComponent | ThemeControl | { widgets: ThemeComponent[] } | { widget: ThemeComponent; element: ThemeElement };
 export type ThemeReference = { mimeType: "image/png" | "image/jpeg" | "image/webp"; data: string };
-export type ThemeProposal = { tokens: SiteThemeTokens; explanation: string; scope: ThemeEditScope; revision: number };
+export type ThemeProgress = "generating" | "validating" | "repairing" | "inspecting";
+export type ThemeCandidate = { id: string; revision: number; tokens: SiteThemeTokens; editedWidgets: ThemeComponent[] };
+export type ThemeInspectionReport = { widget: ThemeComponent; rendered: boolean; inspected: boolean; horizontalOverflow: boolean; hiddenControl: boolean };
+export type ThemeProposal = { tokens: SiteThemeTokens; explanation: string; scope: ThemeEditScope; revision: number; noChange?: boolean;
+  verification?: { requirements: string[]; preview: "passed" | "unavailable"; attempts: number; usedTokens: number; elapsedMs: number } };
 
 export interface VisualThemeState {
   source: "template" | "site" | "preset";

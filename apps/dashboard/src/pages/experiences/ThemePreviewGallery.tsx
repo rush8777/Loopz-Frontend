@@ -4,7 +4,7 @@ import { ArrowUpRight, Maximize, Minus, Plus } from "lucide-react";
 import { getThemePreviews } from "../../api/themes";
 import { themeComponentNames, isValidThemeTokens } from "../../components/settings/ThemesSettings";
 import { themeElementLabels } from "../../types/themes";
-import type { SiteThemeTokens, ThemeComponent, ThemeElement, ThemePreview } from "../../types/themes";
+import type { SiteThemeTokens, ThemeCandidate, ThemeComponent, ThemeElement, ThemeInspectionReport, ThemePreview } from "../../types/themes";
 import { localPreviewUrl, previewScript, useLocalPreview } from "./themePreviewScript";
 
 type Bounds = { x: number; y: number; width: number; height: number };
@@ -31,10 +31,18 @@ function validBounds(value: Bounds | undefined, width: number): value is Bounds 
     && value.x + value.width <= width && value.y + value.height <= frameHeight;
 }
 
-function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear }: { sample: ThemePreview; focused?: boolean; mobile?: boolean; zoom: number; selectElement: (value: ThemeElement) => void; clear: () => void }) {
+type FrameInspection = Omit<ThemeInspectionReport, "widget">;
+
+function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear, inspect }: {
+  sample: ThemePreview; focused?: boolean; mobile?: boolean; zoom: number;
+  selectElement?: (value: ThemeElement) => void; clear?: () => void; inspect?: (report: FrameInspection) => void;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const generation = useRef(0);
+  const inspection = useRef(inspect);
+  const inspecting = Boolean(inspect);
+  inspection.current = inspect;
   const [loaded, setLoaded] = useState(0);
   const [observedWidth, setWidth] = useState(0);
   const [display, setDisplay] = useState<{ status: "loading" | "ready" | "error"; bounds?: Bounds }>({ status: "loading" });
@@ -51,12 +59,25 @@ function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear }: {
   useEffect(() => {
     if (!loaded) return;
     const renderId = ++generation.current;
-    const timeout = window.setTimeout(() => setDisplay(current => current.status === "ready" ? current : { ...current, status: "error" }), 9_000);
+    const timeout = window.setTimeout(() => {
+      setDisplay(current => current.status === "ready" ? current : { ...current, status: "error" });
+      inspection.current?.({ rendered: false, inspected: false, horizontalOverflow: false, hiddenControl: false });
+    }, inspecting ? 3_000 : 9_000);
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow || event.origin !== "null" || event.data?.type !== "movcues:theme-preview-rendered"
-        || event.data.renderId !== renderId || !validBounds(event.data.bounds, width)) return;
+      if (event.source !== frame.current?.contentWindow || event.origin !== "null" || event.data?.renderId !== renderId) return;
+      if (event.data.type === "movcues:theme-preview-unrenderable") {
+        clearTimeout(timeout);
+        setDisplay({ status: "error" });
+        inspection.current?.({ rendered: false, inspected: true, horizontalOverflow: false, hiddenControl: false });
+        return;
+      }
+      if (event.data.type !== "movcues:theme-preview-rendered" || !validBounds(event.data.bounds, width)) return;
       clearTimeout(timeout);
       setDisplay({ status: "ready", bounds: event.data.bounds });
+      const report = event.data.inspection;
+      inspection.current?.({ rendered: true,
+        inspected: typeof report?.horizontalOverflow === "boolean" && typeof report?.hiddenControl === "boolean",
+        horizontalOverflow: report?.horizontalOverflow === true, hiddenControl: report?.hiddenControl === true });
     };
     window.addEventListener("message", onMessage);
     setDisplay(current => ({ ...current, status: "loading" }));
@@ -67,15 +88,15 @@ function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear }: {
       clearTimeout(timeout);
       window.removeEventListener("message", onMessage);
     };
-  }, [loaded, sample, width]);
+  }, [loaded, sample, width, inspecting]);
 
   useEffect(() => {
     if (!focused) return;
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== "null" || event.data?.renderId !== generation.current) return;
-      if (event.data.type === "movcues:theme-preview-clear") clear();
+      if (event.data.type === "movcues:theme-preview-clear") clear?.();
       if (event.data.type === "movcues:theme-preview-element" && Object.hasOwn(themeElementLabels, event.data.element)) {
-        selectElement(event.data.element as ThemeElement);
+        selectElement?.(event.data.element as ThemeElement);
       }
     };
     window.addEventListener("message", onMessage);
@@ -89,7 +110,7 @@ function PreviewFrame({ sample, focused, mobile, zoom, selectElement, clear }: {
   const offsetY = (height - bounds.height * scale) / 2 - bounds.y * scale;
   const name = themeComponentNames[sample.id];
   return <div ref={viewport} className="relative min-w-0 overflow-hidden motion-safe:transition-[height] motion-safe:duration-200" style={{ height }} data-preview-status={display.status}>
-    <iframe ref={frame} title={`${name} runtime preview`} sandbox="allow-scripts" srcDoc={frameDocument}
+    <iframe ref={frame} title={`${name} ${inspect ? "layout check" : "runtime preview"}`} sandbox="allow-scripts" srcDoc={frameDocument}
       tabIndex={focused ? 0 : -1} aria-hidden={!focused} onLoad={() => setLoaded(count => count + 1)}
       style={{ width, height: frameHeight, opacity: display.bounds ? 1 : 0,
         transform: `translate(${offsetX}px,${offsetY}px) scale(${scale})` }}
@@ -120,6 +141,41 @@ function usePreviewSamples(orgId: string, siteId: string, tokens: SiteThemeToken
     return () => { abort.abort(); clearTimeout(timer); };
   }, [orgId, siteId, tokens]);
   return { result, status };
+}
+
+export function ThemePreviewInspector({ orgId, siteId, candidate, onReports }: {
+  orgId: string; siteId: string; candidate: ThemeCandidate; onReports: (reports: ThemeInspectionReport[]) => void;
+}) {
+  const { result, status } = usePreviewSamples(orgId, siteId, candidate.tokens);
+  const observations = useRef(new Map<string, FrameInspection>());
+  const sent = useRef(false);
+  const samples = result?.filter(sample => candidate.editedWidgets.includes(sample.id)) ?? [];
+  const devices = ["desktop", "mobile"] as const;
+
+  function collect(widget: ThemeComponent, device: typeof devices[number], report: FrameInspection) {
+    if (sent.current) return;
+    observations.current.set(`${widget}:${device}`, report);
+    if (observations.current.size !== candidate.editedWidgets.length * devices.length) return;
+    sent.current = true;
+    onReports(candidate.editedWidgets.map(widget => {
+      const entries = devices.map(device => observations.current.get(`${widget}:${device}`)!);
+      const rendered = entries.every(entry => entry.rendered);
+      const inspected = entries.every(entry => entry.inspected);
+      return { widget, rendered, inspected, horizontalOverflow: entries.some(entry => entry.horizontalOverflow),
+        hiddenControl: entries.some(entry => entry.hiddenControl) };
+    }));
+  }
+
+  useEffect(() => {
+    if (sent.current || status !== "error") return;
+    sent.current = true;
+    onReports(candidate.editedWidgets.map(widget => ({ widget, rendered: false, inspected: false, horizontalOverflow: false, hiddenControl: false })));
+  }, [candidate, onReports, status]);
+
+  return <div aria-hidden="true" className="pointer-events-none fixed -left-[2000px] top-0 h-px w-px overflow-hidden opacity-0">
+    {samples.flatMap(sample => devices.map(device => <PreviewFrame key={`${sample.id}:${device}`} sample={sample}
+      mobile={device === "mobile"} zoom={1} inspect={report => collect(sample.id, device, report)}/>))}
+  </div>;
 }
 
 export function ThemePreviewGallery({ orgId, siteId, tokens, focus, setFocus, selectElement, mobile, comparing }: {

@@ -136,9 +136,10 @@ interface RequestOptions {
   /** Set for the two auth endpoints that must not trigger a refresh-and-retry loop. */
   skipAuthRetry?: boolean;
   signal?: AbortSignal;
+  accept?: string;
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function apiRequest<T>(path: string, options: RequestOptions = {}, readResponse?: (response: Response) => Promise<T>): Promise<T> {
   const url = new URL(API_URL + path);
   if (options.query) {
     for (const [key, value] of Object.entries(options.query)) {
@@ -150,6 +151,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     fetch(url.toString(), {
       method: options.method ?? "GET",
       headers: {
+        ...(options.accept ? { Accept: options.accept } : {}),
         ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
@@ -180,5 +182,5 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  return readResponse ? readResponse(res) : res.json() as Promise<T>;
 }

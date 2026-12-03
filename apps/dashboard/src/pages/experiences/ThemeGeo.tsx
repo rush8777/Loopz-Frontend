@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@movcues/ui";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
-import { proposeThemeEdit } from "../../api/themes";
+import { proposeThemeEdit, reportThemeInspection } from "../../api/themes";
 import { themeSharedLabels } from "../../types/themes";
-import type { SiteThemeTokens, ThemeControl, ThemeEditScope, ThemeProposal, ThemeReference } from "../../types/themes";
+import type { SiteThemeTokens, ThemeCandidate, ThemeControl, ThemeEditScope, ThemeProgress, ThemeProposal, ThemeReference } from "../../types/themes";
+import { ThemePreviewInspector } from "./ThemePreviewGallery";
 import { GeoAvatar } from "../ai/GeoAvatar";
+
+const progressLabels: Record<ThemeProgress, string> = {
+  generating: "Geo is generating a design…",
+  validating: "Geo is validating the design…",
+  repairing: "Geo is repairing the design using validation feedback…",
+  inspecting: "Geo is checking desktop and mobile previews…",
+};
 
 const imageTypes = ["image/png", "image/jpeg", "image/webp"] as const;
 
@@ -30,9 +38,12 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
   const [proposal, setProposal] = useState<{ result: ThemeProposal; scope: string }>();
   const [comparing, setComparing] = useState(false);
   const [working, setWorking] = useState(false);
+  const [progress, setProgress] = useState<ThemeProgress>("generating");
+  const [candidate, setCandidate] = useState<ThemeCandidate>();
   const [error, setError] = useState("");
   const [failedScope, setFailedScope] = useState<string>();
   const controller = useRef<AbortController | null>(null);
+  const activeRequest = useRef<{ revision: number; scope: string; prompt: string }>(null);
   const upload = useRef<HTMLInputElement>(null);
   const latest = useRef<HTMLLIElement>(null);
   useEffect(() => () => controller.current?.abort(), []);
@@ -41,6 +52,18 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
   useEffect(() => {
     if (stale) { onCompare(null); setComparing(false); }
   }, [stale, onCompare]);
+
+  useEffect(() => {
+    const active = activeRequest.current;
+    if (!active || (active.revision === revision && active.scope === scopeKey)) return;
+    controller.current?.abort();
+    controller.current = null;
+    activeRequest.current = null;
+    setCandidate(undefined);
+    setWorking(false);
+    setPrompt(active.prompt);
+    setError("The draft or selection changed while Geo was working.");
+  }, [revision, scopeKey]);
 
   function dismiss() {
     onCompare(null);
@@ -54,6 +77,8 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
     const pending = new AbortController();
     controller.current = pending;
     const draftRevision = revision ?? startDraft();
+    activeRequest.current = { revision: draftRevision, scope: scopeKey, prompt: submitted };
+    setProgress("generating");
     setWorking(true);
     setError("");
     setFailedScope(undefined);
@@ -61,24 +86,33 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
     setHistory(items => [...items, { request: submitted, scope: scopeKey, attachment: reference?.name }]);
     setPrompt("");
     const context = history.flatMap(entry => entry.reply && entry.scope === scopeKey ? [{ request: entry.request, reply: entry.reply }] : []).slice(-4);
-    void proposeThemeEdit(orgId, siteId, { request: submitted, scope, tokens, revision: draftRevision, history: context, image: reference?.image }, pending.signal).then(result => {
+    void proposeThemeEdit(orgId, siteId, { request: submitted, scope, tokens, revision: draftRevision, history: context, image: reference?.image }, pending.signal, event => {
+      if (pending.signal.aborted) return;
+      if (event.type === "progress") { setProgress(event.stage); setCandidate(undefined); }
+      if (event.type === "candidate" && event.revision === draftRevision) setCandidate(event);
+    }).then(result => {
       if (pending.signal.aborted) return;
       setHistory(items => items.map((item, index) => index === items.length - 1 ? { ...item, reply: result.explanation } : item));
-      if (JSON.stringify(result.tokens) !== JSON.stringify(tokens)) setProposal({ result, scope: scopeKey });
+      if (!result.noChange && result.revision === draftRevision && JSON.stringify(result.tokens) !== JSON.stringify(tokens)) setProposal({ result, scope: scopeKey });
       attach(undefined);
-    }).catch(() => {
+    }).catch((cause: unknown) => {
       if (!pending.signal.aborted) {
-        setError("Geo couldn’t validate a design. Edit your request or try again.");
+        setError(cause instanceof Error ? cause.message : "Geo could not complete the request.");
         setFailedScope(scopeKey);
         setPrompt(submitted);
       }
     }).finally(() => {
-      if (controller.current === pending) { controller.current = null; setWorking(false); }
+      if (controller.current === pending) { controller.current = null; activeRequest.current = null; setCandidate(undefined); setWorking(false); }
     });
   }
 
   const suggestions = clearScope ? ["Give it a more editorial layout", "Make this feel like frosted glass"] : ["Create a warm, editorial theme", "Make our primary buttons rounder"];
   return <section className="flex min-h-0 flex-1 flex-col" aria-label="Geo theme assistant">
+    {candidate && candidate.revision === revision && <ThemePreviewInspector key={candidate.id} orgId={orgId} siteId={siteId}
+      candidate={candidate} onReports={reports => {
+        const signal = controller.current?.signal;
+        if (signal && !signal.aborted) void reportThemeInspection(orgId, siteId, candidate, reports, signal).catch(() => {});
+      }}/>}
     <div className="flex items-center gap-2.5 border-b px-4 py-3 text-sm font-semibold">
       <GeoAvatar state={working ? "thinking" : proposal ? "replying" : "idle"}/>Design with Geo
     </div>
@@ -97,13 +131,17 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
           {entry.reply && <p className="px-1 text-muted-foreground">{entry.reply}</p>}
         </li>)}
       </ol>
-      {working && <p role="status" className="mt-3 text-sm text-muted-foreground">Geo is preparing a design…</p>}
+      {working && <p role="status" className="mt-3 text-sm text-muted-foreground">{progressLabels[progress]}</p>}
       {error && <div className="mt-3 space-y-1">
         <p role="alert" className="text-sm text-destructive">{error}</p>
         {failedScope === scopeKey && <Button size="sm" variant="ghost" disabled={disabled || !prompt.trim()} onClick={request}>Retry</Button>}
       </div>}
       {proposal && <div className="mt-3 rounded-xl border bg-muted/40 p-3 text-sm">
         <p className="font-medium">{stale ? "The draft or selection changed." : "Design proposal"}</p>
+        {!stale && proposal.result.verification && <div className="mt-1 space-y-1 text-xs text-muted-foreground">
+          <p>{proposal.result.verification.preview === "passed" ? "Desktop and mobile layout checks passed." : "Design rules validated. Preview checks unavailable."}</p>
+          {proposal.result.verification.requirements.map(requirement => <p key={requirement}>{requirement}</p>)}
+        </div>}
         <div className="mt-2 flex flex-wrap items-center gap-1">
           {!stale && <>
             <Button size="sm" variant="outline" aria-pressed={comparing} onClick={() => {
@@ -138,7 +176,7 @@ export function ThemeGeo({ orgId, siteId, tokens, revision, scope, scopeKey, sco
         }}/>
         <Button size="sm" variant="ghost" type="button" disabled={working} aria-label="Attach reference image" onClick={() => upload.current?.click()}><Paperclip/></Button>
         {working ? <Button size="sm" variant="outline" type="button" aria-label="Stop generation" onClick={() => {
-          controller.current?.abort(); controller.current = null; setWorking(false); setPrompt(history.at(-1)?.request ?? "");
+          controller.current?.abort(); controller.current = null; activeRequest.current = null; setCandidate(undefined); setWorking(false); setPrompt(history.at(-1)?.request ?? "");
         }}><Square/></Button>
           : <Button size="sm" type="submit" aria-label="Ask Geo" disabled={disabled || !prompt.trim()}><ArrowUp/></Button>}
       </div>
