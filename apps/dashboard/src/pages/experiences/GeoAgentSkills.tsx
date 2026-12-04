@@ -83,6 +83,14 @@ export function SkillPreviewDiagnostics({ result }: { result: GeoAgentPreviewRes
       {result.permitted === false && <p role="status">The simulated visitor is ineligible for this Geo Agent.</p>}
       <p>{recommendation ? `Recommend ${recommendedName ?? "the selected skill"}` : decision ? decisions[decision.decision as keyof typeof decisions] : "Answer only"}</p>
       {recommendation && <p>{recommendation.reason}</p>}
+      {result.actionDecision && <section className="grid gap-1" aria-label="Action decision">
+        <h3 className="font-medium">Action decision</h3>
+        <p>{result.actionDecision.intent.replaceAll("_", " ")} · {result.actionDecision.resolution}</p>
+        <p>{result.actionDecision.capability?.replaceAll("_", " ") ?? "Answer only"} · {result.actionDecision.candidateCount} candidates</p>
+        {result.actionDecision.candidate && <p>Candidate {result.actionDecision.candidate}</p>}
+        {result.actionDecision.evidenceRef && <p>Supporting evidence {result.actionDecision.evidenceRef}</p>}
+        {result.actionDecision.reason && <p>{result.actionDecision.reason.replaceAll("_", " ")}</p>}
+      </section>}
       <p>Retrieval {result.retrievalMs ?? 0} ms</p>
       {result.adaptiveTask && <p>{result.adaptiveTask.source === "document" ? "Adaptive guidance from approved documentation" : "Adaptive guidance from a verified route"}</p>}
       {result.adaptiveTask?.instruction && <p>{result.adaptiveTask.instruction}</p>}

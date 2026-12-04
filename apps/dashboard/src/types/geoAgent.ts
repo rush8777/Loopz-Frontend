@@ -55,6 +55,8 @@ export type GeoReasoningFlag =
   | "reasoning_timeout" | "embedding_failure" | "missing_context" | "grounded";
 
 export interface GeoAgentPreviewResult {
+  actionDecision?: { intent: string; resolution: "deterministic" | "model"; candidateCount: number;
+    capability?: "highlight_element" | "start_guide" | "start_task"; candidate?: string; evidenceRef?: string; reason?: string };
   adaptiveTask?: { source: "route" | "document"; available: boolean; instruction?: string };
   highlight?: { available: true; label: string } | { available: false; reason: string };
   navigation?: { kind: "planned"; destination: string; steps: { from: string; to: string; control: string }[] }
