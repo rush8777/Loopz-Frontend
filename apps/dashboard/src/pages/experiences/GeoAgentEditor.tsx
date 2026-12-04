@@ -325,7 +325,12 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
       {section === "settings" && settingsTab === "advanced" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
         <div><h2 className="text-base font-semibold">Advanced settings</h2><p className="mt-1 text-sm text-muted-foreground">Manage availability, conversation history and verified visitor identity.</p></div>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={config.enabled} onCheckedChange={value => changeConfig({ enabled: value === true })} />Enable Geo Agent</label>
-        <Label className="grid gap-1.5">Remember conversation<select className={selectClass} value={config.persistence} onChange={event => changeConfig({ persistence: event.target.value as GeoAgentConfig["persistence"] })}><option value="tab">Across pages in this tab</option><option value="page">On this page only</option></select></Label>
+        <Label className="grid gap-1.5">Remember conversation<select aria-describedby="geo-conversation-persistence" className={selectClass} value={config.persistence} onChange={event => changeConfig({ persistence: event.target.value as GeoAgentConfig["persistence"] })}><option value="tab">Across pages in this tab</option><option value="page">On this page only</option></select></Label>
+        <p id="geo-conversation-persistence" className="-mt-3 text-sm text-muted-foreground">
+          {config.persistence === "tab"
+            ? "Keeps the conversation when the same visitor returns to this published agent in the same tab, including after a reload."
+            : "Starts a fresh chat after navigation or reload."}
+        </p>
         <Label className="grid gap-1.5">Visitor identity public key{identityNeeded ? " (required for this audience)" : " (optional)"}
           <Textarea value={config.identityPublicKey ?? ""} maxLength={512} placeholder="-----BEGIN PUBLIC KEY-----" onChange={event => changeConfig({ identityPublicKey: event.target.value || undefined })} /></Label>
 
