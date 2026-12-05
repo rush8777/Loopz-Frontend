@@ -1,12 +1,15 @@
 ---
 import { ArrowUpRight, Database, House, Users, Check, MessageSquare, Plus, X, LayoutGrid, ChevronDown, Activity } from "lucide-astro";
+import AutonomousGuidanceIcon from "./icons/AutonomousGuidanceIcon.astro";
+import TaskAssistanceIcon from "./icons/TaskAssistanceIcon.astro";
+import ContextualFeedbackIcon from "./icons/ContextualFeedbackIcon.astro";
 // Illustrative stock portrait, not a real Movcues employee or endorsement.
 // Photo: Christina Morillo, https://www.pexels.com/photo/woman-smiling-at-the-camera-1181686/
 const geoAvatar = "https://images.pexels.com/photos/1181686/pexels-photo-1181686.jpeg?auto=compress&cs=tinysrgb&fit=crop&crop=faces&w=96&h=96";
 const tabs = [
-  { id:"connect", label:"Autonomous Guidance", description:"Guide users in real time", icon:"autonomous-guidance" },
-  { id:"invite", label:"AI Task Assistance", description:"Help users get things done", icon:"task-assistance" },
-  { id:"feedback", label:"Contextual Feedback", description:"Listen at the right moment", icon:"contextual-feedback" }
+  { id:"connect", label:"Autonomous Guidance", description:"Guide users in real time", Icon:AutonomousGuidanceIcon },
+  { id:"invite", label:"AI Task Assistance", description:"Help users get things done", Icon:TaskAssistanceIcon },
+  { id:"feedback", label:"Contextual Feedback", description:"Listen at the right moment", Icon:ContextualFeedbackIcon }
 ];
 const nav = [
   { id:"home", label:"Home", Icon:House, width:56 },
@@ -24,7 +27,7 @@ const pages = [
 <section class="geo-lab" data-geo-lab data-mission="connect" aria-label="Interactive Geo product demonstration using sample data">
   <header class="demo-toolbar">
     <div class="mission-bar" aria-label="Choose an experience">
-      {tabs.map(({id,label,description,icon},i)=><button type="button" data-mission={id} data-action={"mission:"+id} aria-pressed={i===0?"true":"false"}><img class="feature-art" src={"/images/geo-hero/"+icon+".svg"} width="52" height="52" alt="" decoding="async"/><span class="feature-title">{label}</span><span class="feature-description">{description}</span></button>)}
+      {tabs.map(({id,label,description,Icon},i)=><button type="button" data-mission={id} data-action={"mission:"+id} aria-pressed={i===0?"true":"false"}><span class="feature-art" aria-hidden="true"><Icon /></span><span class="feature-title">{label}</span><span class="feature-description">{description}</span></button>)}
     </div>
   </header>
   <div class="lab-stage" data-stage>
@@ -297,31 +300,24 @@ const pages = [
     .demo-note{font-size:8px;bottom:5px;right:9px}
   }
 
-  /* Centered feature artwork with no playback controls or divider lines. */
-  .demo-toolbar{display:flex;justify-content:center;align-items:center;padding:15px 24px 18px}
-  .mission-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,830px);margin-inline:auto;gap:12px;min-width:0}
-  .mission-bar button{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;min-height:112px;padding:10px 8px 12px;border-radius:13px;text-align:center;white-space:normal;background:transparent;transition:background .2s,color .2s}
+  /* Compact, server-rendered feature selector. No image fetch or hydration required. */
+  .demo-toolbar{display:flex;justify-content:center;align-items:center;padding:5px 14px}
+  .mission-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,650px);margin-inline:auto;gap:6px;min-width:0}
+  .mission-bar button{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;min-height:54px;padding:4px 6px 5px;border-radius:9px;text-align:center;white-space:normal;background:transparent;transition:background .2s,color .2s}
   .mission-bar button:hover{background:#f5f7fb}
   .mission-bar button[aria-pressed=true]{background:linear-gradient(145deg,#f0f5ff,#f7faff);color:#233e78}
-  .feature-art{display:block;flex:none;width:52px;height:52px;margin:0 0 2px;object-fit:contain;transition:transform .22s cubic-bezier(.22,.75,.22,1)}
-  .mission-bar button:hover .feature-art{transform:translateY(-2px)}
-  .feature-title{font-size:15px;line-height:1.25;letter-spacing:-.025em;font-weight:650;color:#34435c}
+  .feature-art{display:grid;place-items:center;flex:none;width:30px;height:30px;margin:0;transition:transform .22s cubic-bezier(.22,.75,.22,1)}
+  .feature-art :global(svg){display:block;width:100%;height:100%}
+  .mission-bar button:hover .feature-art{transform:translateY(-1px)}
+  .feature-title{font-size:12px;line-height:1.25;letter-spacing:-.015em;font-weight:650;color:#34435c}
   .mission-bar button[aria-pressed=true] .feature-title{color:#2149a5}
-  .feature-description{color:#68778e;font-size:11px;font-weight:450;line-height:1.35}
-  @container geo-demo (max-width:850px){
-    .demo-toolbar{padding:12px 12px 10px}
-    .mission-bar{gap:5px}
-    .mission-bar button{min-height:102px;padding:8px 5px}
-    .feature-art{width:46px;height:46px}
-    .feature-title{font-size:13px}
-    .feature-description{font-size:10px}
-  }
+  /* Preserve descriptive text in the HTML and accessible button name without a second visual row. */
+  .feature-description{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   @container geo-demo (max-width:480px){
-    .demo-toolbar{padding:9px 7px 7px}
+    .demo-toolbar{padding:4px 5px}
     .mission-bar{gap:3px}
-    .mission-bar button{min-height:92px;padding:7px 3px;gap:4px}
-    .feature-art{width:39px;height:39px}
-    .feature-title{font-size:11px}
-    .feature-description{font-size:9px;line-height:1.3}
+    .mission-bar button{min-height:56px;padding:4px 3px;gap:2px}
+    .feature-art{width:26px;height:26px}
+    .feature-title{font-size:10px;line-height:1.2}
   }
 </style>
