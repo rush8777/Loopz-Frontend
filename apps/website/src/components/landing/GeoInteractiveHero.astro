@@ -1,12 +1,12 @@
 ---
-import { ArrowUpRight, Database, House, Play, RotateCcw, Users, Check, MessageSquare, Plus, X, LayoutGrid, ChevronDown, Activity } from "lucide-astro";
+import { ArrowUpRight, Database, House, Users, Check, MessageSquare, Plus, X, LayoutGrid, ChevronDown, Activity } from "lucide-astro";
 // Illustrative stock portrait, not a real Movcues employee or endorsement.
 // Photo: Christina Morillo, https://www.pexels.com/photo/woman-smiling-at-the-camera-1181686/
 const geoAvatar = "https://images.pexels.com/photos/1181686/pexels-photo-1181686.jpeg?auto=compress&cs=tinysrgb&fit=crop&crop=faces&w=96&h=96";
 const tabs = [
-  { id:"connect", label:"Intelligent guidance", Icon:Database },
-  { id:"invite", label:"Task assistance", Icon:Users },
-  { id:"feedback", label:"In-app feedback", Icon:MessageSquare }
+  { id:"connect", label:"Autonomous Guidance", description:"Guide users in real time", icon:"autonomous-guidance" },
+  { id:"invite", label:"AI Task Assistance", description:"Help users get things done", icon:"task-assistance" },
+  { id:"feedback", label:"Contextual Feedback", description:"Listen at the right moment", icon:"contextual-feedback" }
 ];
 const nav = [
   { id:"home", label:"Home", Icon:House, width:56 },
@@ -24,11 +24,7 @@ const pages = [
 <section class="geo-lab" data-geo-lab data-mission="connect" aria-label="Interactive Geo product demonstration using sample data">
   <header class="demo-toolbar">
     <div class="mission-bar" aria-label="Choose an experience">
-      {tabs.map(({id,label,Icon},i)=><button type="button" data-mission={id} data-action={"mission:"+id} aria-pressed={i===0?"true":"false"}><span class="feature-icon"><Icon size={17} strokeWidth={1.8} aria-hidden="true"/></span><span>{label}</span></button>)}
-    </div>
-    <div class="lab-controls">
-      <button type="button" data-play aria-pressed="false"><Play size={14} strokeWidth={1.8} aria-hidden="true"/><span data-play-label>Watch demo</span></button>
-      <button type="button" data-action="reset" aria-label="Reset demonstration" title="Reset"><RotateCcw size={15} strokeWidth={1.8} aria-hidden="true"/></button>
+      {tabs.map(({id,label,description,icon},i)=><button type="button" data-mission={id} data-action={"mission:"+id} aria-pressed={i===0?"true":"false"}><img class="feature-art" src={"/images/geo-hero/"+icon+".svg"} width="52" height="52" alt="" decoding="async"/><span class="feature-title">{label}</span><span class="feature-description">{description}</span></button>)}
     </div>
   </header>
   <div class="lab-stage" data-stage>
@@ -299,5 +295,33 @@ const pages = [
     .agent-callout .callout-logo.demo-avatar{width:27px;height:27px}
     .callout-header{font-size:12px}
     .demo-note{font-size:8px;bottom:5px;right:9px}
+  }
+
+  /* Centered feature artwork with no playback controls or divider lines. */
+  .demo-toolbar{display:flex;justify-content:center;align-items:center;padding:15px 24px 18px}
+  .mission-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(100%,830px);margin-inline:auto;gap:12px;min-width:0}
+  .mission-bar button{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;min-height:112px;padding:10px 8px 12px;border-radius:13px;text-align:center;white-space:normal;background:transparent;transition:background .2s,color .2s}
+  .mission-bar button:hover{background:#f5f7fb}
+  .mission-bar button[aria-pressed=true]{background:linear-gradient(145deg,#f0f5ff,#f7faff);color:#233e78}
+  .feature-art{display:block;flex:none;width:52px;height:52px;margin:0 0 2px;object-fit:contain;transition:transform .22s cubic-bezier(.22,.75,.22,1)}
+  .mission-bar button:hover .feature-art{transform:translateY(-2px)}
+  .feature-title{font-size:15px;line-height:1.25;letter-spacing:-.025em;font-weight:650;color:#34435c}
+  .mission-bar button[aria-pressed=true] .feature-title{color:#2149a5}
+  .feature-description{color:#68778e;font-size:11px;font-weight:450;line-height:1.35}
+  @container geo-demo (max-width:850px){
+    .demo-toolbar{padding:12px 12px 10px}
+    .mission-bar{gap:5px}
+    .mission-bar button{min-height:102px;padding:8px 5px}
+    .feature-art{width:46px;height:46px}
+    .feature-title{font-size:13px}
+    .feature-description{font-size:10px}
+  }
+  @container geo-demo (max-width:480px){
+    .demo-toolbar{padding:9px 7px 7px}
+    .mission-bar{gap:3px}
+    .mission-bar button{min-height:92px;padding:7px 3px;gap:4px}
+    .feature-art{width:39px;height:39px}
+    .feature-title{font-size:11px}
+    .feature-description{font-size:9px;line-height:1.3}
   }
 </style>

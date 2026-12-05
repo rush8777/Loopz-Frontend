@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initial, missions, transition, target, visitorPlacement, calloutPlacement, instructionFor, cardOrder, shouldShuffle } from "../src/components/landing/geo-hero-demo.mjs";
+import { initial, missions, transition, target, visitorPlacement, calloutPlacement, instructionFor, cardOrder, shouldShuffle, nextDemoAction, demoDelay, DEMO_REPLAY_DELAY } from "../src/components/landing/geo-hero-demo.mjs";
 
 for (const [key, mission] of Object.entries(missions)) {
   test(key + " guided mission completes and resets", () => {
@@ -118,5 +118,25 @@ test("larger callout fits a narrower canvas",()=>{
     assert.ok(x>=10&&y>=10&&x+290<=640&&y+110<=550);
     assert.ok(p.x+31<=650&&p.y+34<=560);
     assert.ok(x+290<=t.left||x>=t.right||y+110<=t.top||y>=t.bottom);
+  }
+});
+
+test("each selected experience loops only after its completed result has been shown",()=>{
+  for(const id of Object.keys(missions)){
+    let s=initial(id),steps=0,shuffles=0;
+    while(!s.done&&steps<10){
+      const action=nextDemoAction(s,missions),next=transition(s,action,missions);
+      if(shouldShuffle(s,next,action))shuffles++;
+      s=next;steps++;
+    }
+    assert.ok(s.done);
+    assert.equal(shuffles,1);
+    assert.equal(nextDemoAction(s,missions),"reset");
+    assert.equal(demoDelay(s),DEMO_REPLAY_DELAY);
+    const replay=transition(s,nextDemoAction(s,missions),missions);
+    assert.deepEqual(replay,initial(id));
+    assert.equal(nextDemoAction(replay,missions),"guide");
+    assert.equal(demoDelay(replay),650);
+    assert.equal(shouldShuffle(s,replay,"reset"),false);
   }
 });

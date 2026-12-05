@@ -124,6 +124,15 @@ export function shouldShuffle(previous,next,action){
     previous.page===next.page&&["confirm-source","confirm-invite","confirm-feedback"].includes(action);
 }
 
+export const DEMO_REPLAY_DELAY = 4000;
+export function nextDemoAction(s,missionData){
+  if(s.done)return "reset";
+  return s.guide?target(s,missionData):"guide";
+}
+export function demoDelay(s){
+  return s.done?DEMO_REPLAY_DELAY:s.guide?1550:650;
+}
+
 export function mount(root,missionData){
   let s=initial(), timer=0, raf=0, visible=false, auto=false, started=false, interacted=false;
   const cardAnimations=new Set();
@@ -161,7 +170,7 @@ export function mount(root,missionData){
   }
   const show=(q,value)=>{const el=$(q);if(el)el.hidden=!value;};
   const write=(q,value)=>{const el=$(q);if(el&&el.textContent!==value)el.textContent=value;};
-  function stop(){auto=false;window.clearTimeout(timer);timer=0;write("[data-play-label]","Watch demo");$("[data-play]").setAttribute("aria-pressed","false");}
+  function stop(){auto=false;window.clearTimeout(timer);timer=0;}
   function clearCursor(){
     window.cancelAnimationFrame(raf);raf=0;cursor.hidden=true;delete stage.dataset.customCursor;
   }
@@ -233,33 +242,37 @@ export function mount(root,missionData){
     if(manual&&action==="guide"){const next=$$("[data-action]").find(el=>el.dataset.action===target(s,missionData)&&!el.closest("[hidden]"));next?.focus({preventScroll:true});}
     if(manual&&s.dialog!==old){
       if(s.dialog){const panel=$("[data-dialog='"+s.dialog+"']");panel?.querySelector("button")?.focus({preventScroll:true});}
-      else {const el=s.done?$("[data-play]"):$$("[data-action]").find(e=>e.dataset.action===missionData[s.mission].steps[1]&&!e.closest("[hidden]"));el?.focus({preventScroll:true});}
+      else {const el=s.done?$("[data-action='mission:"+s.mission+"']"):$$("[data-action]").find(e=>e.dataset.action===missionData[s.mission].steps[1]&&!e.closest("[hidden]"));el?.focus({preventScroll:true});}
     }
   }
-  function schedule(delay=1450){
-    window.clearTimeout(timer);
+  function schedule(delay=demoDelay(s)){
+    window.clearTimeout(timer);timer=0;
     if(!auto||!visible||document.hidden||reduced.matches)return;
     timer=window.setTimeout(()=>{
-      if(!auto||!visible||document.hidden)return;
-      if(s.done){stop();return;}
-      const action=s.guide?target(s,missionData):"guide";
+      timer=0;
+      if(!auto||!visible||document.hidden||reduced.matches)return;
+      const action=nextDemoAction(s,missionData);
       if(action)apply(action,false);
-      schedule(s.done?1400:1550);
+      schedule();
     },delay);
   }
   function play(){
-    if(reduced.matches){apply("reset",false);apply("guide",false);return;}
-    stop();apply("reset",false);auto=true;write("[data-play-label]","Pause demo");$("[data-play]").setAttribute("aria-pressed","true");schedule(650);
+    if(reduced.matches)return;
+    stop();auto=true;schedule();
   }
   root.addEventListener("click",e=>{
     const el=e.target.closest("button");if(!el||!root.contains(el))return;
-    interacted=true;
-    if(el.hasAttribute("data-play")){if(auto)stop();else play();return;}
-    stop();if(el.dataset.action)apply(el.dataset.action,true);
+    interacted=true;started=true;stop();
+    const action=el.dataset.action;
+    if(!action)return;
+    apply(action,true);
+    // A chosen feature starts its own loop; manual steps stay manual until completed.
+    if(action.startsWith("mission:")||s.done)play();
   });
-  root.addEventListener("pointerdown",e=>{if(!e.target.closest("[data-play]")){interacted=true;stop();}});
+  root.addEventListener("pointerdown",()=>{interacted=true;stop();});
+  root.addEventListener("focusin",()=>{interacted=true;stop();});
   root.addEventListener("keydown",e=>{
-    interacted=true;if(!e.target.closest("[data-play]")||e.key==="Tab")stop();
+    interacted=true;stop();
     if(e.key==="Escape"&&s.dialog){e.preventDefault();apply("close",true);}
   });
   function trackPointer(e){
@@ -287,17 +300,17 @@ export function mount(root,missionData){
   stage.addEventListener("pointercancel",clearCursor);
   window.addEventListener("blur",clearCursor);
   window.addEventListener("scroll",clearCursor,{passive:true,capture:true});
-  const onVisibility=()=>{if(document.hidden){window.clearTimeout(timer);clearCursor();cancelCards();}else if(auto)schedule();position();};
+  const onVisibility=()=>{if(document.hidden){window.clearTimeout(timer);clearCursor();cancelCards();}else if(auto)schedule();else if(visible&&!started&&!interacted&&!reduced.matches){started=true;play();}position();};
   document.addEventListener("visibilitychange",onVisibility);
   if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>{
-    visible=entries[0].isIntersecting;position();
+    visible=entries[0].intersectionRatio>=.25;position();
     if(!visible){window.clearTimeout(timer);clearCursor();cancelCards();return;}
-    if(!started&&!interacted&&desktop.matches&&!reduced.matches){started=true;play();}
+    if(!started&&!interacted&&!reduced.matches&&!document.hidden){started=true;play();}
     else if(auto)schedule();
-  },{threshold:.25});observer.observe(root);}else{visible=true;}
+  },{threshold:.25});observer.observe(root);}else{visible=true;if(!reduced.matches&&!document.hidden){started=true;play();}}
   if("ResizeObserver" in window){const resizeObserver=new ResizeObserver(()=>{clearCursor();cancelCards();position();});resizeObserver.observe(stage);}
-  reduced.addEventListener("change",()=>{if(reduced.matches){stop();clearCursor();cancelCards();}position();});
-  desktop.addEventListener("change",()=>{clearCursor();if(!desktop.matches)stop();position();});
+  reduced.addEventListener("change",()=>{if(reduced.matches){stop();clearCursor();cancelCards();}else if(visible&&!interacted)play();position();});
+  desktop.addEventListener("change",()=>{clearCursor();position();});
   render();
   root.dataset.ready="true";
 }
