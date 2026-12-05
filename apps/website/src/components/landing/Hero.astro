@@ -4,8 +4,8 @@ import GeoInteractiveHero from "./GeoInteractiveHero.astro";
 ---
 
 <section class="hero-section" id="top">
-  <div class="hero-copy" data-reveal>
-    <h1>Turn users into<br />    returning customers</h1>
+  <div class="hero-copy">
+    <h1 class="hero-headline"><span class="hero-reveal-word" style="--word-index:0">Turn</span>{" "}<span class="hero-reveal-word" style="--word-index:1">users</span>{" "}<span class="hero-reveal-word" style="--word-index:2">into</span><br />{" "}<span class="hero-reveal-word" style="--word-index:3">returning</span>{" "}<span class="hero-reveal-word" style="--word-index:4">customers</span></h1>
     <div class="hero-bottom-row">
       <div class="hero-actions">
         <a class="hero-primary" href={DASHBOARD_URLS.signup}>Get started</a>
@@ -21,3 +21,28 @@ import GeoInteractiveHero from "./GeoInteractiveHero.astro";
     <GeoInteractiveHero />
   </div>
 </section>
+
+<style>
+  /* Native split-text entrance: real headline text, no client-side splitting. */
+  .hero-reveal-word {
+    display: inline-block;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-reveal-word {
+      animation: hero-word-reveal 720ms cubic-bezier(.22, 1, .36, 1) both;
+      animation-delay: calc(80ms + var(--word-index, 0) * 95ms);
+    }
+  }
+
+  @keyframes hero-word-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(.42em);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+</style>
