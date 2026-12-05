@@ -24,3 +24,17 @@ import SiteFooter from "../components/layout/SiteFooter.astro";
   </main>
   <SiteFooter />
 </BaseLayout>
+
+<script>
+  import { mountScrollReveal } from "../scripts/landing-scroll-reveal.mjs";
+  mountScrollReveal();
+</script>
+
+<style is:global>
+  /* Scoped by JS to individual marketing elements only. */
+  [data-scroll-reveal-pending] { opacity: 0; }
+  .landing-reveal-word { display: inline-block; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-scroll-reveal-pending] { opacity: 1 !important; }
+  }
+</style>
