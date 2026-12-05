@@ -36,3 +36,12 @@ test("switching missions clears completion and dialog", () => {
   state = transition(state, "mission:invite", missions);
   assert.deepEqual(state, initial("invite"));
 });
+
+test("other workspace actions start their corresponding mission", () => {
+  let state = transition(initial("connect"), "nav-team", missions);
+  state = transition(state, "invite", missions);
+  assert.equal(state.mission, "invite");
+  assert.equal(state.dialog, "invite");
+  assert.equal(state.step, 2);
+  assert.equal(transition(state, "confirm-invite", missions).done, true);
+});

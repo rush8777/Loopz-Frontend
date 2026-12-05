@@ -60,8 +60,9 @@ export function transition(s,action,missionData){
     const page=action.slice(4);if(!["home","overview","sources","team"].includes(page))return s;
     return {...s,page,dialog:null,step:s.done?3:page===m.page?Math.max(1,s.step===2?1:s.step):0};
   }
+  const open={connect:["sources","source","connect"],invite:["team","invite","invite"],feedback:["overview","feedback","feedback"]}[action];
+  if(open&&s.page===open[0]&&open[2]!==s.mission)return {...initial(open[2]),page:s.page,guide:s.guide,dialog:open[1],step:2};
   if(s.done)return s;
-  const open={connect:["sources","source"],invite:["team","invite"],feedback:["overview","feedback"]}[action];
   if(open&&s.page===open[0]&&action===m.steps[1])return {...s,dialog:open[1],step:2};
   if(action===m.steps[2]&&s.step===2&&s.dialog&&(s.dialog!=="feedback"||s.rating>0))return {...s,dialog:null,step:3,done:true};
   return s;
@@ -72,19 +73,18 @@ export function mount(root,missionData){
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   const desktop=window.matchMedia("(min-width: 800px) and (pointer: fine)");
   const $=q=>root.querySelector(q), $$=q=>Array.from(root.querySelectorAll(q));
-  const stage=$("[data-stage]"), cursor=$("[data-visitor]"), geo=$("[data-agent]"), status=$("[data-status]");
+  const stage=$("[data-stage]"), cursor=$("[data-visitor]"), geo=$("[data-agent]");
   const show=(q,value)=>{const el=$(q);if(el)el.hidden=!value;};
   const write=(q,value)=>{const el=$(q);if(el&&el.textContent!==value)el.textContent=value;};
   function stop(){auto=false;window.clearTimeout(timer);timer=0;write("[data-play-label]","Watch demo");$("[data-play]").setAttribute("aria-pressed","false");}
   function position(){
     const selector=target(s,missionData);
     $$("[data-highlight]").forEach(el=>el.removeAttribute("data-highlight"));
-    geo.hidden=true;
-    if(!selector)return;
+    if(!selector){geo.hidden=true;return;}
     const el=$$("[data-action]").find(el=>el.dataset.action===selector&&!el.closest("[hidden]"));
-    if(!el)return;
+    if(!el){geo.hidden=true;return;}
     el.setAttribute("data-highlight","");
-    if(!desktop.matches||reduced.matches||!visible)return;
+    if(!desktop.matches||reduced.matches||!visible){geo.hidden=true;return;}
     const r=el.getBoundingClientRect(), b=stage.getBoundingClientRect();
     const x=Math.max(4,Math.min(b.width-64,r.right-b.left-12)),y=Math.max(4,Math.min(b.height-30,r.bottom-b.top-4));
     geo.style.transform="translate("+x+"px,"+y+"px)";
@@ -108,6 +108,10 @@ export function mount(root,missionData){
     show("[data-source-result]",s.done&&s.mission==="connect");
     show("[data-invite-result]",s.done&&s.mission==="invite");
     show("[data-feedback-result]",s.done&&s.mission==="feedback");
+    write("[data-source-count]",s.done&&s.mission==="connect"?"1":"0");
+    write("[data-source-status]",s.done&&s.mission==="connect"?"Sample source connected":"Ready to connect");
+    write("[data-member-status]",s.done&&s.mission==="invite"?"1 sample invitation pending":"Your sample team");
+    ["connect","invite","feedback"].forEach(action=>{const el=$("[data-action='"+action+"']");el.disabled=s.done&&s.mission===action;});
     $$("[data-rating]").forEach(el=>el.setAttribute("aria-pressed",String(Number(el.dataset.rating)===s.rating)));
     $("[data-action='confirm-feedback']").disabled=!s.rating;
     $$("[data-step-dot]").forEach((el,i)=>el.dataset.state=s.done||i<s.step?"complete":s.guide&&i===s.step?"active":"waiting");
@@ -116,9 +120,10 @@ export function mount(root,missionData){
   function apply(action,manual){
     const old=s.dialog;
     s=transition(s,action,missionData);render();
+    if(manual&&action==="guide"){const next=$("[data-action]").find(el=>el.dataset.action===target(s,missionData)&&!el.closest("[hidden]"));next?.focus({preventScroll:true});}
     if(manual&&s.dialog!==old){
       if(s.dialog){const panel=$("[data-dialog='"+s.dialog+"']");panel?.querySelector("button")?.focus({preventScroll:true});}
-      else {const el=$$("[data-action]").find(e=>e.dataset.action===missionData[s.mission].steps[1]&&!e.closest("[hidden]"));el?.focus({preventScroll:true});}
+      else {const el=s.done?$("[data-play]"):$("[data-action]").find(e=>e.dataset.action===missionData[s.mission].steps[1]&&!e.closest("[hidden]"));el?.focus({preventScroll:true});}
     }
   }
   function schedule(delay=1450){
@@ -144,9 +149,8 @@ export function mount(root,missionData){
   });
   root.addEventListener("pointerdown",e=>{if(!e.target.closest("[data-play]")){interacted=true;stop();}});
   root.addEventListener("keydown",e=>{
-    interacted=true;if(e.key!=="Tab"||auto)stop();
+    interacted=true;if(!e.target.closest("[data-play]")||e.key==="Tab")stop();
     if(e.key==="Escape"&&s.dialog){e.preventDefault();apply("close",true);}
-    if(e.key==="Tab"&&s.dialog){const controls=Array.from($("[data-dialog='"+s.dialog+"']").querySelectorAll("button:not([disabled])"));const first=controls[0],last=controls.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}
   });
   stage.addEventListener("pointermove",e=>{
     if(e.pointerType!=="mouse"||!desktop.matches||reduced.matches||!visible)return;
