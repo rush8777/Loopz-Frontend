@@ -186,4 +186,118 @@ const pages = [
   .agent-callout{background:linear-gradient(135deg,#347bec,#245fdb)}
   @media(max-width:680px){.geo-chip{left:50%;bottom:22px;transform:translateX(-50%)}}
   @media(prefers-reduced-motion:reduce){.workspace-page,.mock-card,.geo-chip .chip-light{animation:none!important}}
+
+  /* A tighter hero frame with a more generous, legible UI scale. */
+  .geo-lab{width:min(100%,1080px);margin-inline:auto;container-type:inline-size;container-name:geo-demo}
+  .demo-toolbar{padding:16px 20px;gap:12px;flex-wrap:wrap}
+  .mission-bar{gap:8px;flex-wrap:wrap}
+  .mission-bar button{font-size:14px;gap:9px;padding:9px 11px}
+  .feature-icon{width:33px;height:33px;border-radius:9px;flex:none}
+  .feature-icon svg{width:19px;height:19px}
+  .lab-controls{margin-left:auto}
+  .lab-controls button{font-size:13px;padding:9px 8px}
+  .lab-stage{height:590px}
+  .workspace{grid-template-columns:190px minmax(0,1fr)}
+  .workspace-nav{padding:28px 14px}
+  .workspace-brand b{font-size:16px}
+  .brand-glyph{width:40px;height:40px}
+  .workspace-nav button{min-height:44px;gap:10px;padding:10px}
+  .workspace-nav button svg{width:19px;height:19px}
+  .nav-label{font-size:14px}
+  .nav-mask{height:9px}
+  .nav-ghost .mask{height:8px}
+  .ghost-icon{width:17px;height:17px}
+  .workspace-main{padding:32px 28px 0}
+  .page-heading h3{font-size:35px}
+  .workspace-primary{font-size:14px!important;min-height:44px;padding:12px 15px;gap:8px}
+  .workspace-primary svg{width:18px;height:18px}
+  .heading-mask{margin:14px 0 24px}
+  .heading-mask .mask{height:8px}
+  .canvas-grid{gap:15px}
+  .mock-card{padding:11px}
+  .mock-art{height:140px}
+  .mock-info{gap:9px;padding-top:13px}
+  .mock-info>.mask{height:10px}
+  .mock-info>.mask:nth-child(2){height:8px}
+  .mock-meta>i:first-child{width:15px;height:15px}
+  .mock-meta .mask{height:6px}
+  .result-chip{font-size:12px;padding:5px 8px}
+  .geo-chip{min-height:48px;font-size:14px;padding:10px 14px;gap:10px;bottom:22px}
+  .geo-chip button{font-size:12px;padding:6px 9px}
+  .chip-avatar{width:27px;height:27px}
+  .geo-panel{width:280px;padding:14px}
+  .agent-head b{font-size:15px}
+  .agent-logo.demo-avatar{width:32px;height:32px}
+  .visitor-message{font-size:13px}
+  .agent-message{font-size:14px}
+  .guide-button{font-size:13px!important}
+  .agent-progress small,.agent-status{font-size:11px}
+  .dialog-layer{padding:22px 22px 22px 190px}
+  .lab-dialog{width:min(100%,390px);padding:28px}
+  .lab-dialog h3{font-size:28px}
+  .dialog-sample{font-size:14px;padding:14px}
+  .rating-row button{font-size:15px;min-height:44px}
+  .agent-pointer,.visitor-pointer{width:31px;height:34px}
+  .agent-pointer>.agent-cursor,.visitor-pointer>svg{width:31px;height:34px}
+  .visitor-pointer b{font-size:12px;padding:5px 9px;border-radius:12px}
+  .agent-callout{max-width:min(290px,calc(var(--stage-width,320px) - 24px));padding:15px 17px 16px;border-radius:15px}
+  .callout-header{font-size:13px;gap:9px;margin-bottom:8px}
+  .agent-callout .callout-logo.demo-avatar{width:30px;height:30px}
+  .agent-callout p{font-size:15px;line-height:1.45;max-width:255px}
+  .demo-note{font-size:10px}
+  @container geo-demo (max-width:850px){
+    .demo-toolbar{gap:6px;padding:12px}
+    .mission-bar{gap:4px}
+    .mission-bar button{font-size:12px;padding:7px 8px;gap:6px}
+    .feature-icon{width:29px;height:29px}
+    .workspace{grid-template-columns:154px minmax(0,1fr)}
+    .workspace-nav{padding:22px 9px}
+    .workspace-main{padding:26px 18px 0}
+    .nav-label{font-size:13px}
+    .page-heading h3{font-size:30px}
+    .canvas-grid{gap:10px}
+    .mock-card{padding:8px}
+    .mock-art{height:128px}
+    .dialog-layer{padding-left:154px}
+    .geo-panel{width:250px}
+  }
+  @container geo-demo (max-width:650px){
+    .mission-bar{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+    .mission-bar button{font-size:11px;white-space:normal;min-height:48px;text-align:left;padding:5px;gap:5px}
+    .feature-icon{width:26px;height:26px}
+    .feature-icon svg{width:16px;height:16px}
+    .lab-controls button{font-size:12px;padding:5px 7px}
+    .lab-stage{height:560px}
+    .workspace{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+    .workspace-nav{padding:10px 9px 4px}
+    .workspace-brand,.nav-ghost{display:none}
+    .nav-cluster{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+    .workspace-nav button{min-height:36px;padding:6px;gap:4px}
+    .workspace-nav button svg{width:15px;height:15px}
+    .nav-label{font-size:10px;overflow:hidden;text-overflow:ellipsis}
+    .nav-mask{width:min(var(--w),45%);height:7px}
+    .workspace-main{padding:18px 13px 0}
+    .page-heading h3{font-size:25px}
+    .workspace-primary{font-size:12px!important;min-height:38px;padding:9px;gap:5px}
+    .workspace-primary svg{width:15px;height:15px}
+    .heading-mask{margin:12px 0 16px}
+    .canvas-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .mock-art{height:91px}
+    .mock-card{padding:7px}
+    .mock-info{gap:7px;padding-top:9px}
+    .mock-info>.mask{height:8px}
+    .mock-info>.mask:nth-child(2){height:6px}
+    .mock-meta{display:none}
+    .geo-chip{font-size:13px;min-height:44px;bottom:24px}
+    .geo-panel{left:11px;bottom:24px;width:min(248px,calc(100% - 22px));padding:12px}
+    .dialog-layer{padding:14px 14px 170px}
+    .lab-dialog{padding:20px}
+    .lab-dialog h3{font-size:23px}
+    .agent-pointer,.visitor-pointer,.agent-pointer>.agent-cursor,.visitor-pointer>svg{width:27px;height:29px}
+    .agent-callout{max-width:min(244px,calc(var(--stage-width,320px) - 24px));padding:12px 14px}
+    .agent-callout p{font-size:13px}
+    .agent-callout .callout-logo.demo-avatar{width:27px;height:27px}
+    .callout-header{font-size:12px}
+    .demo-note{font-size:8px;bottom:5px;right:9px}
+  }
 </style>

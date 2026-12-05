@@ -70,15 +70,16 @@ export function transition(s,action,missionData){
 export function target(s,missionData){if(!s.guide||s.done)return null;const m=missionData[s.mission];return s.step===2&&s.dialog==="feedback"&&!s.rating?"rating:5":m.steps[s.step];}
 
 // Keep the real cursor hotspot intact; only its attached label may flip.
-export function visitorPlacement(x,y,width,height,labelWidth=34,labelHeight=17){
-  return {x,y,labelX:x+17+labelWidth>width-4?-labelWidth-5:17,labelY:y+17+labelHeight>height-4?-labelHeight-5:17};
+export function visitorPlacement(x,y,width,height,labelWidth=41,labelHeight=22,pointerWidth=31,pointerHeight=34){
+  const offsetX=Math.round(pointerWidth*.73),offsetY=Math.round(pointerHeight*.68);
+  return {x,y,labelX:x+offsetX+labelWidth>width-4?-labelWidth-5:offsetX,labelY:y+offsetY+labelHeight>height-4?-labelHeight-5:offsetY};
 }
 // Prefer space next to the target, without covering it or the status chip.
-export function calloutPlacement(targetRect,stageWidth,stageHeight,bubbleWidth,bubbleHeight,obstacles=[]){
-  const pad=10,gap=12;
+export function calloutPlacement(targetRect,stageWidth,stageHeight,bubbleWidth,bubbleHeight,obstacles=[],pointerWidth=31,pointerHeight=34){
+  const pad=10,gap=14;
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(Math.max(lo,hi),v));
   const w=bubbleWidth,h=bubbleHeight,t=targetRect;
-  const x=clamp(t.right-3,2,stageWidth-23),y=clamp(t.bottom-3,2,stageHeight-25);
+  const x=clamp(t.right-3,2,stageWidth-pointerWidth),y=clamp(t.bottom-3,2,stageHeight-pointerHeight);
   const candidates=[
     [t.right+gap,t.bottom+gap],[t.left-w-gap,t.bottom+gap],
     [t.right+gap,t.top-h-gap],[t.left-w-gap,t.top-h-gap],
@@ -180,7 +181,7 @@ export function mount(root,missionData){
     geo.hidden=false;
     const panel=$(s.mission==="connect"?"[data-geo-chip]":"[data-chat-panel]");
     const obstacles=panel&&!panel.hidden?[localRect(panel.getBoundingClientRect(),b)]:[];
-    const p=calloutPlacement(localRect(r,b),b.width,b.height,bubble.offsetWidth,bubble.offsetHeight,obstacles);
+    const p=calloutPlacement(localRect(r,b),b.width,b.height,bubble.offsetWidth,bubble.offsetHeight,obstacles,geo.offsetWidth,geo.offsetHeight);
     geo.style.setProperty("--bubble-x",p.bubbleX+"px");
     geo.style.setProperty("--bubble-y",p.bubbleY+"px");
     geo.style.transform="translate("+p.x+"px,"+p.y+"px)";
@@ -269,11 +270,12 @@ export function mount(root,missionData){
       if(!desktop.matches||reduced.matches||!visible||document.hidden){clearCursor();return;}
       const b=stage.getBoundingClientRect(),x=clientX-b.left,y=clientY-b.top;
       if(x<0||y<0||x>b.width||y>b.height){clearCursor();return;}
-      const p=visitorPlacement(x,y,b.width,b.height);
+      cursor.hidden=false;
+      const label=cursor.querySelector("b");
+      const p=visitorPlacement(x,y,b.width,b.height,label.offsetWidth,label.offsetHeight,cursor.offsetWidth,cursor.offsetHeight);
       cursor.style.transform="translate("+p.x+"px,"+p.y+"px)";
       cursor.style.setProperty("--label-x",p.labelX+"px");
       cursor.style.setProperty("--label-y",p.labelY+"px");
-      cursor.hidden=false;
       stage.dataset.customCursor="true";
     };
     window.cancelAnimationFrame(raf);

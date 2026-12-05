@@ -103,3 +103,20 @@ test("switching pages or missions never triggers card animation",()=>{
     assert.equal(shouldShuffle(s,transition(s,action,missions),action),false);
   }
 });
+
+test("larger cursor label flips at canvas edges while keeping exact hotspot",()=>{
+  const p=visitorPlacement(490,390,500,400,44,24,31,34);
+  assert.equal(p.x,490);
+  assert.equal(p.y,390);
+  assert.ok(p.labelX<0&&p.labelY<0);
+  assert.ok(p.x+p.labelX+44<=500&&p.y+p.labelY+24<=400);
+});
+test("larger callout fits a narrower canvas",()=>{
+  for(const t of [{left:580,top:40,right:640,bottom:84},{left:18,top:470,right:140,bottom:520}]){
+    const p=calloutPlacement(t,650,560,290,110,[],31,34);
+    const x=p.x+p.bubbleX,y=p.y+p.bubbleY;
+    assert.ok(x>=10&&y>=10&&x+290<=640&&y+110<=550);
+    assert.ok(p.x+31<=650&&p.y+34<=560);
+    assert.ok(x+290<=t.left||x>=t.right||y+110<=t.top||y>=t.bottom);
+  }
+});
