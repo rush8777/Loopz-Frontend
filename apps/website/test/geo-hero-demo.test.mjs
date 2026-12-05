@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initial, missions, transition, target, visitorPlacement, calloutPlacement, instructionFor } from "../src/components/landing/geo-hero-demo.mjs";
+import { initial, missions, transition, target, visitorPlacement, calloutPlacement, instructionFor, cardOrder, shouldShuffle } from "../src/components/landing/geo-hero-demo.mjs";
 
 for (const [key, mission] of Object.entries(missions)) {
   test(key + " guided mission completes and resets", () => {
@@ -71,4 +71,22 @@ test("feedback callout changes from rating to submission and disappears when don
   assert.match(instructionFor(s,missions),/Send feedback/);
   s=transition(s,"confirm-feedback",missions);
   assert.equal(instructionFor(s,missions),"");
+});
+
+test("card shuffling is a real permutation tied to workflow steps",()=>{
+  let s=initial();
+  assert.deepEqual(cardOrder(s),[0,1,2,3,4,5]);
+  const guided=transition(s,"guide",missions);
+  assert.equal(shouldShuffle(s,guided),false);
+  const page=transition(guided,"nav-sources",missions);
+  assert.equal(shouldShuffle(guided,page),true);
+  assert.equal(new Set(cardOrder(page)).size,6);
+  assert.ok(cardOrder(page).indexOf(0)>0);
+  const dialog=transition(page,"connect",missions);
+  assert.equal(shouldShuffle(page,dialog),true);
+  assert.equal(new Set(cardOrder(dialog)).size,6);
+  const done=transition(dialog,"confirm-source",missions);
+  assert.equal(shouldShuffle(dialog,done),true);
+  assert.equal(cardOrder(done)[0],0);
+  assert.equal(shouldShuffle(done,done),false);
 });

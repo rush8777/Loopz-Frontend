@@ -1,5 +1,8 @@
 ---
 import { ArrowUpRight, Database, House, Play, RotateCcw, Users, Check, MessageSquare, Plus, X, LayoutGrid, ChevronDown, Activity } from "lucide-astro";
+// Illustrative stock portrait, not a real Movcues employee or endorsement.
+// Photo: Christina Morillo, https://www.pexels.com/photo/woman-smiling-at-the-camera-1181686/
+const geoAvatar = "https://images.pexels.com/photos/1181686/pexels-photo-1181686.jpeg?auto=compress&cs=tinysrgb&fit=crop&crop=faces&w=96&h=96";
 const tabs = [
   { id:"connect", label:"Intelligent guidance", Icon:Database },
   { id:"invite", label:"Task assistance", Icon:Users },
@@ -44,7 +47,7 @@ const pages = [
           <div class="page-heading"><h3>{title}</h3><button type="button" class="workspace-primary" data-action={action}><Plus size={16} strokeWidth={2} aria-hidden="true"/><span>{button}</span></button></div>
           <div class="heading-mask" aria-hidden="true"><i class="mask" style="--w:116px"></i><i class="mask" style="--w:49px"></i></div>
           <div class="canvas-grid">
-            {Array.from({length:6},(_,j)=><div class:list={["mock-card",j===0&&"first-card"]}>
+            {Array.from({length:6},(_,j)=><div class:list={["mock-card",j===0&&"first-card"]} data-card-index={j}>
               <div class:list={["mock-art","art-"+j]} aria-hidden="true">
                 {j%3===0?<div class="art-chart">{[27,43,34,62,48,75,64,86].map(h=><i style={"--h:"+h+"%"}></i>)}</div>:j%3===1?<div class="art-layout"><i></i><i></i><i></i></div>:<div class="art-orbit"><i></i><i></i><i></i></div>}
               </div>
@@ -77,25 +80,25 @@ const pages = [
       </section>
     </div>
     <aside class="geo-chip" data-geo-chip aria-label="Geo guidance status">
-      <span class="chip-light" aria-hidden="true"></span>
+      <span class="chip-avatar demo-avatar" aria-hidden="true"><span>G</span><img src={geoAvatar} alt="" width="22" height="22" decoding="async" referrerpolicy="no-referrer" data-geo-avatar/></span><span class="chip-light" aria-hidden="true"></span>
       <span data-chip-message role="status">Geo is ready</span>
       <button type="button" data-chip-guide data-action="guide" aria-label="Start Geo guidance">Guide me <ArrowUpRight size={12} aria-hidden="true"/></button>
       <span class="chip-sr" data-chip-instruction aria-live="polite"></span>
     </aside>
     <aside class="geo-panel" data-chat-panel aria-label="Geo guidance" hidden>
-      <div class="agent-head"><span class="agent-logo"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="4.5" y="6.8" width="15" height="19" rx="9.2" stroke="currentColor" stroke-width="2"/><rect x="12.5" y="6.8" width="15" height="19" rx="9.2" stroke="currentColor" stroke-width="2"/></svg></span><b>Geo</b><span class="agent-status"><i></i> Demo</span></div>
+      <div class="agent-head"><span class="agent-logo demo-avatar" aria-hidden="true"><span>G</span><img src={geoAvatar} alt="" width="27" height="27" decoding="async" referrerpolicy="no-referrer" data-geo-avatar/></span><b>Geo</b><span class="agent-status"><i></i> Demo</span></div>
       <div class="agent-chat"><p class="visitor-message" data-question>How do I connect my first data source?</p><p class="agent-message" data-answer aria-live="polite">Of course. I’ll show you where to go.</p><button type="button" class="guide-button" data-guide data-action="guide">Guide me <ArrowUpRight size={14} aria-hidden="true"/></button><span data-finished class="completion" hidden><Check size={14} aria-hidden="true"/> Complete</span></div>
       <div class="agent-progress"><div class="step-dots" aria-hidden="true"><i data-step-dot></i><i data-step-dot></i><i data-step-dot></i></div><small data-progress>Ready to guide</small></div>
     </aside>
     <div class="agent-pointer" data-agent hidden aria-hidden="true">
       <svg class="agent-cursor" viewBox="0 0 24 26"><path d="M2 2 22 12 12 15 8 24Z" fill="currentColor" stroke="white" stroke-width="1.3" stroke-linejoin="round"/></svg>
       <div class="agent-callout" data-agent-callout>
-        <div class="callout-header"><span class="callout-logo"><svg viewBox="0 0 32 32" fill="none"><rect x="4.5" y="6.8" width="15" height="19" rx="9.2" stroke="currentColor" stroke-width="2"/><rect x="12.5" y="6.8" width="15" height="19" rx="9.2" stroke="currentColor" stroke-width="2"/></svg></span><strong>Geo</strong></div>
+        <div class="callout-header"><span class="callout-logo demo-avatar"><span>G</span><img src={geoAvatar} alt="" width="24" height="24" decoding="async" referrerpolicy="no-referrer" data-geo-avatar/></span><strong>Geo</strong></div>
         <p data-agent-message>Open Data sources.</p>
       </div>
     </div>
     <div class="visitor-pointer" data-visitor hidden aria-hidden="true"><svg viewBox="0 0 24 26"><path d="M1 1 21 11 11 14 7 24Z" fill="currentColor" stroke="white" stroke-width="1.3" stroke-linejoin="round"/></svg><b>You</b></div>
-    <span class="demo-note">Interactive demo · Sample data</span>
+    <span class="demo-note">AI demo · Sample data · Illustrative avatar</span>
   </div>
   <noscript><p class="no-js-note">Enable JavaScript to explore the sample workspace.</p></noscript>
 </section>
@@ -145,4 +148,42 @@ const pages = [
     .lab-stage[data-custom-cursor="true"],.lab-stage[data-custom-cursor="true"] *{cursor:none!important}
   }
   @media(max-width:680px){.geo-chip{left:11px;bottom:22px;min-height:38px;padding:8px 11px}.agent-callout{max-width:min(195px,calc(var(--stage-width,320px) - 24px));padding:10px 11px}.agent-callout p{font-size:11px}}
+
+  /* Movcues' cool blue and airy glass surfaces, without extra lines or labels. */
+  .lab-stage{
+    background:
+      radial-gradient(ellipse at 6% 6%,#c5dfff99 0%,transparent 42%),
+      radial-gradient(ellipse at 89% 4%,#b9d0ff65 0%,transparent 45%),
+      radial-gradient(ellipse at 80% 105%,#d7e7ff 0%,transparent 48%),
+      linear-gradient(128deg,#ecf3ff 0%,#f6f8fc 46%,#e9effa 100%);
+  }
+  .workspace-nav{background:linear-gradient(155deg,#e3eeffb3,#edf4ff45 62%,#dbeaff70)}
+  .workspace-nav button[aria-current=page]{background:#ffffff94;box-shadow:0 3px 12px #2c579509}
+  .mask{background:#ccd7e78c}
+  .nav-ghost .mask,.ghost-icon{background:#c6d3e58c}
+  .heading-mask .mask{background:#d3dfef}
+  .mock-card{background:linear-gradient(155deg,#ffffffeb,#f9fbffbf);box-shadow:0 5px 16px #365b9b09,0 1px 2px #365b9b06;border-radius:13px}
+  .mock-art{background:linear-gradient(135deg,#e5edf9,#e8eef7 45%,#d8e5f9)}
+  .art-0,.art-3{background:linear-gradient(145deg,#e2eafa,#d8e6fa)}
+  .art-1,.art-4{background:linear-gradient(135deg,#e7eafa,#dbe5f9)}
+  .art-2,.art-5{background:linear-gradient(145deg,#e8f1fc,#dee8f7)}
+  .art-chart i,.art-layout i{background:#c7d7ee99}
+  .art-orbit i{border-color:#c8d7ee}
+  .mock-info>.mask{background:#d8e1ed}
+  .mock-info>.mask:nth-child(2),.mock-meta .mask,.mock-meta>i:first-child{background:#e1e7f1}
+  /* Keep the page geometry stable; the individual cards do the moving. */
+  .workspace-page{animation:page-soft-in .22s ease-out}
+  @keyframes page-soft-in{from{opacity:.72}to{opacity:1}}
+  .geo-chip{left:50%;bottom:clamp(16px,2vw,28px);transform:translateX(-50%);border-radius:14px;background:linear-gradient(145deg,#293245,#1c2435);box-shadow:0 9px 28px #172e5940,inset 0 1px 0 #ffffff20;gap:8px;padding:9px 12px}
+  .chip-light{width:6px;height:6px}
+  .demo-avatar,.agent-callout .demo-avatar{position:relative;display:grid;place-items:center;flex:none;overflow:hidden;border-radius:50%;background:#dce8ff;color:#3559a0}
+  .demo-avatar>span,.agent-callout .demo-avatar>span{font-size:10px;font-weight:600;margin:0;padding:0;color:inherit;background:none;box-shadow:none;line-height:1}
+  .demo-avatar img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:50% 36%;border-radius:50%;opacity:0}
+  .demo-avatar img[data-loaded]{opacity:1}
+  .chip-avatar{width:22px;height:22px}
+  .agent-logo.demo-avatar{width:27px;height:27px}
+  .agent-callout .callout-logo.demo-avatar{width:24px;height:24px;background:#ffffff30;color:#fff}
+  .agent-callout{background:linear-gradient(135deg,#347bec,#245fdb)}
+  @media(max-width:680px){.geo-chip{left:50%;bottom:22px;transform:translateX(-50%)}}
+  @media(prefers-reduced-motion:reduce){.workspace-page,.mock-card,.geo-chip .chip-light{animation:none!important}}
 </style>

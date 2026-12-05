@@ -112,12 +112,54 @@ export function instructionFor(s,missionData){
   return action?copy[action]||missionData[s.mission].instructions[s.step]||"Follow the highlighted action.":"";
 }
 
+
+// Card identity remains stable across the mock pages, allowing actual FLIP reordering.
+export function cardOrder(s){
+  if(s.done)return [0,1,2,3,4,5];
+  if(s.guide&&s.step===2)return [3,0,4,1,2,5];
+  if(s.guide&&s.step===1)return [1,3,0,4,2,5];
+  return [0,1,2,3,4,5];
+}
+export function shouldShuffle(previous,next){
+  return previous.page!==next.page||previous.mission!==next.mission||
+    cardOrder(previous).some((id,i)=>id!==cardOrder(next)[i]);
+}
+
 export function mount(root,missionData){
   let s=initial(), timer=0, raf=0, visible=false, auto=false, started=false, interacted=false;
+  const cardAnimations=new Set();
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   const desktop=window.matchMedia("(min-width: 800px) and (hover: hover) and (pointer: fine)");
   const $=q=>root.querySelector(q), $$=q=>Array.from(root.querySelectorAll(q));
   const stage=$("[data-stage]"), cursor=$("[data-visitor]"), geo=$("[data-agent]");
+  // A failed third-party portrait never leaves a broken-image icon on the canvas.
+  $$("[data-geo-avatar]").forEach(img=>{
+    const sync=()=>{if(img.naturalWidth>0)img.dataset.loaded="true";else delete img.dataset.loaded;};
+    img.addEventListener("load",sync);
+    img.addEventListener("error",sync);
+    if(img.complete)sync();
+  });
+  function visibleCards(){return $$("[data-page]:not([hidden]) [data-card-index]");}
+  function cancelCards(){for(const animation of cardAnimations)animation.cancel();cardAnimations.clear();}
+  function snapshotCards(){
+    if(reduced.matches||!visible||document.hidden)return null;
+    return new Map(visibleCards().map(card=>[card.dataset.cardIndex,card.getBoundingClientRect()]));
+  }
+  function animateCards(before){
+    cancelCards();
+    if(!before||reduced.matches||!visible||document.hidden)return;
+    const cards=visibleCards();
+    const positions=cards.map(card=>({card,old:before.get(card.dataset.cardIndex),next:card.getBoundingClientRect()}));
+    for(const {card,old,next} of positions){
+      if(!old||typeof card.animate!=="function")continue;
+      const dx=old.left-next.left,dy=old.top-next.top;
+      if(Math.abs(dx)+Math.abs(dy)<1)continue;
+      const animation=card.animate([{transform:"translate("+dx+"px,"+dy+"px) scale(.985)",opacity:.86},{transform:"translate(0,0) scale(1)",opacity:1}],{duration:540,delay:Math.min(Number(card.dataset.cardIndex)*24,100),easing:"cubic-bezier(.22,.75,.22,1)",fill:"both"});
+      cardAnimations.add(animation);
+      animation.onfinish=()=>{cardAnimations.delete(animation);animation.cancel();};
+      animation.oncancel=()=>cardAnimations.delete(animation);
+    }
+  }
   const show=(q,value)=>{const el=$(q);if(el)el.hidden=!value;};
   const write=(q,value)=>{const el=$(q);if(el&&el.textContent!==value)el.textContent=value;};
   function stop(){auto=false;window.clearTimeout(timer);timer=0;write("[data-play-label]","Watch demo");$("[data-play]").setAttribute("aria-pressed","false");}
@@ -149,6 +191,8 @@ export function mount(root,missionData){
     const m=missionData[s.mission];
     $$("[data-mission]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.mission===s.mission)));
     $$("[data-page]").forEach(el=>el.hidden=el.dataset.page!==s.page);
+    const order=cardOrder(s);
+    visibleCards().forEach(card=>card.style.order=String(order.indexOf(Number(card.dataset.cardIndex))));
     $$("[data-nav]").forEach(el=>{if(el.dataset.nav===s.page)el.setAttribute("aria-current","page");else el.removeAttribute("aria-current");});
     $$("[data-dialog]").forEach(el=>el.hidden=el.dataset.dialog!==s.dialog);
     show("[data-dialog-layer]",!!s.dialog);
@@ -182,8 +226,11 @@ export function mount(root,missionData){
     position();
   }
   function apply(action,manual){
-    const old=s.dialog;
-    s=transition(s,action,missionData);render();
+    const old=s.dialog,previous=s,next=transition(s,action,missionData);
+    const shuffle=shouldShuffle(previous,next),before=shuffle?snapshotCards():null;
+    if(shuffle)cancelCards();
+    s=next;render();
+    if(shuffle)animateCards(before);
     if(manual&&action==="guide"){const next=$$("[data-action]").find(el=>el.dataset.action===target(s,missionData)&&!el.closest("[hidden]"));next?.focus({preventScroll:true});}
     if(manual&&s.dialog!==old){
       if(s.dialog){const panel=$("[data-dialog='"+s.dialog+"']");panel?.querySelector("button")?.focus({preventScroll:true});}
@@ -203,7 +250,7 @@ export function mount(root,missionData){
   }
   function play(){
     if(reduced.matches){apply("reset",false);apply("guide",false);return;}
-    stop();s=initial(s.mission);auto=true;render();write("[data-play-label]","Pause demo");$("[data-play]").setAttribute("aria-pressed","true");schedule(650);
+    stop();apply("reset",false);auto=true;write("[data-play-label]","Pause demo");$("[data-play]").setAttribute("aria-pressed","true");schedule(650);
   }
   root.addEventListener("click",e=>{
     const el=e.target.closest("button");if(!el||!root.contains(el))return;
@@ -240,16 +287,16 @@ export function mount(root,missionData){
   stage.addEventListener("pointercancel",clearCursor);
   window.addEventListener("blur",clearCursor);
   window.addEventListener("scroll",clearCursor,{passive:true,capture:true});
-  const onVisibility=()=>{if(document.hidden){window.clearTimeout(timer);clearCursor();}else if(auto)schedule();position();};
+  const onVisibility=()=>{if(document.hidden){window.clearTimeout(timer);clearCursor();cancelCards();}else if(auto)schedule();position();};
   document.addEventListener("visibilitychange",onVisibility);
   if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>{
     visible=entries[0].isIntersecting;position();
-    if(!visible){window.clearTimeout(timer);clearCursor();return;}
+    if(!visible){window.clearTimeout(timer);clearCursor();cancelCards();return;}
     if(!started&&!interacted&&desktop.matches&&!reduced.matches){started=true;play();}
     else if(auto)schedule();
   },{threshold:.25});observer.observe(root);}else{visible=true;}
-  if("ResizeObserver" in window){const resizeObserver=new ResizeObserver(()=>{clearCursor();position();});resizeObserver.observe(stage);}
-  reduced.addEventListener("change",()=>{if(reduced.matches){stop();clearCursor();}position();});
+  if("ResizeObserver" in window){const resizeObserver=new ResizeObserver(()=>{clearCursor();cancelCards();position();});resizeObserver.observe(stage);}
+  reduced.addEventListener("change",()=>{if(reduced.matches){stop();clearCursor();cancelCards();}position();});
   desktop.addEventListener("change",()=>{clearCursor();if(!desktop.matches)stop();position();});
   render();
   root.dataset.ready="true";
