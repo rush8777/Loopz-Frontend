@@ -121,10 +121,10 @@ export function mount(root,missionData){
   function apply(action,manual){
     const old=s.dialog;
     s=transition(s,action,missionData);render();
-    if(manual&&action==="guide"){const next=$("[data-action]").find(el=>el.dataset.action===target(s,missionData)&&!el.closest("[hidden]"));next?.focus({preventScroll:true});}
+    if(manual&&action==="guide"){const next=$$("[data-action]").find(el=>el.dataset.action===target(s,missionData)&&!el.closest("[hidden]"));next?.focus({preventScroll:true});}
     if(manual&&s.dialog!==old){
       if(s.dialog){const panel=$("[data-dialog='"+s.dialog+"']");panel?.querySelector("button")?.focus({preventScroll:true});}
-      else {const el=s.done?$("[data-play]"):$("[data-action]").find(e=>e.dataset.action===missionData[s.mission].steps[1]&&!e.closest("[hidden]"));el?.focus({preventScroll:true});}
+      else {const el=s.done?$("[data-play]"):$$("[data-action]").find(e=>e.dataset.action===missionData[s.mission].steps[1]&&!e.closest("[hidden]"));el?.focus({preventScroll:true});}
     }
   }
   function schedule(delay=1450){
