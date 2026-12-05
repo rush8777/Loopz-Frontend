@@ -1,5 +1,5 @@
 ---
-import { ArrowUpRight, Database, House, Play, RotateCcw, Users, Check, MessageSquare, Plus, X, LayoutGrid, ChevronDown, ArrowUp, Activity } from "lucide-astro";
+import { ArrowUpRight, Database, House, Play, RotateCcw, Users, Check, MessageSquare, Plus, X, LayoutGrid, ChevronDown, Activity } from "lucide-astro";
 const tabs = [
   { id:"connect", label:"Intelligent guidance", Icon:Database },
   { id:"invite", label:"Task assistance", Icon:Users },
@@ -39,7 +39,7 @@ const pages = [
           {[68,91,51].map(w=><span><i class="ghost-icon"></i><i class="mask" style={"--w:"+w+"px"}></i></span>)}
         </div>
       </nav>
-      <main class="workspace-main" aria-label="Sample application">
+      <div class="workspace-main" aria-label="Sample application">
         {pages.map(({id,title,action,button,result},i)=><div class="workspace-page" data-page={id} hidden={i!==0}>
           <div class="page-heading"><h3>{title}</h3><button type="button" class="workspace-primary" data-action={action}><Plus size={16} strokeWidth={2} aria-hidden="true"/><span>{button}</span></button></div>
           <div class="heading-mask" aria-hidden="true"><i class="mask" style="--w:116px"></i><i class="mask" style="--w:49px"></i></div>
@@ -55,7 +55,7 @@ const pages = [
             </div>)}
           </div>
         </div>)}
-      </main>
+      </div>
     </div>
     <div class="dialog-layer" data-dialog-layer hidden>
       <section class="lab-dialog" data-dialog="source" role="dialog" aria-label="Connect sample source" hidden>
