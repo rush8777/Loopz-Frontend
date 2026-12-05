@@ -11,7 +11,7 @@ export const missions = {
     "instructions": [
       "Open Data sources in the workspace.",
       "Choose Connect source to start the setup.",
-      "Connect the sample source to finish."
+      "Click Continue to connect the sample source."
     ],
     "done": "All set. Your sample source is connected."
   },
@@ -27,7 +27,7 @@ export const missions = {
     "instructions": [
       "Open Team in the workspace.",
       "Choose Invite teammate.",
-      "Send the sample invitation."
+      "Click Continue to send the sample invitation."
     ],
     "done": "Done. Your sample invitation is ready."
   },
@@ -43,7 +43,7 @@ export const missions = {
     "instructions": [
       "Return to Overview.",
       "Open the quick feedback card.",
-      "Choose a rating and send your feedback."
+      "Choose a rating, then click Continue."
     ],
     "done": "Thank you! Your feedback is recorded."
   }
@@ -100,14 +100,14 @@ export function instructionFor(s,missionData){
   const copy={
     "nav-sources":"Open Data sources to find your integrations.",
     "connect":"Click Connect source to add your first integration.",
-    "confirm-source":"Select Connect to finish setting up your source.",
+    "confirm-source":"Click Continue to finish connecting your source.",
     "nav-team":"Open Team to manage your workspace members.",
     "invite":"Click Invite teammate to add a team member.",
-    "confirm-invite":"Send the sample invitation to finish.",
+    "confirm-invite":"Click Continue to send the sample invitation.",
     "nav-overview":"Open Overview to find the feedback option.",
     "feedback":"Click Give feedback to open the survey.",
     "rating:5":"Choose a rating to tell us how setup went.",
-    "confirm-feedback":"Click Send feedback to submit your rating."
+    "confirm-feedback":"Click Continue to submit your rating."
   };
   return action?copy[action]||missionData[s.mission].instructions[s.step]||"Follow the highlighted action.":"";
 }
@@ -115,14 +115,12 @@ export function instructionFor(s,missionData){
 
 // Card identity remains stable across the mock pages, allowing actual FLIP reordering.
 export function cardOrder(s){
-  if(s.done)return [0,1,2,3,4,5];
-  if(s.guide&&s.step===2)return [3,0,4,1,2,5];
-  if(s.guide&&s.step===1)return [1,3,0,4,2,5];
-  return [0,1,2,3,4,5];
+  // Card 0 is the result card; it moves into the first slot only after Continue.
+  return s.done?[0,1,2,3,4,5]:[1,2,0,3,4,5];
 }
-export function shouldShuffle(previous,next){
-  return previous.page!==next.page||previous.mission!==next.mission||
-    cardOrder(previous).some((id,i)=>id!==cardOrder(next)[i]);
+export function shouldShuffle(previous,next,action){
+  return !previous.done&&next.done&&previous.mission===next.mission&&
+    previous.page===next.page&&["confirm-source","confirm-invite","confirm-feedback"].includes(action);
 }
 
 export function mount(root,missionData){
@@ -227,8 +225,8 @@ export function mount(root,missionData){
   }
   function apply(action,manual){
     const old=s.dialog,previous=s,next=transition(s,action,missionData);
-    const shuffle=shouldShuffle(previous,next),before=shuffle?snapshotCards():null;
-    if(shuffle)cancelCards();
+    const shuffle=shouldShuffle(previous,next,action),before=shuffle?snapshotCards():null;
+    if(shuffle||previous.page!==next.page||previous.mission!==next.mission||action==="reset"||action.startsWith("mission:"))cancelCards();
     s=next;render();
     if(shuffle)animateCards(before);
     if(manual&&action==="guide"){const next=$$("[data-action]").find(el=>el.dataset.action===target(s,missionData)&&!el.closest("[hidden]"));next?.focus({preventScroll:true});}

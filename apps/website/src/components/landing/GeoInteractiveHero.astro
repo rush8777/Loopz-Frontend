@@ -65,18 +65,18 @@ const pages = [
         <button type="button" class="dialog-close" data-action="close" aria-label="Close"><X size={17} aria-hidden="true"/></button><span class="dialog-icon"><Database size={22} strokeWidth={1.7} aria-hidden="true"/></span><h3>Connect a source</h3>
         <div class="dialog-mask" aria-hidden="true"><i class="mask" style="--w:91%"></i><i class="mask" style="--w:63%"></i></div>
         <div class="dialog-sample"><Database size={19} aria-hidden="true"/><span>Sample analytics</span><Check size={16} aria-hidden="true"/></div>
-        <button type="button" class="workspace-primary" data-action="confirm-source">Connect</button>
+        <button type="button" class="workspace-primary" data-action="confirm-source" aria-label="Continue: connect sample source">Continue</button>
       </section>
       <section class="lab-dialog" data-dialog="invite" role="dialog" aria-label="Invite sample teammate" hidden>
         <button type="button" class="dialog-close" data-action="close" aria-label="Close"><X size={17} aria-hidden="true"/></button><span class="dialog-icon"><Users size={22} strokeWidth={1.7} aria-hidden="true"/></span><h3>Invite teammate</h3>
         <div class="dialog-mask" aria-hidden="true"><i class="mask" style="--w:81%"></i><i class="mask" style="--w:52%"></i></div>
         <div class="dialog-sample"><span class="sample-avatar">A</span><span>Alex Morgan</span></div>
-        <button type="button" class="workspace-primary" data-action="confirm-invite">Send sample invite</button>
+        <button type="button" class="workspace-primary" data-action="confirm-invite" aria-label="Continue: send sample invitation">Continue</button>
       </section>
       <section class="lab-dialog" data-dialog="feedback" role="dialog" aria-label="Sample feedback" hidden>
         <button type="button" class="dialog-close" data-action="close" aria-label="Close"><X size={17} aria-hidden="true"/></button><span class="dialog-icon"><MessageSquare size={22} strokeWidth={1.7} aria-hidden="true"/></span><h3>How easy was setup?</h3>
         <div class="rating-row" aria-label="Rate setup from 1 to 5">{[1,2,3,4,5].map(n=><button type="button" data-rating={n} data-action={"rating:"+n} aria-pressed="false" aria-label={n+" out of 5"}>{n}</button>)}</div>
-        <button type="button" class="workspace-primary" data-action="confirm-feedback" disabled>Send feedback</button>
+        <button type="button" class="workspace-primary" data-action="confirm-feedback" aria-label="Continue: submit feedback" disabled>Continue</button>
       </section>
     </div>
     <aside class="geo-chip" data-geo-chip aria-label="Geo guidance status">

@@ -68,25 +68,38 @@ test("feedback callout changes from rating to submission and disappears when don
   s=transition(transition(s,"nav-overview",missions),"feedback",missions);
   assert.match(instructionFor(s,missions),/rating/);
   s=transition(s,"rating:4",missions);
-  assert.match(instructionFor(s,missions),/Send feedback/);
+  assert.match(instructionFor(s,missions),/Continue/);
   s=transition(s,"confirm-feedback",missions);
   assert.equal(instructionFor(s,missions),"");
 });
 
-test("card shuffling is a real permutation tied to workflow steps",()=>{
-  let s=initial();
-  assert.deepEqual(cardOrder(s),[0,1,2,3,4,5]);
-  const guided=transition(s,"guide",missions);
-  assert.equal(shouldShuffle(s,guided),false);
-  const page=transition(guided,"nav-sources",missions);
-  assert.equal(shouldShuffle(guided,page),true);
-  assert.equal(new Set(cardOrder(page)).size,6);
-  assert.ok(cardOrder(page).indexOf(0)>0);
-  const dialog=transition(page,"connect",missions);
-  assert.equal(shouldShuffle(page,dialog),true);
-  assert.equal(new Set(cardOrder(dialog)).size,6);
-  const done=transition(dialog,"confirm-source",missions);
-  assert.equal(shouldShuffle(dialog,done),true);
-  assert.equal(cardOrder(done)[0],0);
-  assert.equal(shouldShuffle(done,done),false);
+test("cards stay fixed until a valid Continue action completes each mission",()=>{
+  for(const [id,m] of Object.entries(missions)){
+    let s=initial(id);
+    const baseline=cardOrder(s);
+    assert.equal(new Set(baseline).size,6);
+    const advance=(action,expected=false)=>{
+      const next=transition(s,action,missions);
+      assert.equal(shouldShuffle(s,next,action),expected);
+      if(!expected&&!s.done)assert.deepEqual(cardOrder(next),baseline);
+      s=next;
+    };
+    advance("guide");
+    advance(m.steps[0]);
+    advance(m.steps[1]);
+    advance("close");
+    advance(m.steps[1]);
+    if(id==="feedback"){advance(m.steps[2]);advance("rating:4");}
+    advance(m.steps[2],true);
+    assert.equal(s.done,true);
+    assert.equal(cardOrder(s)[0],0);
+    assert.equal(shouldShuffle(s,s,m.steps[2]),false);
+    assert.equal(shouldShuffle(s,initial(id),"reset"),false);
+  }
+});
+test("switching pages or missions never triggers card animation",()=>{
+  const s=transition(initial(),"guide",missions);
+  for(const action of ["nav-sources","nav-team","nav-overview","mission:invite","reset"]){
+    assert.equal(shouldShuffle(s,transition(s,action,missions),action),false);
+  }
 });
