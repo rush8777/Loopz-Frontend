@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initial, missions, transition, target, visitorPlacement, calloutPlacement, instructionFor, cardOrder, shouldShuffle, nextDemoAction, demoDelay, DEMO_REPLAY_DELAY } from "../src/components/landing/geo-hero-demo.mjs";
+import { initial, missions, transition, target, visitorPlacement, calloutPlacement, instructionFor, cardOrder, shouldShuffle, nextDemoAction, demoDelay, DEMO_REPLAY_DELAY, guidedState } from "../src/components/landing/geo-hero-demo.mjs";
 
 for (const [key, mission] of Object.entries(missions)) {
   test(key + " guided mission completes and resets", () => {
@@ -121,22 +121,36 @@ test("larger callout fits a narrower canvas",()=>{
   }
 });
 
-test("each selected experience loops only after its completed result has been shown",()=>{
-  for(const id of Object.keys(missions)){
-    let s=initial(id),steps=0,shuffles=0;
-    while(!s.done&&steps<10){
-      const action=nextDemoAction(s,missions),next=transition(s,action,missions);
+test("all guided steps wait for user clicks and only completion can schedule a reset",()=>{
+  for(const [id,m] of Object.entries(missions)){
+    let s=guidedState(initial(id)),shuffles=0;
+    assert.equal(target(s,missions),m.steps[0]);
+    const assertWaiting=()=>{
+      assert.equal(nextDemoAction(s),null);
+      assert.equal(demoDelay(s),null);
+    };
+    const click=action=>{
+      const next=transition(s,action,missions);
       if(shouldShuffle(s,next,action))shuffles++;
-      s=next;steps++;
+      s=next;
+    };
+    assertWaiting();
+    click(m.steps[0]);assertWaiting();
+    click(m.steps[1]);assertWaiting();
+    if(id==="feedback"){
+      click(m.steps[2]);assertWaiting();
+      click("rating:3");assertWaiting();
     }
+    click(m.steps[2]);
     assert.ok(s.done);
     assert.equal(shuffles,1);
-    assert.equal(nextDemoAction(s,missions),"reset");
+    assert.equal(nextDemoAction(s),"reset");
     assert.equal(demoDelay(s),DEMO_REPLAY_DELAY);
-    const replay=transition(s,nextDemoAction(s,missions),missions);
-    assert.deepEqual(replay,initial(id));
-    assert.equal(nextDemoAction(replay,missions),"guide");
-    assert.equal(demoDelay(replay),650);
+    const replay=guidedState(transition(s,nextDemoAction(s),missions));
+    assert.deepEqual(replay,guidedState(initial(id)));
+    assert.equal(target(replay,missions),m.steps[0]);
+    assert.equal(nextDemoAction(replay),null);
+    assert.equal(demoDelay(replay),null);
     assert.equal(shouldShuffle(s,replay,"reset"),false);
   }
 });

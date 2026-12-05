@@ -125,16 +125,19 @@ export function shouldShuffle(previous,next,action){
 }
 
 export const DEMO_REPLAY_DELAY = 4000;
-export function nextDemoAction(s,missionData){
-  if(s.done)return "reset";
-  return s.guide?target(s,missionData):"guide";
+// The only automatic action is resetting a completed demonstration.
+export function nextDemoAction(s){
+  return s.done?"reset":null;
 }
 export function demoDelay(s){
-  return s.done?DEMO_REPLAY_DELAY:s.guide?1550:650;
+  return s.done?DEMO_REPLAY_DELAY:null;
+}
+export function guidedState(s){
+  return {...s,guide:true};
 }
 
 export function mount(root,missionData){
-  let s=initial(), timer=0, raf=0, visible=false, auto=false, started=false, interacted=false;
+  let s=guidedState(initial()), timer=0, raf=0, visible=false;
   const cardAnimations=new Set();
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   const desktop=window.matchMedia("(min-width: 800px) and (hover: hover) and (pointer: fine)");
@@ -170,7 +173,7 @@ export function mount(root,missionData){
   }
   const show=(q,value)=>{const el=$(q);if(el)el.hidden=!value;};
   const write=(q,value)=>{const el=$(q);if(el&&el.textContent!==value)el.textContent=value;};
-  function stop(){auto=false;window.clearTimeout(timer);timer=0;}
+  function stop(){window.clearTimeout(timer);timer=0;}
   function clearCursor(){
     window.cancelAnimationFrame(raf);raf=0;cursor.hidden=true;delete stage.dataset.customCursor;
   }
@@ -234,7 +237,11 @@ export function mount(root,missionData){
     position();
   }
   function apply(action,manual){
-    const old=s.dialog,previous=s,next=transition(s,action,missionData);
+    // A timer must never navigate, open a dialog, pick a rating, or confirm a task.
+    if(!manual&&(action!=="reset"||!s.done))return;
+    const old=s.dialog,previous=s;
+    let next=transition(s,action,missionData);
+    if(action==="reset"||action.startsWith("mission:"))next=guidedState(next);
     const shuffle=shouldShuffle(previous,next,action),before=shuffle?snapshotCards():null;
     if(shuffle||previous.page!==next.page||previous.mission!==next.mission||action==="reset"||action.startsWith("mission:"))cancelCards();
     s=next;render();
@@ -245,35 +252,26 @@ export function mount(root,missionData){
       else {const el=s.done?$("[data-action='mission:"+s.mission+"']"):$$("[data-action]").find(e=>e.dataset.action===missionData[s.mission].steps[1]&&!e.closest("[hidden]"));el?.focus({preventScroll:true});}
     }
   }
-  function schedule(delay=demoDelay(s)){
-    window.clearTimeout(timer);timer=0;
-    if(!auto||!visible||document.hidden||reduced.matches)return;
+  function schedule(){
+    stop();
+    const delay=demoDelay(s);
+    if(delay===null||!visible||document.hidden||reduced.matches)return;
     timer=window.setTimeout(()=>{
       timer=0;
-      if(!auto||!visible||document.hidden||reduced.matches)return;
-      const action=nextDemoAction(s,missionData);
-      if(action)apply(action,false);
-      schedule();
+      if(!visible||document.hidden||reduced.matches||!s.done)return;
+      const action=nextDemoAction(s);
+      if(action==="reset")apply(action,false);
     },delay);
   }
-  function play(){
-    if(reduced.matches)return;
-    stop();auto=true;schedule();
-  }
   root.addEventListener("click",e=>{
-    const el=e.target.closest("button");if(!el||!root.contains(el))return;
-    interacted=true;started=true;stop();
-    const action=el.dataset.action;
-    if(!action)return;
+    const el=e.target.closest("button");if(!el||!root.contains(el)||el.disabled)return;
+    const action=el.dataset.action;if(!action)return;
+    stop();
     apply(action,true);
-    // A chosen feature starts its own loop; manual steps stay manual until completed.
-    if(action.startsWith("mission:")||s.done)play();
+    if(s.done)schedule();
   });
-  root.addEventListener("pointerdown",()=>{interacted=true;stop();});
-  root.addEventListener("focusin",()=>{interacted=true;stop();});
   root.addEventListener("keydown",e=>{
-    interacted=true;stop();
-    if(e.key==="Escape"&&s.dialog){e.preventDefault();apply("close",true);}
+    if(e.key==="Escape"&&s.dialog){e.preventDefault();stop();apply("close",true);}
   });
   function trackPointer(e){
     if(e.pointerType!=="mouse"||!desktop.matches||reduced.matches||!visible||document.hidden){clearCursor();return;}
@@ -300,16 +298,15 @@ export function mount(root,missionData){
   stage.addEventListener("pointercancel",clearCursor);
   window.addEventListener("blur",clearCursor);
   window.addEventListener("scroll",clearCursor,{passive:true,capture:true});
-  const onVisibility=()=>{if(document.hidden){window.clearTimeout(timer);clearCursor();cancelCards();}else if(auto)schedule();else if(visible&&!started&&!interacted&&!reduced.matches){started=true;play();}position();};
+  const onVisibility=()=>{if(document.hidden){stop();clearCursor();cancelCards();}else schedule();position();};
   document.addEventListener("visibilitychange",onVisibility);
   if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>{
     visible=entries[0].intersectionRatio>=.25;position();
-    if(!visible){window.clearTimeout(timer);clearCursor();cancelCards();return;}
-    if(!started&&!interacted&&!reduced.matches&&!document.hidden){started=true;play();}
-    else if(auto)schedule();
-  },{threshold:.25});observer.observe(root);}else{visible=true;if(!reduced.matches&&!document.hidden){started=true;play();}}
+    if(!visible){stop();clearCursor();cancelCards();return;}
+    schedule();
+  },{threshold:.25});observer.observe(root);}else{visible=true;}
   if("ResizeObserver" in window){const resizeObserver=new ResizeObserver(()=>{clearCursor();cancelCards();position();});resizeObserver.observe(stage);}
-  reduced.addEventListener("change",()=>{if(reduced.matches){stop();clearCursor();cancelCards();}else if(visible&&!interacted)play();position();});
+  reduced.addEventListener("change",()=>{if(reduced.matches){stop();clearCursor();cancelCards();}else schedule();position();});
   desktop.addEventListener("change",()=>{clearCursor();position();});
   render();
   root.dataset.ready="true";
