@@ -18,7 +18,7 @@ const pages = [
   { id:"overview", title:"Overview", action:"feedback", button:"Give feedback", result:"feedback" }
 ];
 ---
-<section class="geo-lab" data-geo-lab aria-label="Interactive Geo product demonstration using sample data">
+<section class="geo-lab" data-geo-lab data-mission="connect" aria-label="Interactive Geo product demonstration using sample data">
   <header class="demo-toolbar">
     <div class="mission-bar" aria-label="Choose an experience">
       {tabs.map(({id,label,Icon},i)=><button type="button" data-mission={id} data-action={"mission:"+id} aria-pressed={i===0?"true":"false"}><span class="feature-icon"><Icon size={17} strokeWidth={1.8} aria-hidden="true"/></span><span>{label}</span></button>)}
@@ -76,13 +76,25 @@ const pages = [
         <button type="button" class="workspace-primary" data-action="confirm-feedback" disabled>Send feedback</button>
       </section>
     </div>
-    <aside class="geo-panel" aria-label="Geo guidance">
+    <aside class="geo-chip" data-geo-chip aria-label="Geo guidance status">
+      <span class="chip-light" aria-hidden="true"></span>
+      <span data-chip-message role="status">Geo is ready</span>
+      <button type="button" data-chip-guide data-action="guide" aria-label="Start Geo guidance">Guide me <ArrowUpRight size={12} aria-hidden="true"/></button>
+      <span class="chip-sr" data-chip-instruction aria-live="polite"></span>
+    </aside>
+    <aside class="geo-panel" data-chat-panel aria-label="Geo guidance" hidden>
       <div class="agent-head"><span class="agent-logo"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="4.5" y="6.8" width="15" height="19" rx="9.2" stroke="currentColor" stroke-width="2"/><rect x="12.5" y="6.8" width="15" height="19" rx="9.2" stroke="currentColor" stroke-width="2"/></svg></span><b>Geo</b><span class="agent-status"><i></i> Demo</span></div>
       <div class="agent-chat"><p class="visitor-message" data-question>How do I connect my first data source?</p><p class="agent-message" data-answer aria-live="polite">Of course. I’ll show you where to go.</p><button type="button" class="guide-button" data-guide data-action="guide">Guide me <ArrowUpRight size={14} aria-hidden="true"/></button><span data-finished class="completion" hidden><Check size={14} aria-hidden="true"/> Complete</span></div>
       <div class="agent-progress"><div class="step-dots" aria-hidden="true"><i data-step-dot></i><i data-step-dot></i><i data-step-dot></i></div><small data-progress>Ready to guide</small></div>
     </aside>
-    <div class="agent-pointer" data-agent hidden aria-hidden="true"><svg viewBox="0 0 24 26"><path d="M3 2 21 13 12 15 8 24Z" fill="currentColor" stroke="white" stroke-width="1.5"/></svg><span>Geo</span></div>
-    <div class="visitor-pointer" data-visitor hidden aria-hidden="true"><svg viewBox="0 0 24 26"><path d="M3 2 21 13 12 15 8 24Z" fill="currentColor" stroke="white" stroke-width="1.5"/></svg><b>You</b></div>
+    <div class="agent-pointer" data-agent hidden aria-hidden="true">
+      <svg class="agent-cursor" viewBox="0 0 24 26"><path d="M2 2 22 12 12 15 8 24Z" fill="currentColor" stroke="white" stroke-width="1.3" stroke-linejoin="round"/></svg>
+      <div class="agent-callout" data-agent-callout>
+        <div class="callout-header"><span class="callout-logo"><svg viewBox="0 0 32 32" fill="none"><rect x="4.5" y="6.8" width="15" height="19" rx="9.2" stroke="currentColor" stroke-width="2"/><rect x="12.5" y="6.8" width="15" height="19" rx="9.2" stroke="currentColor" stroke-width="2"/></svg></span><strong>Geo</strong></div>
+        <p data-agent-message>Open Data sources.</p>
+      </div>
+    </div>
+    <div class="visitor-pointer" data-visitor hidden aria-hidden="true"><svg viewBox="0 0 24 26"><path d="M1 1 21 11 11 14 7 24Z" fill="currentColor" stroke="white" stroke-width="1.3" stroke-linejoin="round"/></svg><b>You</b></div>
     <span class="demo-note">Interactive demo · Sample data</span>
   </div>
   <noscript><p class="no-js-note">Enable JavaScript to explore the sample workspace.</p></noscript>
@@ -107,5 +119,30 @@ const pages = [
   @keyframes page-in{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}@keyframes chat-in{from{opacity:0;transform:translateY(7px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
   @media(max-width:900px){.demo-toolbar{gap:7px;padding:10px}.mission-bar{gap:3px}.mission-bar button{font-size:11px;padding:6px;gap:5px}.feature-icon{width:24px;height:24px}.feature-icon svg{width:15px;height:15px}.workspace-nav{padding:20px 9px}.workspace-main{padding:22px 17px 0}.canvas-grid{gap:10px}.mock-card{padding:7px}.geo-panel{width:225px}}
   @media(max-width:680px){.geo-lab{border-radius:12px}.demo-toolbar{flex-wrap:wrap;justify-content:space-between;gap:4px}.mission-bar{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.mission-bar button{white-space:normal;min-height:43px;text-align:left;font-size:10px}.feature-icon{flex:none}.lab-controls{margin-left:auto}.lab-controls button{padding:5px}.lab-stage{height:530px}.workspace{grid-template-columns:1fr;grid-template-rows:auto 1fr}.workspace-nav{padding:10px 9px 4px}.workspace-brand,.nav-ghost{display:none}.nav-cluster{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}.workspace-nav button{min-height:31px;padding:6px;gap:4px}.workspace-nav button svg{width:13px;height:13px}.nav-label{font-size:9px}.nav-mask{width:min(var(--w),45%)}.workspace-main{padding:16px 13px 0}.page-heading h3{font-size:23px}.workspace-primary{font-size:10px!important;padding:8px;gap:4px;min-height:32px}.workspace-primary svg{width:13px}.heading-mask{margin:10px 0 15px}.canvas-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mock-art{height:75px}.mock-card{padding:6px}.mock-info{gap:6px;padding-top:8px}.mock-info>.mask{height:6px}.mock-meta{display:none}.geo-panel{left:11px;bottom:22px;width:min(224px,calc(100% - 22px));padding:10px}.dialog-layer{padding:14px 14px 220px}.lab-dialog{padding:17px}.lab-dialog h3{font-size:20px}.dialog-sample{margin:10px 0}.demo-note{bottom:5px;right:9px;font-size:8px}}
-  @media(prefers-reduced-motion:reduce){.geo-lab *{animation:none!important;transition:none!important}.agent-pointer,.visitor-pointer{display:none!important}}
+  @media(prefers-reduced-motion:reduce){.geo-lab *{animation:none!important;transition:none!important}.visitor-pointer{display:none!important}}
+
+  /* The intelligence demo has only a quiet status pill; instructions travel with Geo. */
+  .geo-chip{position:absolute;left:clamp(14px,2vw,28px);bottom:clamp(16px,2vw,28px);z-index:6;display:inline-flex;align-items:center;gap:9px;width:max-content;max-width:calc(100% - 28px);min-height:42px;padding:9px 13px;border-radius:12px;background:#202124;color:#fff;box-shadow:0 4px 16px #17233b26;white-space:nowrap;font-size:12px;font-weight:550;letter-spacing:-.015em}
+  .chip-light{width:8px;height:8px;flex:none;border-radius:50%;background:#80aaff;box-shadow:0 0 0 3px #80aaff28}
+  .geo-chip[data-state="working"] .chip-light{animation:geo-chip-pulse 1.5s ease-in-out infinite}
+  .geo-chip[data-state="done"] .chip-light{background:#77d3a5;box-shadow:0 0 0 3px #77d3a528}
+  .geo-chip button{display:inline-flex;align-items:center;gap:4px;background:#ffffff17;color:#fff;border-radius:7px;padding:5px 8px;font-size:11px}
+  .geo-chip button:hover{background:#ffffff29}
+  .chip-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  @keyframes geo-chip-pulse{50%{box-shadow:0 0 0 5px #80aaff12;opacity:.75}}
+  .agent-pointer{width:23px;height:25px;display:block;z-index:8;transition:transform .48s cubic-bezier(.22,.8,.2,1)}
+  .agent-pointer>.agent-cursor{display:block;width:23px;height:25px}
+  .agent-callout{position:absolute;left:0;top:0;width:max-content;max-width:min(230px,calc(var(--stage-width,320px) - 24px));padding:12px 14px 13px;border-radius:13px;background:linear-gradient(145deg,#3978eb,#2464dc);box-shadow:0 8px 22px #2356b12b,inset 0 0 0 1px #ffffff24;color:white;transform:translate(var(--bubble-x,20px),var(--bubble-y,23px));overflow-wrap:anywhere}
+  .callout-header{display:flex;align-items:center;gap:7px;margin-bottom:6px;font-size:11px;line-height:1.25}
+  .callout-header strong{font-weight:600;color:#fff}
+  .agent-callout .callout-logo{display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:7px;margin:0;padding:0;background:#ffffff20;box-shadow:none;color:#fff}
+  .agent-callout .callout-logo svg{width:19px;height:19px;filter:none}
+  .agent-callout p{font-size:12px;line-height:1.45;font-weight:500;margin:0;color:white;max-width:200px}
+  .visitor-pointer{display:block;opacity:1;width:23px;height:25px;z-index:9;transition:none}
+  .visitor-pointer b{position:absolute;top:0;left:0;margin:0;transform:translate(var(--label-x,17px),var(--label-y,17px))}
+  /* Native cursor only disappears after the custom pointer is actually painted. */
+  @media(hover:hover) and (pointer:fine) and (min-width:800px) and (prefers-reduced-motion:no-preference){
+    .lab-stage[data-custom-cursor="true"],.lab-stage[data-custom-cursor="true"] *{cursor:none!important}
+  }
+  @media(max-width:680px){.geo-chip{left:11px;bottom:22px;min-height:38px;padding:8px 11px}.agent-callout{max-width:min(195px,calc(var(--stage-width,320px) - 24px));padding:10px 11px}.agent-callout p{font-size:11px}}
 </style>

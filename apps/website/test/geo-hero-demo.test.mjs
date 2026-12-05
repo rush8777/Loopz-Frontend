@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initial, missions, transition, target } from "../src/components/landing/geo-hero-demo.mjs";
+import { initial, missions, transition, target, visitorPlacement, calloutPlacement, instructionFor } from "../src/components/landing/geo-hero-demo.mjs";
 
 for (const [key, mission] of Object.entries(missions)) {
   test(key + " guided mission completes and resets", () => {
@@ -44,4 +44,31 @@ test("other workspace actions start their corresponding mission", () => {
   assert.equal(state.dialog, "invite");
   assert.equal(state.step, 2);
   assert.equal(transition(state, "confirm-invite", missions).done, true);
+});
+
+test("custom visitor cursor retains the real hotspot at all edges", () => {
+  for (const [x,y] of [[0,0],[799,0],[799,499],[0,499],[410,220]]) {
+    const p=visitorPlacement(x,y,800,500);
+    assert.equal(p.x,x);
+    assert.equal(p.y,y);
+  }
+  const p=visitorPlacement(799,499,800,500);
+  assert.ok(p.labelX<0 && p.labelY<0);
+});
+test("pointer callout stays inside the stage and avoids the target", () => {
+  for(const t of [{left:700,top:50,right:790,bottom:90},{left:10,top:12,right:115,bottom:50},{left:710,top:450,right:795,bottom:490}]){
+    const p=calloutPlacement(t,800,500,200,85);
+    const x=p.x+p.bubbleX,y=p.y+p.bubbleY;
+    assert.ok(x>=10&&y>=10&&x+200<=790&&y+85<=490);
+    assert.ok(x+200<=t.left||x>=t.right||y+85<=t.top||y>=t.bottom);
+  }
+});
+test("feedback callout changes from rating to submission and disappears when done",()=>{
+  let s=transition(initial("feedback"),"guide",missions);
+  s=transition(transition(s,"nav-overview",missions),"feedback",missions);
+  assert.match(instructionFor(s,missions),/rating/);
+  s=transition(s,"rating:4",missions);
+  assert.match(instructionFor(s,missions),/Send feedback/);
+  s=transition(s,"confirm-feedback",missions);
+  assert.equal(instructionFor(s,missions),"");
 });

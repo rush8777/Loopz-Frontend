@@ -68,15 +68,63 @@ export function transition(s,action,missionData){
   return s;
 }
 export function target(s,missionData){if(!s.guide||s.done)return null;const m=missionData[s.mission];return s.step===2&&s.dialog==="feedback"&&!s.rating?"rating:5":m.steps[s.step];}
+
+// Keep the real cursor hotspot intact; only its attached label may flip.
+export function visitorPlacement(x,y,width,height,labelWidth=34,labelHeight=17){
+  return {x,y,labelX:x+17+labelWidth>width-4?-labelWidth-5:17,labelY:y+17+labelHeight>height-4?-labelHeight-5:17};
+}
+// Prefer space next to the target, without covering it or the status chip.
+export function calloutPlacement(targetRect,stageWidth,stageHeight,bubbleWidth,bubbleHeight,obstacles=[]){
+  const pad=10,gap=12;
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(Math.max(lo,hi),v));
+  const w=bubbleWidth,h=bubbleHeight,t=targetRect;
+  const x=clamp(t.right-3,2,stageWidth-23),y=clamp(t.bottom-3,2,stageHeight-25);
+  const candidates=[
+    [t.right+gap,t.bottom+gap],[t.left-w-gap,t.bottom+gap],
+    [t.right+gap,t.top-h-gap],[t.left-w-gap,t.top-h-gap],
+    [t.left,t.bottom+gap],[t.left,t.top-h-gap],
+    [t.right+gap,t.top],[t.left-w-gap,t.top]
+  ];
+  const area=(r,q)=>Math.max(0,Math.min(r.right,q.right)-Math.max(r.left,q.left))*Math.max(0,Math.min(r.bottom,q.bottom)-Math.max(r.top,q.top));
+  let best=null,score=Infinity;
+  for(const [rawX,rawY] of candidates){
+    const bx=clamp(rawX,pad,stageWidth-w-pad),by=clamp(rawY,pad,stageHeight-h-pad);
+    const rect={left:bx,top:by,right:bx+w,bottom:by+h};
+    const cost=area(rect,t)*100+obstacles.reduce((sum,o)=>sum+area(rect,o)*3,0)+Math.abs(bx-rawX)+Math.abs(by-rawY)+Math.hypot(bx-x,by-y)*.05;
+    if(cost<score){best={x,y,bubbleX:bx-x,bubbleY:by-y};score=cost;}
+  }
+  return best;
+}
+export function instructionFor(s,missionData){
+  const action=target(s,missionData);
+  const copy={
+    "nav-sources":"Open Data sources to find your integrations.",
+    "connect":"Click Connect source to add your first integration.",
+    "confirm-source":"Select Connect to finish setting up your source.",
+    "nav-team":"Open Team to manage your workspace members.",
+    "invite":"Click Invite teammate to add a team member.",
+    "confirm-invite":"Send the sample invitation to finish.",
+    "nav-overview":"Open Overview to find the feedback option.",
+    "feedback":"Click Give feedback to open the survey.",
+    "rating:5":"Choose a rating to tell us how setup went.",
+    "confirm-feedback":"Click Send feedback to submit your rating."
+  };
+  return action?copy[action]||missionData[s.mission].instructions[s.step]||"Follow the highlighted action.":"";
+}
+
 export function mount(root,missionData){
   let s=initial(), timer=0, raf=0, visible=false, auto=false, started=false, interacted=false;
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
-  const desktop=window.matchMedia("(min-width: 800px) and (pointer: fine)");
+  const desktop=window.matchMedia("(min-width: 800px) and (hover: hover) and (pointer: fine)");
   const $=q=>root.querySelector(q), $$=q=>Array.from(root.querySelectorAll(q));
   const stage=$("[data-stage]"), cursor=$("[data-visitor]"), geo=$("[data-agent]");
   const show=(q,value)=>{const el=$(q);if(el)el.hidden=!value;};
   const write=(q,value)=>{const el=$(q);if(el&&el.textContent!==value)el.textContent=value;};
   function stop(){auto=false;window.clearTimeout(timer);timer=0;write("[data-play-label]","Watch demo");$("[data-play]").setAttribute("aria-pressed","false");}
+  function clearCursor(){
+    window.cancelAnimationFrame(raf);raf=0;cursor.hidden=true;delete stage.dataset.customCursor;
+  }
+  const localRect=(r,b)=>({left:r.left-b.left,top:r.top-b.top,right:r.right-b.left,bottom:r.bottom-b.top});
   function position(){
     const selector=target(s,missionData);
     $$("[data-highlight]").forEach(el=>el.removeAttribute("data-highlight"));
@@ -84,11 +132,18 @@ export function mount(root,missionData){
     const el=$$("[data-action]").find(el=>el.dataset.action===selector&&!el.closest("[hidden]"));
     if(!el){geo.hidden=true;return;}
     el.setAttribute("data-highlight","");
-    if(!desktop.matches||reduced.matches||!visible||document.hidden){geo.hidden=true;return;}
+    if(!visible||document.hidden){geo.hidden=true;return;}
     const r=el.getBoundingClientRect(), b=stage.getBoundingClientRect();
-    const x=Math.max(4,Math.min(b.width-76,r.right-b.left-5)),y=Math.max(4,Math.min(b.height-46,r.bottom-b.top-3));
-    geo.style.transform="translate("+x+"px,"+y+"px)";
+    const bubble=$("[data-agent-callout]");
+    write("[data-agent-message]",instructionFor(s,missionData));
+    geo.style.setProperty("--stage-width",b.width+"px");
     geo.hidden=false;
+    const panel=$(s.mission==="connect"?"[data-geo-chip]":"[data-chat-panel]");
+    const obstacles=panel&&!panel.hidden?[localRect(panel.getBoundingClientRect(),b)]:[];
+    const p=calloutPlacement(localRect(r,b),b.width,b.height,bubble.offsetWidth,bubble.offsetHeight,obstacles);
+    geo.style.setProperty("--bubble-x",p.bubbleX+"px");
+    geo.style.setProperty("--bubble-y",p.bubbleY+"px");
+    geo.style.transform="translate("+p.x+"px,"+p.y+"px)";
   }
   function render(){
     const m=missionData[s.mission];
@@ -104,6 +159,14 @@ export function mount(root,missionData){
     write("[data-progress]",s.done?"Complete":s.guide?"Step "+(s.step+1)+" of 3":"Ready to guide");
     root.dataset.mission=s.mission;
     root.dataset.completed=String(s.done);
+    const intelligent=s.mission==="connect";
+    show("[data-geo-chip]",intelligent);
+    show("[data-chat-panel]",!intelligent);
+    const chip=$("[data-geo-chip]");
+    chip.dataset.state=s.done?"done":s.guide?"working":"ready";
+    write("[data-chip-message]",s.done?"Source connected":s.guide?"Geo is working":"Geo is ready");
+    write("[data-chip-instruction]",s.done?m.done:instructionFor(s,missionData));
+    show("[data-chip-guide]",!s.guide&&!s.done);
     show("[data-guide]",!s.guide&&!s.done);
     show("[data-finished]",s.done);
     show("[data-source-result]",s.done&&s.mission==="connect");
@@ -153,23 +216,41 @@ export function mount(root,missionData){
     interacted=true;if(!e.target.closest("[data-play]")||e.key==="Tab")stop();
     if(e.key==="Escape"&&s.dialog){e.preventDefault();apply("close",true);}
   });
-  stage.addEventListener("pointermove",e=>{
-    if(e.pointerType!=="mouse"||!desktop.matches||reduced.matches||!visible)return;
-    const x=e.clientX,y=e.clientY;window.cancelAnimationFrame(raf);
-    raf=window.requestAnimationFrame(()=>{const b=stage.getBoundingClientRect();cursor.style.transform="translate("+Math.min(b.width-50,Math.max(0,x-b.left))+"px,"+Math.min(b.height-28,Math.max(0,y-b.top))+"px)";cursor.hidden=false;});
-  },{passive:true});
-  stage.addEventListener("pointerleave",()=>{window.cancelAnimationFrame(raf);cursor.hidden=true;});
-  const onVisibility=()=>{if(document.hidden){window.clearTimeout(timer);cursor.hidden=true;}else if(auto)schedule();position();};
+  function trackPointer(e){
+    if(e.pointerType!=="mouse"||!desktop.matches||reduced.matches||!visible||document.hidden){clearCursor();return;}
+    const clientX=e.clientX,clientY=e.clientY;
+    const paint=()=>{
+      raf=0;
+      if(!desktop.matches||reduced.matches||!visible||document.hidden){clearCursor();return;}
+      const b=stage.getBoundingClientRect(),x=clientX-b.left,y=clientY-b.top;
+      if(x<0||y<0||x>b.width||y>b.height){clearCursor();return;}
+      const p=visitorPlacement(x,y,b.width,b.height);
+      cursor.style.transform="translate("+p.x+"px,"+p.y+"px)";
+      cursor.style.setProperty("--label-x",p.labelX+"px");
+      cursor.style.setProperty("--label-y",p.labelY+"px");
+      cursor.hidden=false;
+      stage.dataset.customCursor="true";
+    };
+    window.cancelAnimationFrame(raf);
+    if(cursor.hidden)paint();else raf=window.requestAnimationFrame(paint);
+  }
+  stage.addEventListener("pointerenter",trackPointer,{passive:true});
+  stage.addEventListener("pointermove",trackPointer,{passive:true});
+  stage.addEventListener("pointerleave",clearCursor);
+  stage.addEventListener("pointercancel",clearCursor);
+  window.addEventListener("blur",clearCursor);
+  window.addEventListener("scroll",clearCursor,{passive:true,capture:true});
+  const onVisibility=()=>{if(document.hidden){window.clearTimeout(timer);clearCursor();}else if(auto)schedule();position();};
   document.addEventListener("visibilitychange",onVisibility);
   if("IntersectionObserver" in window){const observer=new IntersectionObserver(entries=>{
     visible=entries[0].isIntersecting;position();
-    if(!visible){window.clearTimeout(timer);cursor.hidden=true;return;}
+    if(!visible){window.clearTimeout(timer);clearCursor();return;}
     if(!started&&!interacted&&desktop.matches&&!reduced.matches){started=true;play();}
     else if(auto)schedule();
   },{threshold:.25});observer.observe(root);}else{visible=true;}
-  if("ResizeObserver" in window){const resizeObserver=new ResizeObserver(position);resizeObserver.observe(stage);}
-  reduced.addEventListener("change",()=>{if(reduced.matches){stop();cursor.hidden=true;}position();});
-  desktop.addEventListener("change",()=>{cursor.hidden=true;if(!desktop.matches)stop();position();});
+  if("ResizeObserver" in window){const resizeObserver=new ResizeObserver(()=>{clearCursor();position();});resizeObserver.observe(stage);}
+  reduced.addEventListener("change",()=>{if(reduced.matches){stop();clearCursor();}position();});
+  desktop.addEventListener("change",()=>{clearCursor();if(!desktop.matches)stop();position();});
   render();
   root.dataset.ready="true";
 }
