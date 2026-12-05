@@ -13,7 +13,7 @@ export const missions = {
       "Choose Connect source to start the setup.",
       "Connect the sample source to finish."
     ],
-    "done": "Your sample source is connected. You can now see activity from it."
+    "done": "All set. Your sample source is connected."
   },
   "invite": {
     "title": "Invite a teammate",
@@ -29,7 +29,7 @@ export const missions = {
       "Choose Invite teammate.",
       "Send the sample invitation."
     ],
-    "done": "Invitation sent in this demo. Your teammate appears in the workspace."
+    "done": "Done. Your sample invitation is ready."
   },
   "feedback": {
     "title": "Share feedback",
@@ -45,7 +45,7 @@ export const missions = {
       "Open the quick feedback card.",
       "Choose a rating and send your feedback."
     ],
-    "done": "Feedback recorded in the demo. Thanks for helping improve setup."
+    "done": "Thank you! Your feedback is recorded."
   }
 };
 export function initial(mission="connect"){return {mission,page:"home",step:0,dialog:null,guide:false,rating:0,done:false};}
@@ -69,7 +69,7 @@ export function transition(s,action,missionData){
 }
 export function target(s,missionData){if(!s.guide||s.done)return null;const m=missionData[s.mission];return s.step===2&&s.dialog==="feedback"&&!s.rating?"rating:5":m.steps[s.step];}
 export function mount(root,missionData){
-  let s=initial(), timer=0, raf=0, visible=false, auto=false, started=false, interacted=false, resizeObserver;
+  let s=initial(), timer=0, raf=0, visible=false, auto=false, started=false, interacted=false;
   const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
   const desktop=window.matchMedia("(min-width: 800px) and (pointer: fine)");
   const $=q=>root.querySelector(q), $$=q=>Array.from(root.querySelectorAll(q));
@@ -84,9 +84,9 @@ export function mount(root,missionData){
     const el=$$("[data-action]").find(el=>el.dataset.action===selector&&!el.closest("[hidden]"));
     if(!el){geo.hidden=true;return;}
     el.setAttribute("data-highlight","");
-    if(!desktop.matches||reduced.matches||!visible){geo.hidden=true;return;}
+    if(!desktop.matches||reduced.matches||!visible||document.hidden){geo.hidden=true;return;}
     const r=el.getBoundingClientRect(), b=stage.getBoundingClientRect();
-    const x=Math.max(4,Math.min(b.width-64,r.right-b.left-12)),y=Math.max(4,Math.min(b.height-30,r.bottom-b.top-4));
+    const x=Math.max(4,Math.min(b.width-76,r.right-b.left-5)),y=Math.max(4,Math.min(b.height-46,r.bottom-b.top-3));
     geo.style.transform="translate("+x+"px,"+y+"px)";
     geo.hidden=false;
   }
@@ -100,9 +100,10 @@ export function mount(root,missionData){
     const dialogLayer=$("[data-dialog-layer]");const background=$("[data-workspace]");background.inert=!!s.dialog;
     if(dialogLayer)dialogLayer.setAttribute("aria-hidden",String(!s.dialog));
     write("[data-question]",m.question);
-    write("[data-answer]",s.done?m.done:s.guide?m.instructions[s.step]:"I can take you there. Follow the cue or explore the workspace yourself.");
+    write("[data-answer]",s.done?m.done:s.guide?m.instructions[s.step]:"Of course. I’ll show you where to go.");
     write("[data-progress]",s.done?"Complete":s.guide?"Step "+(s.step+1)+" of 3":"Ready to guide");
-    write("[data-goal]",m.title);
+    root.dataset.mission=s.mission;
+    root.dataset.completed=String(s.done);
     show("[data-guide]",!s.guide&&!s.done);
     show("[data-finished]",s.done);
     show("[data-source-result]",s.done&&s.mission==="connect");
@@ -155,7 +156,7 @@ export function mount(root,missionData){
   stage.addEventListener("pointermove",e=>{
     if(e.pointerType!=="mouse"||!desktop.matches||reduced.matches||!visible)return;
     const x=e.clientX,y=e.clientY;window.cancelAnimationFrame(raf);
-    raf=window.requestAnimationFrame(()=>{const b=stage.getBoundingClientRect();cursor.style.transform="translate("+Math.min(b.width-54,Math.max(0,x-b.left))+"px,"+Math.min(b.height-24,Math.max(0,y-b.top))+"px)";cursor.hidden=false;});
+    raf=window.requestAnimationFrame(()=>{const b=stage.getBoundingClientRect();cursor.style.transform="translate("+Math.min(b.width-50,Math.max(0,x-b.left))+"px,"+Math.min(b.height-28,Math.max(0,y-b.top))+"px)";cursor.hidden=false;});
   },{passive:true});
   stage.addEventListener("pointerleave",()=>{window.cancelAnimationFrame(raf);cursor.hidden=true;});
   const onVisibility=()=>{if(document.hidden){window.clearTimeout(timer);cursor.hidden=true;}else if(auto)schedule();position();};
@@ -166,7 +167,7 @@ export function mount(root,missionData){
     if(!started&&!interacted&&desktop.matches&&!reduced.matches){started=true;play();}
     else if(auto)schedule();
   },{threshold:.25});observer.observe(root);}else{visible=true;}
-  if("ResizeObserver" in window){resizeObserver=new ResizeObserver(position);resizeObserver.observe(stage);}
+  if("ResizeObserver" in window){const resizeObserver=new ResizeObserver(position);resizeObserver.observe(stage);}
   reduced.addEventListener("change",()=>{if(reduced.matches){stop();cursor.hidden=true;}position();});
   desktop.addEventListener("change",()=>{cursor.hidden=true;if(!desktop.matches)stop();position();});
   render();
