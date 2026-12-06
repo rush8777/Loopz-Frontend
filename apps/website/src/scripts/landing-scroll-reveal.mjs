@@ -13,7 +13,7 @@ export const TEXT_SELECTOR = [
 ].join(",");
 export const BLOCK_SELECTOR = [
   ".hero-actions",
-  ".advice-kicker", ".adoption-kicker", ".adoption-actions", ".adoption-visual",
+  ".advice-kicker", ".adoption-kicker", ".adoption-actions", 
   ".adoption-benefits:not([hidden])",
   ".capabilities-intro .section-kicker", ".capability-step", ".capability-points", ".capability-link", ".capability-figure",
   ".story-kicker", ".story-link", ".story-step",
