@@ -3,7 +3,6 @@
 export const TEXT_SELECTOR = [
   ".hero-description",
   ".advice-copy h2", ".advice-copy > p:not(.advice-kicker)",
-  ".adoption-copy h2", ".adoption-description",
   ".capabilities-intro h2", ".capabilities-intro > p:not(.section-kicker)",
   ".capability-copy h3", ".capability-description",
   ".story-introduction h2", ".story-introduction-bottom > p",
@@ -13,8 +12,7 @@ export const TEXT_SELECTOR = [
 ].join(",");
 export const BLOCK_SELECTOR = [
   ".hero-actions",
-  ".advice-kicker", ".adoption-kicker", ".adoption-actions", 
-  ".adoption-benefits:not([hidden])",
+  ".advice-kicker",
   ".capabilities-intro .section-kicker", ".capability-step", ".capability-points", ".capability-link", ".capability-figure",
   ".story-kicker", ".story-link", ".story-step",
   ".platform-kicker", ".experience-mockup", ".platform-group-copy > a",

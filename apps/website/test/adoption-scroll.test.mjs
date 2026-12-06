@@ -5,22 +5,35 @@ test("nearest scene follows scroll both ways",()=>{
   const rects=[{top:0,bottom:600},{top:600,bottom:1200},{top:1200,bottom:1800}];
   for(const [anchor,index] of [[-100,0],[300,0],[599,0],[601,1],[1000,1],[1250,2],[2200,2],[310,0]])assert.equal(activeSceneIndex(rects,anchor),index);
 });
-test("desktop activates on scroll, mobile and reduced motion restore normal flow",()=>{
-  let scroll=0,frame=null,change;
-  const copies=[0,1,2].map(i=>({getBoundingClientRect:()=>({top:i*600-scroll,bottom:(i+1)*600-scroll})}));
-  const visuals=[0,1,2].map(()=>({dataset:{}}));
-  const attrs=new Set();
-  const section={dataset:{},querySelectorAll:s=>s.includes("copy")?copies:visuals,setAttribute:k=>attrs.add(k),removeAttribute:k=>attrs.delete(k)};
-  const events={};
+test("only the selected copy and image are active; scrolling backwards restores the previous pair",()=>{
+  let scroll=0,change,serial=0;
+  const frames=new Map(),events={},attrs=new Set();
+  const tracks=[0,1,2].map(i=>({getBoundingClientRect:()=>({top:i*600-scroll,bottom:(i+1)*600-scroll})}));
+  const panel=()=>({dataset:{},inert:false,attributes:new Set(),setAttribute(k){this.attributes.add(k)},removeAttribute(k){this.attributes.delete(k)}});
+  const copies=[panel(),panel(),panel()],visuals=[panel(),panel(),panel()];
+  const section={dataset:{},querySelectorAll:s=>s.includes("track")?tracks:s.includes("copy")?copies:visuals,setAttribute:k=>attrs.add(k),removeAttribute:k=>attrs.delete(k),getBoundingClientRect:()=>({})};
   const media={matches:true,addEventListener:(name,cb)=>{change=cb}};
-  const win={innerHeight:800,matchMedia:q=>{assert.equal(q,ADOPTION_DESKTOP_QUERY);return media},addEventListener:(name,cb)=>events[name]=cb,requestAnimationFrame:cb=>{frame=cb;return 1},cancelAnimationFrame:()=>{frame=null}};
-  const selected=()=>visuals.findIndex(v=>v.dataset.active==="true");
-  mountAdoptionScroll(section,win);
+  const win={innerHeight:800,matchMedia:q=>{assert.equal(q,ADOPTION_DESKTOP_QUERY);return media},addEventListener:(name,cb)=>events[name]=cb,requestAnimationFrame:cb=>{frames.set(++serial,cb);return serial},cancelAnimationFrame:id=>frames.delete(id)};
+  const flush=()=>{const work=[...frames.values()];frames.clear();work.forEach(cb=>cb())};
+  const assertActive=index=>{
+    for(const panels of [copies,visuals])panels.forEach((el,i)=>{
+      assert.equal(el.dataset.active,String(i===index));
+      assert.equal(el.inert,i!==index);
+      assert.equal(el.attributes.has("aria-hidden"),i!==index);
+    });
+  };
+  mountAdoptionScroll(section,win);flush();
   assert.ok(attrs.has("data-scroll-enhanced"));
-  assert.equal(selected(),0);
-  scroll=800;events.scroll();frame();assert.equal(selected(),2);
-  scroll=0;events.scroll();frame();assert.equal(selected(),0);
-  media.matches=false;change();assert.ok(!attrs.has("data-scroll-enhanced"));
-  events.scroll();assert.equal(frame===null||typeof frame==="function",true);
-  media.matches=true;change();assert.ok(attrs.has("data-scroll-enhanced"));assert.equal(selected(),0);
+  assert.ok(attrs.has("data-scroll-ready"));
+  assertActive(0);
+  scroll=500;events.scroll();flush();assertActive(1);
+  assert.equal(copies[0].dataset.exiting,"true");
+  assert.equal(section.dataset.scrollDirection,"down");
+  scroll=1200;events.scroll();flush();assertActive(2);
+  scroll=0;events.scroll();flush();assertActive(0);
+  assert.equal(section.dataset.scrollDirection,"up");
+  media.matches=false;change();
+  assert.ok(!attrs.has("data-scroll-enhanced"));
+  for(const el of [...copies,...visuals]){assert.equal(el.inert,false);assert.equal(el.attributes.has("aria-hidden"),false);}
+  media.matches=true;change();flush();assertActive(0);
 });
