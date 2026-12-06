@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Checkbox } from "@movcues/ui";
+import { Button, Switch } from "@movcues/ui";
 import { agentSkills, skillStatus, type AgentSkill, type SkillMetadata } from "../../../api/agentSkills";
 import type { Experience } from "../../../types/experiences";
 import { emptyMetadata, SkillMetadataFields, validMetadata } from "./SkillMetadataFields";
@@ -54,7 +54,7 @@ function SkillSettings({ orgId, experience, version }: { orgId: string; experien
   return <div className="mt-3 grid gap-3">
     <p className="text-sm text-muted-foreground">{record ? skillStatus[record.status] : "Skill registration pending approval"}</p>
     {ready && <fieldset disabled={saving} className="grid gap-3">
-      <label className="flex items-center gap-2 text-sm"><Checkbox checked={enabled} disabled={experience.status !== "published" && !enabled} onCheckedChange={checked => setEnabled(checked === true)} />Make this guide available to Geo Agent</label>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={enabled} disabled={experience.status !== "published" && !enabled} onCheckedChange={checked => setEnabled(checked)} />Make this guide available to Geo Agent</label>
       {enabled && <SkillMetadataFields key={reload} value={metadata} onChange={setMetadata} suggest={() => agentSkills(orgId, siteId).suggest(id, version.id, version.revision)} />}
       <div className="flex gap-2">
         <Button type="button" size="sm" onClick={() => void save()} disabled={saving || (enabled ? experience.status !== "published" || !validMetadata(metadata) : !record?.enabled)}>

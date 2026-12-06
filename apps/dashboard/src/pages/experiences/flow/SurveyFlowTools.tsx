@@ -1,3 +1,4 @@
+import { Switch } from "@movcues/ui";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input } from "@movcues/ui";
@@ -64,16 +65,16 @@ export function SurveyFlowTools({ experience, definition, survey, editable, step
           </label>
           <label className="grid gap-1 text-sm">Submit button label<Input key={survey.submitLabel} defaultValue={survey.submitLabel} maxLength={80}
             onBlur={event => { const label = event.target.value.trim(); if (label) change({ ...survey, submitLabel: label }); else event.target.value = survey.submitLabel; }}/></label>
-          <label className="flex gap-2 text-sm"><input type="checkbox" checked={survey.allowBack} onChange={event => change({ ...survey, allowBack: event.target.checked })}/> Allow Back</label>
-          <label className="flex gap-2 text-sm"><input type="checkbox" checked={survey.showProgress} onChange={event => change({ ...survey, showProgress: event.target.checked })}/> Show progress</label>
+          <label className="flex gap-2 text-sm"><Switch  checked={survey.allowBack} onCheckedChange={event => change({ ...survey, allowBack: event })}/> Allow Back</label>
+          <label className="flex gap-2 text-sm"><Switch  checked={survey.showProgress} onCheckedChange={event => change({ ...survey, showProgress: event })}/> Show progress</label>
           <label className="grid gap-1 text-sm">Placement
             <select className="rounded-md border bg-background p-2" value={definition.behavior.modalLayout ?? "center"}
               onChange={event => onChange({ ...definition, behavior: { ...definition.behavior, modalLayout: event.target.value === "fullscreen" ? "fullscreen" : "center" } })}>
               <option value="center">Center</option><option value="fullscreen">Full screen</option>
             </select>
           </label>
-          <label className="flex gap-2 text-sm"><input type="checkbox" checked={definition.behavior.backdrop !== false}
-            onChange={event => onChange({ ...definition, behavior: { ...definition.behavior, backdrop: event.target.checked } })}/> Show backdrop</label>
+          <label className="flex gap-2 text-sm"><Switch  checked={definition.behavior.backdrop !== false}
+            onCheckedChange={event => onChange({ ...definition, behavior: { ...definition.behavior, backdrop: event } })}/> Show backdrop</label>
           <Link to="/experiences/themes" className="text-sm text-primary underline">Open Theme Studio</Link>
           {definition.visualTheme && <fieldset className="grid grid-cols-2 gap-2 text-sm">
             <legend className="mb-2 font-medium">Theme overrides</legend>

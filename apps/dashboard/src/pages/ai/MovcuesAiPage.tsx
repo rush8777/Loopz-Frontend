@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ArrowUp, BarChart3, Check, Clock3, History, Lightbulb, LoaderCircle, MoreHorizontal, Square, SquarePen, Trash2, X, type LucideIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { Button, Card, Textarea, cn } from "@movcues/ui";
+import { Button, Card, Checkbox, Textarea, cn } from "@movcues/ui";
 import { useAuth } from "@/auth/AuthContext";
 import { useWorkspace } from "@/auth/WorkspaceContext";
 import * as aiApi from "@/api/ai";
@@ -203,7 +203,7 @@ function MarkdownLite({ source }: { source: string }) {
 function isTableStart(lines: string[], index: number) { return lines[index].includes("|") && /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[index + 1] ?? ""); }
 function isBlockStart(lines: string[], index: number) { return /^```|^(#{1,4})\s+|^>\s?|^(\s*)([-*+] |\d+\. )|^\s{0,3}([-*_])(?:\s*\3){2,}\s*$/.test(lines[index]) || isTableStart(lines, index); }
 function tableCells(line: string) { return line.trim().replace(/^\||\|$/g, "").split("|").map(cell => cell.trim()); }
-function taskOrInline(value: string) { const task = /^\[([ xX])\]\s+(.+)$/.exec(value); return task ? <><input type="checkbox" checked={task[1].toLowerCase() === "x"} readOnly />{inline(task[2])}</> : inline(value); }
+function taskOrInline(value: string) { const task = /^\[([ xX])\]\s+(.+)$/.exec(value); return task ? <><Checkbox checked={task[1].toLowerCase() === "x"} disabled />{inline(task[2])}</> : inline(value); }
 function inline(value: string): ReactNode[] {
   const expression = /(\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|`[^`]+`|\[[^\]]+\]\([^\s)]+\)|\*[^*]+\*|_[^_]+_)/g;
   return value.split(expression).filter(Boolean).map((part, index) => {

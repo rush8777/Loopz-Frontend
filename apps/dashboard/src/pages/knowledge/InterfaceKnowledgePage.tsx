@@ -1,3 +1,4 @@
+import { Checkbox, Switch } from "@movcues/ui";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useMatch, useSearchParams } from "react-router-dom";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
@@ -290,15 +291,15 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
             return elements.length > 0 && <details key={category} className="mb-4 rounded-lg border bg-card p-4" open={!!search || elementFilter !== "all" || undefined}>
               <summary className="cursor-pointer text-sm font-semibold">{category} <span className="text-muted-foreground">{elements.length}</span></summary>
               {elements.map(element => <div key={element.id} className="flex items-start gap-2 border-t py-2">
-                <input type="checkbox" className="mt-1" aria-label={`Select ${element.label || "new element"}`}
-                  checked={selectedElements.includes(element.id)} onChange={event => setSelectedElements(current =>
-                    event.target.checked ? [...current, element.id] : current.filter(id => id !== element.id))} />
+                <Checkbox  className="mt-1" aria-label={`Select ${element.label || "new element"}`}
+                  checked={selectedElements.includes(element.id)} onCheckedChange={event => setSelectedElements(current =>
+                    event ? [...current, element.id] : current.filter(id => id !== element.id))} />
                 <details className="min-w-0 flex-1">
                 <summary className="cursor-pointer text-sm">{element.label || "New element"} · {element.role} · {element.readable ? "Readable" : "Excluded"}</summary>
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">
                   <Label className="grid gap-1">Approved static label<Input maxLength={100} value={element.label} onChange={event => changeElement(element.id, { label: event.target.value })} /></Label>
                   <Label className="grid gap-1 sm:col-span-2">About this element<Textarea maxLength={360} value={element.description} onChange={event => changeElement(element.id, { description: event.target.value })} /></Label>
-                  <Label className="flex items-center gap-2"><input type="checkbox" checked={element.readable} onChange={event => changeElement(element.id, { readable: event.target.checked })} />Allow Geo to read</Label>
+                  <Label className="flex items-center gap-2"><Switch  checked={element.readable} onCheckedChange={event => changeElement(element.id, { readable: event })} />Allow Geo to read</Label>
                   <span className="text-xs text-muted-foreground">{element.parentLabel ?? element.container ?? "Page"}{element.region ? ` · ${element.region}` : ""} · {scanned(element.lastObservedAt ?? null)}</span>
                   {(element.role === "link" || element.destination) && (() => {
               const destination = destinations.find(item => item.route === element.destination && item.id !== pageId);
@@ -348,7 +349,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
           <p className="text-sm text-muted-foreground">Associations help administrators organize existing guide skills. Widget settings and visitor eligibility govern launches.</p>
           {!skills.length && <p className="text-sm">No guide skills available.</p>}
           {skills.map(skill => <Label className="flex items-center gap-2" key={skill.id}>
-            <input type="checkbox" checked={draft.skillIds.includes(skill.id)} onChange={event => setDraft({ ...draft, skillIds: event.target.checked ? [...draft.skillIds, skill.id] : draft.skillIds.filter(id => id !== skill.id) })} />{skill.metadata.name}
+            <Checkbox  checked={draft.skillIds.includes(skill.id)} onCheckedChange={event => setDraft({ ...draft, skillIds: event ? [...draft.skillIds, skill.id] : draft.skillIds.filter(id => id !== skill.id) })} />{skill.metadata.name}
           </Label>)}
         </div>}
         {tab === "details" && <div className="grid max-w-xl gap-4 rounded-lg border bg-card p-4">
@@ -356,7 +357,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
           <Label className="grid gap-1">Learning mode<select className={field} value={draft.mode} onChange={event => setDraft({ ...draft, mode: event.target.value as InterfaceDefinition["mode"] })}>
             <option value="curated">Scan and curate</option><option value="live">Read live</option>
           </select></Label>
-          <Label className="flex gap-2"><input type="checkbox" checked={draft.liveEnabled} onChange={event => setDraft({ ...draft, liveEnabled: event.target.checked })} />Allow visitors to opt in to live reading</Label>
+          <Label className="flex gap-2"><Switch  checked={draft.liveEnabled} onCheckedChange={event => setDraft({ ...draft, liveEnabled: event })} />Allow visitors to opt in to live reading</Label>
           <p className="text-xs text-muted-foreground">Visitors choose screen access in chat. Geo reads approved controls and permitted states when they ask a question. Read live can also report generic structures inside developer-marked readable areas. Unreviewed text stays on the page.</p>
           <Label className="grid gap-1">Audience<select className={field} value={draft.audience} onChange={event => setDraft({ ...draft, audience: event.target.value as InterfaceDefinition["audience"] })}>
             <option value="all">Eligible visitors</option><option value="verified">Verified visitors</option>

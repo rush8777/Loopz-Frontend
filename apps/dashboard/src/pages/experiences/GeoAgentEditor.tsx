@@ -3,8 +3,8 @@ import { listSavedThemes } from "@/api/themes";
 import type { SavedTheme } from "@/types/themes";
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
-import { ArrowDown, MessageSquareMore, Minus, SendHorizontal, SquarePen } from "lucide-react";
+import { Badge, Button, Checkbox, Switch, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
+import { MessageSquareMore, Minus, Pencil, SendHorizontal, SquarePen } from "lucide-react";
 import * as experiences from "@/api/experiences";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
 import { getGeoAgentMetrics, previewGeoAgent } from "@/api/geoAgent";
@@ -36,6 +36,22 @@ const errors: Record<string, string> = {
 };
 const explain = (error: unknown) => error instanceof Error ? errors[error.message] ?? error.message : "Something went wrong. Try again.";
 
+function EditableText({ label, value, onChange, maxLength, placeholder, rows = 3 }: {
+  label: string; value: string; onChange: (value: string) => void; maxLength: number; placeholder?: string; rows?: number;
+}) {
+  const [editing, setEditing] = useState(false);
+  return <div className="grid gap-1.5">
+    <div className="flex items-start justify-between gap-3">
+      <Label>{label}</Label>
+      <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label={`${editing ? "Close" : "Edit"} ${label}`} onClick={() => setEditing(value => !value)}>
+        <Pencil className="size-3.5" aria-hidden="true" />
+      </Button>
+    </div>
+    {editing ? <Textarea autoFocus value={value} maxLength={maxLength} placeholder={placeholder} rows={rows} onChange={event => onChange(event.target.value)} />
+      : <p className="min-h-10 whitespace-pre-wrap rounded-md border bg-muted/20 px-3 py-2 text-sm text-muted-foreground">{value || placeholder || "Not set"}</p>}
+  </div>;
+}
+
 function launcherForeground(color: string) {
   const luminance = [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
     const channel = parseInt(color.slice(1 + index * 2, 3 + index * 2), 16) / 255;
@@ -62,7 +78,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const { pathname } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const settingsTab = geoAgentSettingsTab(pathname, searchParams.get("tab"));
-  const setSettingsTab = (tab: "chat" | "launcher" | "advanced") => setSearchParams(current => { const next = new URLSearchParams(current); next.set("tab", tab); return next; });
+  const setSettingsTab = (tab: "chat" | "launcher" | "guidance" | "advanced") => setSearchParams(current => { const next = new URLSearchParams(current); next.set("tab", tab); return next; });
   const [sources, setSources] = useState<KnowledgeSource[] | null>(null);
   const [savedThemes, setSavedThemes] = useState<SavedTheme[]>([]);
   const [metrics, setMetrics] = useState<GeoAgentMetrics | null>(null);
@@ -96,7 +112,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const panelOpen = previewOpen || !launcherVisible;
   const launcherText = appearance.launcher === "label" ? appearance.launcherLabel.trim() : "";
   const launcherName = `Chat with ${appearance.name}`;
-  const showsPreview = section === "overview" || (section === "settings" && settingsTab !== "advanced");
+  const showsPreview = section === "overview" || (section === "settings" && (settingsTab === "chat" || settingsTab === "launcher"));
   const isDashboardOverview = Boolean(dashboard && section === "overview");
   const KnowledgePage = dashboard?.KnowledgePage;
   const pageTitle = dashboard && section !== "overview" ? geoAgentPages.find(page => page.id === section)?.label : experience.name;
@@ -252,19 +268,19 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
 
   return <div className={dashboard ? undefined : "relative mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"}>
     {!dashboard && <div className="pointer-events-none absolute right-8 top-5 hidden lg:flex"><img src="/movcues_logo.png" alt="movcues" className="h-8 w-auto object-contain" /></div>}
-    <PageHeader section="Adoption Agent" title={pageTitle} description={section === "knowledge" ? undefined : pageDescription} actions={actions} className={!dashboard ? "lg:pr-28" : undefined} />
+    <PageHeader section="Adoption Agent" title={pageTitle} description={section === "knowledge" || dashboard ? undefined : pageDescription} actions={actions} className={!dashboard ? "lg:pr-28" : undefined} />
     {!dashboard && <nav className="mb-5 flex flex-wrap gap-2" aria-label="Agent management">
       {geoAgentPages.filter(page => page.id !== "knowledge" || editable).map(page => <Button type="button" key={page.id} variant={section === page.id ? "outline" : "ghost"}
         aria-current={section === page.id ? "page" : undefined} onClick={() => setLegacySection(page.id)}>{page.label}</Button>)}
     </nav>}
     {error && !review && <ErrorNotice>{error}</ErrorNotice>}{notice && <p role="status" className="my-2 text-sm">{notice}</p>}
     {!editable && <p className="my-2 text-sm text-muted-foreground">Workspace administrators can edit and publish this widget.</p>}
-    {section === "settings" && <nav aria-label="Agent settings sections" className="mb-5 flex gap-1 border-b">{(["chat", "launcher", "advanced"] as const).map(tab => <Button key={tab} type="button" variant="ghost" aria-pressed={settingsTab === tab} className={settingsTab === tab ? "rounded-b-none border-b-2 border-primary" : ""} onClick={() => setSettingsTab(tab)}>{tab === "chat" ? "Chat" : tab === "launcher" ? "Launcher" : "Advanced"}</Button>)}</nav>}
+    {section === "settings" && <nav aria-label="Agent settings sections" className="mb-5 flex flex-wrap gap-1 border-b">{(["chat", "launcher", "guidance", "advanced"] as const).map(tab => <Button key={tab} type="button" variant="ghost" aria-pressed={settingsTab === tab} className={settingsTab === tab ? "rounded-b-none border-b-2 border-primary" : ""} onClick={() => setSettingsTab(tab)}>{tab === "chat" ? "Chat" : tab === "launcher" ? "Launcher" : tab === "guidance" ? "Guidance" : "Advanced"}</Button>)}</nav>}
     {section === "knowledge" && (KnowledgePage ? <Suspense fallback={<p role="status">Loading knowledge…</p>}>
       <KnowledgePage agentSelection={agentSelection} />
     </Suspense> : sources ? knowledgeSettings(sources) : !error && <p role="status">Loading knowledge…</p>)}
     <div className={isDashboardOverview
-      ? "grid items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] min-[1100px]:gap-6"
+      ? "grid min-w-0 grid-cols-1 items-start gap-5"
       : showsPreview ? "grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(280px,320px)]" : undefined}>
       {section === "overview" && !dashboard && <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6" aria-label="Agent overview">
         <h2 className="text-base font-semibold">Overview</h2>
@@ -288,26 +304,26 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         <Label className="grid gap-1.5">Assistant name<Input maxLength={60} value={appearance.name} onChange={event => changeAppearance({ name: event.target.value })} /></Label>
         <Label className="grid gap-1.5">Avatar URL<Input type="url" value={appearance.avatarUrl ?? ""} placeholder="https://…" onChange={event => changeAppearance({ avatarUrl: event.target.value || undefined })} /></Label>
         <div className="grid gap-5 sm:grid-cols-2">
-          <Label className="grid gap-1.5">Brand color<Input type="color" value={appearance.brandColor} onChange={event => changeAppearance({ brandColor: event.target.value })} /></Label>
+          <Label className="grid gap-1.5">Brand color<Input type="color" className="size-10 cursor-pointer rounded-full border-0 bg-transparent p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-slate-300 [&::-webkit-color-swatch-wrapper]:rounded-full [&::-webkit-color-swatch-wrapper]:p-0" value={appearance.brandColor} onChange={event => changeAppearance({ brandColor: event.target.value })} /></Label>
           <Label className="grid gap-1.5">Theme<select className={selectClass} value={appearance.theme} onChange={event => changeAppearance({ theme: event.target.value as typeof appearance.theme })}><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></Label>
         </div>
-        <Label className="grid gap-1.5">Welcome message<Textarea value={appearance.welcome} maxLength={500} onChange={event => changeAppearance({ welcome: event.target.value })} /></Label>
-        <Label className="grid gap-1.5">Tone and presentation instructions<Textarea value={config.instructions} maxLength={1500} onChange={event => changeConfig({ instructions: event.target.value })} /></Label>
-        <Label className="grid gap-1.5">Fallback reply<Textarea value={config.fallback} maxLength={350} onChange={event => changeConfig({ fallback: event.target.value })} /></Label>
+        <EditableText label="Welcome message" value={appearance.welcome} maxLength={500} onChange={value => changeAppearance({ welcome: value })} />
+        <EditableText label="Tone and presentation instructions" value={config.instructions} maxLength={1500} rows={4} onChange={value => changeConfig({ instructions: value })} />
+        <EditableText label="Fallback reply" value={config.fallback} maxLength={350} onChange={value => changeConfig({ fallback: value })} />
         <Label className="grid gap-1.5">Input placeholder<Input value={appearance.placeholder} maxLength={80} onChange={event => changeAppearance({ placeholder: event.target.value })} /></Label>
-        <Label className="grid gap-1.5">Suggested questions, one per line<Textarea key={saved.draftVersion?.revision} defaultValue={appearance.suggestions.join("\n")} maxLength={605} onChange={event => changeAppearance({ suggestions: event.target.value.split("\n").map(value => value.trim().slice(0, 120)).filter(Boolean).slice(0, 5) })} /></Label>
+        <EditableText label="Suggested questions, one per line" value={appearance.suggestions.join("\n")} maxLength={605} rows={4} onChange={value => changeAppearance({ suggestions: value.split("\n").map(item => item.trim().slice(0, 120)).filter(Boolean).slice(0, 5) })} />
       </fieldset>}
       {section === "skills" && <fieldset disabled={!editable || busy} className="min-w-0 rounded-lg border bg-card p-4 sm:p-6">
         <GeoAgentSkills orgId={orgId} siteId={siteId} selected={config.skillIds ?? []} onChange={skillIds => changeConfig({ skillIds })} editable={editable} />
         <div className="mt-5 grid gap-3 border-t pt-4">
-          <label className="flex items-center gap-2 text-sm font-medium"><Checkbox checked={guidance.enabled}
+          <label className="flex items-center gap-2 text-sm font-medium"><Switch checked={guidance.enabled}
             onCheckedChange={value => changeConfig({ guidance: { ...guidance, enabled: value === true } })} />Allow visitors to launch guides</label>
         </div>
       </fieldset>}
       {section === "settings" && settingsTab === "launcher" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
         <div><h2 className="text-base font-semibold">Launcher and targeting</h2><p className="mt-1 text-sm text-muted-foreground">Choose where Geo appears and who can open it.</p></div>
         {dashboard?.segmentError && <ErrorNotice>Couldn’t load saved segments. Reload to try again.</ErrorNotice>}
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={config.showLauncher} onCheckedChange={value => changeConfig({ showLauncher: value === true })} />Show launcher</label>
+        <label className="flex items-center gap-2 text-sm"><Switch checked={config.showLauncher} onCheckedChange={value => changeConfig({ showLauncher: value })} />Show launcher</label>
           <Label className="grid gap-1.5">Launcher style<select className={selectClass} value={appearance.launcher} onChange={event => changeAppearance({ launcher: event.target.value as typeof appearance.launcher })}><option value="icon">Icon</option><option value="label">Icon + text</option></select></Label>
           <Label className="grid gap-1.5">Launcher position<select className={selectClass} value={appearance.position} onChange={event => changeAppearance({ position: event.target.value as typeof appearance.position })}><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></Label>
         {appearance.launcher === "label" && <Label className="grid gap-1.5">Launcher label<Input value={appearance.launcherLabel} maxLength={35} onChange={event => changeAppearance({ launcherLabel: event.target.value })} /></Label>}
@@ -318,62 +334,57 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
       </fieldset>}
       {section === "settings" && settingsTab === "advanced" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
         <div><h2 className="text-base font-semibold">Advanced settings</h2><p className="mt-1 text-sm text-muted-foreground">Manage availability, conversation history and verified visitor identity.</p></div>
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={config.enabled} onCheckedChange={value => changeConfig({ enabled: value === true })} />Enable Geo Agent</label>
+        <label className="flex items-center justify-between gap-3 text-sm">Enable Geo Agent<Switch checked={config.enabled} onCheckedChange={value => changeConfig({ enabled: value })} /></label>
         <Label className="grid gap-1.5">Remember conversation<select aria-describedby="geo-conversation-persistence" className={selectClass} value={config.persistence} onChange={event => changeConfig({ persistence: event.target.value as GeoAgentConfig["persistence"] })}><option value="tab">Across pages in this tab</option><option value="page">On this page only</option></select></Label>
         <p id="geo-conversation-persistence" className="-mt-3 text-sm text-muted-foreground">
           {config.persistence === "tab"
             ? "Keeps the conversation when the same visitor returns to this published agent in the same tab, including after a reload."
             : "Starts a fresh chat after navigation or reload."}
         </p>
-        <Label className="grid gap-1.5">Visitor identity public key{identityNeeded ? " (required for this audience)" : " (optional)"}
-          <Textarea value={config.identityPublicKey ?? ""} maxLength={512} placeholder="-----BEGIN PUBLIC KEY-----" onChange={event => changeConfig({ identityPublicKey: event.target.value || undefined })} /></Label>
-
-        <section className="grid gap-3 border-t pt-4" aria-label="Guidance preferences">
-          <h3 className="text-sm font-semibold">Guidance preferences</h3>
-          <Label className="grid gap-1.5">Presentation style
-            <select className={selectClass} value={presentation.mode}
+        <details className="border-t pt-4"><summary className="cursor-pointer text-sm font-semibold">Security &amp; Identity{identityNeeded && !config.identityPublicKey ? " · Public key required" : ""}</summary><div className="pt-4"><EditableText label={`Visitor identity public key${identityNeeded ? " (required for this audience)" : " (optional)"}`} value={config.identityPublicKey ?? ""} maxLength={512} placeholder="-----BEGIN PUBLIC KEY-----" rows={4} onChange={value => changeConfig({ identityPublicKey: value || undefined })} /></div></details>
+      </fieldset>}
+      {section === "settings" && settingsTab === "guidance" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
+        <section className="grid gap-4" aria-label="Guidance preferences">
+          <h2 className="text-base font-semibold">Guidance preferences</h2>
+          <h3 className="text-sm font-semibold">Presentation</h3>
+          <Label className="flex flex-wrap items-center justify-between gap-3">Presentation style
+            <select className="h-9 w-48 rounded-md border border-input bg-background px-2 text-sm" value={presentation.mode}
               onChange={event => changeConfig({ guidancePresentation: { ...presentation, mode: event.target.value as GuidancePreferences["mode"] } })}>
               <option value="highlight">Highlight</option>
               <option value="cursor_follow">Cursor follower</option>
               <option value="anchored">Anchored instruction</option>
             </select>
           </Label>
-          <label className="flex items-center gap-2 text-sm"><Checkbox checked={presentation.autoScroll}
-            onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, autoScroll: value === true } })} />Automatically scroll to target</label>
-          <label className="flex items-center gap-2 text-sm"><Checkbox checked={presentation.outline}
-            onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, outline: value === true } })} />Show target outline</label>
-          <label className="flex items-center gap-2 text-sm"><Checkbox checked={presentation.backdrop.enabled}
-            onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, backdrop: { ...presentation.backdrop, enabled: value === true } } })} />Enable backdrop</label>
+          <GeoGuidancePreview appearance={appearance} theme={theme} preferences={presentation} />
+          <h3 className="border-t pt-4 text-sm font-semibold">Target behaviour</h3>
+          <label className="flex items-center justify-between gap-3 text-sm">Automatically scroll to target<Switch checked={presentation.autoScroll}
+            onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, autoScroll: value } })} /></label>
+          <label className="flex items-center justify-between gap-3 text-sm">Show target outline<Switch checked={presentation.outline}
+            onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, outline: value } })} /></label>
+          <h3 className="border-t pt-4 text-sm font-semibold">Backdrop</h3>
+          <label className="flex items-center justify-between gap-3 text-sm">Enable backdrop<Switch checked={presentation.backdrop.enabled}
+            onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, backdrop: { ...presentation.backdrop, enabled: value } } })} /></label>
           {presentation.backdrop.enabled && <Label className="grid gap-1.5">Backdrop opacity ({Math.round(presentation.backdrop.opacity * 100)}%)
             <input type="range" min={0} max={75} step={1} value={Math.round(presentation.backdrop.opacity * 100)}
               onChange={event => changeConfig({ guidancePresentation: { ...presentation, backdrop: { ...presentation.backdrop, opacity: Number(event.target.value) / 100 } } })} />
           </Label>}
-          <GeoGuidancePreview appearance={appearance} theme={theme} preferences={presentation} />
-          {(guidance.enabled || config.guidancePresentation) && <>
-            <label className="flex items-center gap-2 text-sm"><Checkbox checked={guidance.collapseOnStart}
-              onCheckedChange={value => changeConfig({ guidance: { ...guidance, collapseOnStart: value === true } })} />Collapse chat when guidance starts</label>
-            <label className="flex items-center gap-2 text-sm"><Checkbox checked={guidance.reopenOnEnd}
-              onCheckedChange={value => changeConfig({ guidance: { ...guidance, reopenOnEnd: value === true } })} />Reopen chat when guidance ends</label>
-          </>}
+          <h3 className="border-t pt-4 text-sm font-semibold">Chat behaviour</h3>
+          <label className="flex items-center justify-between gap-3 text-sm">Collapse chat when guidance starts<Switch checked={guidance.collapseOnStart}
+            onCheckedChange={value => changeConfig({ guidance: { ...guidance, collapseOnStart: value } })} /></label>
+          <label className="flex items-center justify-between gap-3 text-sm">Reopen chat when guidance ends<Switch checked={guidance.reopenOnEnd}
+            onCheckedChange={value => changeConfig({ guidance: { ...guidance, reopenOnEnd: value } })} /></label>
         </section>
       </fieldset>}
       {showsPreview && <section className={isDashboardOverview
-        ? "min-w-0 space-y-4 rounded-lg border bg-card p-3 sm:p-4"
+        ? "min-w-0 space-y-2 rounded-lg border bg-card p-2 sm:p-2.5"
         : "min-w-0 space-y-4 rounded-lg border bg-card p-4 sm:p-5"} aria-label="Widget preview" id="geo-agent-preview">
-        <div className={isDashboardOverview ? "flex items-start justify-between gap-3 px-1 pt-1" : undefined}>
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold">Live preview</h2>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">{isDashboardOverview
-              ? "See the visitor widget and test your current draft privately."
-              : "Preview and test your assistant privately."}</p>
-          </div>
-          {isDashboardOverview && <a href="#geo-agent-settings"
-            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium text-primary hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring min-[1100px]:hidden">
-            Settings <ArrowDown className="size-3" aria-hidden="true" />
-          </a>}
-        </div>
-        <div className={isDashboardOverview ? "geo-agent-preview geo-agent-overview-stage rounded-lg border" : "geo-agent-preview"}
+        {!isDashboardOverview && <div className="min-w-0">
+          <h2 className="text-base font-semibold">Live preview</h2>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">Preview and test your assistant privately.</p>
+        </div>}
+        <div className={isDashboardOverview ? "geo-agent-preview geo-agent-overview-stage rounded-xl" : "geo-agent-preview"}
           data-side={appearance.position} data-theme={appearance.theme} style={previewStyle}>
+          {isDashboardOverview && <span className="geo-overview-try-label">Test {appearance.name}</span>}
           <div id={previewPanelId} className="geo-agent-preview__panel" data-open={panelOpen} inert={!panelOpen}
             onKeyDown={event => {
               if (event.key === "Escape" && launcherVisible && !event.defaultPrevented) {
@@ -413,14 +424,15 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
               <p className="geo-agent-preview__attribution">Powered by <a href="https://movcues.com/" target="_blank" rel="noopener noreferrer">Movcues</a></p>
             </div>
           </div>
-          {launcherVisible && <button ref={previewLauncher} type="button" className="geo-agent-preview__launcher" aria-label={launcherText ? `${launcherText} · ${launcherName}` : launcherName}
-            aria-controls={previewPanelId} aria-expanded={panelOpen} inert={panelOpen} onClick={() => togglePreview(true)}>
+          {launcherVisible && <button ref={previewLauncher} type="button" className={isDashboardOverview ? "geo-agent-preview__launcher geo-agent-overview-launcher" : "geo-agent-preview__launcher"} aria-label={launcherText ? `${launcherText} · ${launcherName}` : launcherName}
+            aria-controls={previewPanelId} aria-expanded={panelOpen} inert={panelOpen && !isDashboardOverview} onClick={() => togglePreview(true)}>
             <MessageSquareMore size={24} aria-hidden="true" className="shrink-0" />
             {launcherText && <span>{launcherText}</span>}
           </button>}
+          {isDashboardOverview && <Link to={geoAgentPages.find(page => page.id === "settings")!.path} className="geo-overview-edit">Edit</Link>}
         </div>
         {!launcherVisible && <p className="text-sm text-muted-foreground">The launcher is hidden.</p>}
-        {editable && <details className={isDashboardOverview ? "border-t px-1 pt-3 text-sm" : "text-sm"}>
+        {editable && !isDashboardOverview && <details className="text-sm">
             <summary className="cursor-pointer font-medium">Test context</summary>
             <div className="mt-2 grid gap-2">
               <Label className="grid gap-1.5">Preview mode<select className={selectClass} value={mode} onChange={event => { setMode(event.target.value as typeof mode); setPreview(null); }}>
@@ -434,7 +446,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
             </div>
         </details>}
       </section>}
-      {isDashboardOverview && <GeoAgentOverview definition={definition} editable={editable} hasOtherAgents={Boolean(dashboard?.hasOtherAgents)} tested={Boolean(preview?.message)} published={saved.status === "published"} />}
+      {isDashboardOverview && <GeoAgentOverview definition={definition} editable={editable} hasOtherAgents={Boolean(dashboard?.hasOtherAgents)} />}
     </div>
     {section === "activity" && <section className="space-y-4" aria-label="Geo Agent activity">
       <div><h2 className="text-base font-semibold">Statistics</h2><p className="mt-1 text-sm text-muted-foreground">See how visitors are using your assistant.</p></div>

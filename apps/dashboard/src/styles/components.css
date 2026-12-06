@@ -379,7 +379,7 @@
 .ai-markdown ol { list-style: decimal; }
 .ai-markdown li { margin: 0.35rem 0; padding-left: 0.15rem; }
 .ai-markdown li > ul, .ai-markdown li > ol { margin: 0.3rem 0; }
-.ai-markdown input[type="checkbox"] { margin-right: 0.45rem; accent-color: var(--primary); }
+.ai-markdown [role="checkbox"] { margin-right: 0.45rem; }
 .ai-markdown a { color: var(--primary); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .ai-markdown hr { margin: 1.2rem 0; border: 0; border-top: 1px solid var(--border); }
 .ai-markdown code { border: 1px solid var(--border); border-radius: 5px; background: var(--muted); padding: 0.1rem 0.32rem; font-family: var(--font-data); font-size: 0.84em; }

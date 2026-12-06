@@ -8,9 +8,10 @@ const previewDocument = `<!doctype html><html lang="en"><head><meta charset="utf
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptOrigin}; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
 <style>
 html,body{width:100%;height:100%;margin:0}
-body{display:grid;place-items:center;background:#f4f6fb;color:#182439;font:14px system-ui,sans-serif}
+body{display:grid;place-items:center;background:radial-gradient(circle,#7198cd44 1px,transparent 1px) center/16px 16px,#f5f8fc;color:#182439;font:14px system-ui,sans-serif}
 button{border:1px solid #b9c8db;background:white;color:inherit;font:inherit;border-radius:8px;padding:8px 12px}
-</style></head><body><button id="geo-guidance-preview-target" type="button">Create project</button>
+.app{width:min(78%,520px);height:130px;overflow:hidden;border:1px solid #dbe4ef;border-radius:9px;background:white;box-shadow:0 8px 24px #1e3a5f18}.bar{height:22px;border-bottom:1px solid #e9eef5;background:#fbfcfe}.content{display:flex;height:108px}.side{width:20%;border-right:1px solid #edf1f6;background:linear-gradient(white,#f8fafc)}.main{flex:1;padding:12px}.line{height:6px;width:40%;margin-bottom:10px;border-radius:4px;background:#e4ebf4}.line.short{width:24%}
+</style></head><body><div class="app"><div class="bar"></div><div class="content"><div class="side"></div><div class="main"><div class="line short"></div><div class="line"></div><button id="geo-guidance-preview-target" type="button">Create project</button></div></div></div>
 <script src="${previewScript}"></script></body></html>`;
 
 export function GeoGuidancePreview({ appearance, theme, preferences }: {
@@ -48,11 +49,11 @@ export function GeoGuidancePreview({ appearance, theme, preferences }: {
   }, [loaded, name, brandColor, colorMode, theme, preferences, showTouch]);
 
   return <div className="grid gap-2">
-    {preferences.mode === "cursor_follow" && <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={touch} onChange={event => setTouch(event.target.checked)} />Preview touch fallback
-    </label>}
+    <label className="flex items-center justify-between gap-2 text-sm">Preview device
+      <select className="h-8 rounded-md border bg-background px-2 text-sm" value={touch ? "mobile" : "desktop"} onChange={event => setTouch(event.target.value === "mobile")}><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select>
+    </label>
     <iframe ref={frame} sandbox="allow-scripts" srcDoc={previewDocument}
-      onLoad={() => setLoaded(true)} title="Guidance preview" className="h-56 w-full rounded-lg border" />
+      onLoad={() => setLoaded(true)} title="Guidance preview" className="h-44 w-full rounded-lg border" />
     {unavailable && <p className="text-sm text-muted-foreground" role="status">The guidance preview couldn’t load.</p>}
   </div>;
 }

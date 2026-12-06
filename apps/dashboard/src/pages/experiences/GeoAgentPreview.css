@@ -15,11 +15,15 @@
 }
 
 .geo-agent-overview-stage {
-  --geo-overview-widget-height: clamp(320px, 62svh, 432px);
-  --geo-overview-stage-inset: clamp(10px, 2vw, 20px);
-  grid-template-columns: minmax(0, 1fr);
-  min-height: calc(var(--geo-overview-widget-height) + 2 * var(--geo-overview-stage-inset) + 2px);
-  padding: var(--geo-overview-stage-inset);
+  --geo-overview-widget-height: 340px;
+  --geo-overview-stage-inset: 16px;
+  position: relative;
+  display: block;
+  width: 94%;
+  margin-inline: auto;
+  height: 320px;
+  overflow: hidden;
+  padding: 12px;
   background:
     radial-gradient(circle, #7198cd44 1px, transparent 1px) center / 16px 16px,
     radial-gradient(ellipse at top right, #e0ecff, transparent 70%),
@@ -28,12 +32,24 @@
 
 .geo-agent-overview-stage .geo-agent-preview__panel {
   height: var(--geo-overview-widget-height);
+  width: min(310px, 42%);
+  position: absolute;
+  right: 20px;
+  bottom: 16px;
+  z-index: 2;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px #172b4d1a;
+  transform: scale(.84);
+  transform-origin: bottom right;
 }
+.geo-overview-try-label { position:absolute;left:50%;top:50%;z-index:1;transform:translate(-65%,-50%);background:linear-gradient(115deg,#1d4ed8 5%,#3b82f6 52%,#2563eb 95%);-webkit-background-clip:text;background-clip:text;color:transparent;opacity:.94;-webkit-text-stroke:.5px #1d4ed855;font-size:clamp(28px,4vw,44px);font-weight:700;letter-spacing:.01em;text-shadow:0 0 7px #3b82f680,0 0 18px #60a5fa70;filter:drop-shadow(0 2px 5px #2563eb45);pointer-events:none; }
+.geo-agent-overview-stage .geo-agent-preview__launcher { position:absolute;right:16px;bottom:14px;z-index:3;transform:scale(.84);transform-origin:bottom right; }
+.geo-agent-preview.geo-agent-overview-stage .geo-agent-preview__launcher.geo-overview-launcher[aria-expanded="true"] { opacity:1;visibility:visible;transform:scale(.84);pointer-events:auto; }
 
+.geo-overview-edit { position:absolute;left:16px;bottom:14px;z-index:4;display:inline-flex;align-items:center;min-height:30px;padding:0 12px;border:1px solid #d5e1f1;border-radius:6px;background:#fff;color:#2563eb;font-size:12px;font-weight:600;box-shadow:0 2px 5px #172b4d12; }
 @media (max-width: 639px) {
-  .geo-agent-overview-stage {
-    --geo-overview-widget-height: clamp(302px, 45svh, 380px);
-  }
+  .geo-agent-overview-stage { height:280px; }
+  .geo-agent-overview-stage .geo-agent-preview__panel { --geo-overview-widget-height: 290px; width:min(270px, 58%);right:10px;bottom:12px;transform:scale(.84); }
 }
 
 .geo-agent-preview[data-theme="dark"] {

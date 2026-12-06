@@ -1,3 +1,4 @@
+import { Switch } from "@movcues/ui";
 import type {
   PageDefinition,
   SegmentCondition,
@@ -176,10 +177,9 @@ function TimeWindowField({
 }) {
   return (
     <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-secondary)" }}>
-      <input
-        type="checkbox"
+      <Switch
         checked={Boolean(timeWindow)}
-        onChange={(e) => onChange(e.target.checked ? { value: 14, unit: "days" } : undefined)}
+        onCheckedChange={e => onChange(e ? { value: 14, unit: "days" } : undefined)}
       />
       within last
       <input

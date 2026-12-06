@@ -1,3 +1,4 @@
+import { Switch } from "@movcues/ui";
 import { useId, useState } from "react";
 import { ArrowDown, ArrowUp, ExternalLink, Plus, Trash2 } from "lucide-react";
 import { Button, Input } from "@movcues/ui";
@@ -153,8 +154,8 @@ export function GuidePresentationSettings({ step, onChange }: {
       </label>
       <label>Target wait timeout (ms)<Input type="number" min={100} max={60000} step={1} required value={timeout} onChange={event => setTimeout(event.target.valueAsNumber)}/></label>
     </>}
-    <label className="flow-checkbox"><input type="checkbox" checked={behavior.dismissible}
-      onChange={event => setBehavior({ ...behavior, dismissible: event.target.checked })}/> Allow dismissal</label>
+    <label className="flow-checkbox"><Switch  checked={behavior.dismissible}
+      onCheckedChange={event => setBehavior({ ...behavior, dismissible: event })}/> Allow dismissal</label>
     {anchored && <details className="flow-presentation-options">
       <summary>Placement and backdrop</summary>
       <AnchoredCardBehaviorEditor behavior={behavior} onChange={updateBehavior}/>

@@ -1,3 +1,4 @@
+import { Switch } from "@movcues/ui";
 import { Button, Input } from "@movcues/ui";
 import type { SurveyQuestion, SurveyStep } from "../../../types/experiences";
 import { changeSurveyQuestionType, createSurveyOption, createSurveyQuestion } from "../../../components/experiences/surveyQuestions";
@@ -49,8 +50,8 @@ export function SurveyStepFields({ step, onChange, onProblem }: {
           else event.target.value = question.label;
         }}/>
       </label>
-      <label className="flex gap-2 text-sm"><input type="checkbox" checked={Boolean(question.required)}
-        onChange={event => questionChanged(question.id, { ...question, required: event.target.checked })}/> Required</label>
+      <label className="flex gap-2 text-sm"><Switch  checked={Boolean(question.required)}
+        onCheckedChange={event => questionChanged(question.id, { ...question, required: event })}/> Required</label>
       {"options" in question && <>
         {question.options.map((option, optionIndex) => <div key={option.id} className="flex items-end gap-1">
           <label className="grid min-w-0 flex-1 gap-1 text-sm">Option {optionIndex + 1}

@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import {
   Button,
-  Checkbox,
+  Switch,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -619,7 +619,7 @@ function SettingsInspector({ definition, onChange }: InspectorProps) {
           </select>
         </Label>
         <label className="flex items-center gap-2 text-sm">
-          <Checkbox
+          <Switch
             checked={definition.behavior.dismissible}
             onCheckedChange={(value) =>
               onChange((draft) => {
@@ -630,7 +630,7 @@ function SettingsInspector({ definition, onChange }: InspectorProps) {
           Allow permanent dismissal
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <Checkbox
+          <Switch
             checked={definition.behavior.showRemainingCount}
             onCheckedChange={(value) =>
               onChange((draft) => {

@@ -1,6 +1,6 @@
 import { KnowledgeTabs } from "./KnowledgeTabs";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
+import { Badge, Button, Switch, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
 import { Plus, Search } from "lucide-react";
 import { useWorkspace } from "@/auth/WorkspaceContext";
 import { knowledgeApi, type KnowledgeDocument, type KnowledgeMatch, type KnowledgeSource, type KnowledgeSourceInput, type KnowledgeSourceType, type KnowledgeVisibility, type SourceConfig } from "@/api/knowledge";
@@ -108,7 +108,7 @@ function SiteKnowledge({ orgId, siteId, agentSelection }: { orgId: string; siteI
               {source.job?.errorCode && <div className="max-w-56 text-xs text-muted-foreground">{errors[source.job.errorCode] ?? source.job.errorCode.replaceAll("_", " ")}</div>}
             </td>
             <td>{source.lastSyncedAt ? formatRelativeTime(source.lastSyncedAt) : "Never"}</td>
-            {agentSelection && <td><Label className="flex items-center gap-2 whitespace-nowrap text-sm"><Checkbox aria-label={`Use ${source.name} with Geo`} checked={agentSelection.selected.includes(source.id)} disabled={agentSelection.disabled || (!agentSelection.selected.includes(source.id) && (!source.enabled || source.visibility !== "public"))} onCheckedChange={value => agentSelection.onChange(value === true ? [...agentSelection.selected.filter(id => id !== source.id), source.id] : agentSelection.selected.filter(id => id !== source.id))} /><span>{agentSelection.selected.includes(source.id) ? (source.enabled && source.visibility === "public" ? "Selected" : "Unavailable") : source.visibility === "private" ? "Private" : "Not selected"}</span></Label></td>}
+            {agentSelection && <td><Label className="flex items-center gap-2 whitespace-nowrap text-sm"><Switch aria-label={`Use ${source.name} with Geo`} checked={agentSelection.selected.includes(source.id)} disabled={agentSelection.disabled || (!agentSelection.selected.includes(source.id) && (!source.enabled || source.visibility !== "public"))} onCheckedChange={value => agentSelection.onChange(value ? [...agentSelection.selected.filter(id => id !== source.id), source.id] : agentSelection.selected.filter(id => id !== source.id))} /><span>{agentSelection.selected.includes(source.id) ? (source.enabled && source.visibility === "public" ? "Selected" : "Unavailable") : source.visibility === "private" ? "Private" : "Not selected"}</span></Label></td>}
             <td><details><summary className="cursor-pointer text-sm font-medium">Actions</summary><div className="mt-1 flex flex-wrap gap-1">
               {working(source) && source.job ? <Button size="sm" variant="ghost" disabled={updating} onClick={() => void mutate(() => api.cancel(source.id, source.job!.id))}>Cancel</Button>
                 : <Button size="sm" variant="ghost" disabled={updating || !source.enabled} onClick={() => void mutate(() => api.sync(source.id))}>Sync</Button>}

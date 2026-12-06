@@ -9,7 +9,7 @@ export const geoAgentPages = [
 
 export const geoAgentLegacyPaths = [root + "/appearance", root + "/behaviour", root + "/conversations"] as const;
 export type GeoAgentSection = (typeof geoAgentPages)[number]["id"];
-export type GeoAgentSettingsTab = "chat" | "launcher" | "advanced";
+export type GeoAgentSettingsTab = "chat" | "launcher" | "guidance" | "advanced";
 
 export function geoAgentSection(pathname: string): GeoAgentSection | undefined {
   const path = pathname.replace(/\/$/, "").toLowerCase();
@@ -20,6 +20,6 @@ export function geoAgentSection(pathname: string): GeoAgentSection | undefined {
 }
 
 export function geoAgentSettingsTab(pathname: string, value: string | null): GeoAgentSettingsTab {
-  if (value === "chat" || value === "launcher" || value === "advanced") return value;
+  if (value === "chat" || value === "launcher" || value === "guidance" || value === "advanced") return value;
   return pathname.replace(/\/$/, "").toLowerCase() === geoAgentLegacyPaths[1] ? "launcher" : "chat";
 }
