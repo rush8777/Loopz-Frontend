@@ -21,20 +21,20 @@ const message = (error: unknown) => error instanceof Error && error.message === 
 const scanned = (value: string | null) => value ? new Date(value).toLocaleDateString() : "Awaiting scan";
 type Api = ReturnType<typeof interfaceKnowledgeApi>;
 
-export function InterfaceKnowledgePage() {
+export function InterfaceKnowledgePage({ embedded = false }: { embedded?: boolean }) {
   const { currentOrg, currentSite } = useWorkspace();
   const pageId = useMatch("/knowledge/interface/:pageId")?.params.pageId;
   if (!currentOrg || !currentSite) return <EmptyState title="Choose a site" description="Select a site to manage its knowledge." />;
   if (!["OWNER", "ADMIN"].includes(currentOrg.role)) return <EmptyState title="Administrator access required" description="Ask a workspace administrator to manage this site’s knowledge." />;
-  return <SiteInterface key={`${currentOrg.orgId}/${currentSite.id}/${pageId ?? ""}`} orgId={currentOrg.orgId} siteId={currentSite.id} pageId={pageId} />;
+  return <SiteInterface key={`${currentOrg.orgId}/${currentSite.id}/${pageId ?? ""}`} orgId={currentOrg.orgId} siteId={currentSite.id} pageId={pageId} embedded={embedded} />;
 }
 
-function SiteInterface({ orgId, siteId, pageId }: { orgId: string; siteId: string; pageId?: string }) {
+function SiteInterface({ orgId, siteId, pageId, embedded }: { orgId: string; siteId: string; pageId?: string; embedded: boolean }) {
   const api = useMemo(() => interfaceKnowledgeApi(orgId, siteId), [orgId, siteId]);
-  return pageId ? <PageDetail api={api} orgId={orgId} siteId={siteId} pageId={pageId} /> : <Overview api={api} />;
+  return pageId ? <PageDetail api={api} orgId={orgId} siteId={siteId} pageId={pageId} embedded={embedded} /> : <Overview api={api} embedded={embedded} />;
 }
 
-function Overview({ api }: { api: Api }) {
+function Overview({ api, embedded }: { api: Api; embedded: boolean }) {
   const [rows, setRows] = useState<InterfacePage[] | null>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -49,9 +49,11 @@ function Overview({ api }: { api: Api }) {
   }, [api, retry]);
   const results = rows?.filter(page => `${page.name} ${page.route}`.toLowerCase().includes(query.trim().toLowerCase()));
   return <>
-    <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use."
-      actions={<Button onClick={() => setOpen(true)}><Plus />Scan page</Button>} />
+    {!embedded &&
+      <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use."
+        actions={<Button onClick={() => setOpen(true)}><Plus />Scan page</Button>} />}
     <KnowledgeTabs />
+    {embedded && <div className="mb-4 flex justify-end"><Button onClick={() => setOpen(true)}><Plus />Scan page</Button></div>}
     <div className="relative mb-4 max-w-md"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
       <Input className="pl-9" aria-label="Search interface pages" placeholder="Search pages" value={query} onChange={event => setQuery(event.target.value)} />
     </div>
@@ -133,7 +135,7 @@ function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded
   </Dialog>;
 }
 
-function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; siteId: string; pageId: string }) {
+function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId: string; siteId: string; pageId: string; embedded: boolean }) {
   const [page, setPage] = useState<InterfacePageDetails | null>(null);
   const [draft, setDraft] = useState<InterfaceDefinition | null>(null);
   const [destinations, setDestinations] = useState<InterfacePage[]>([]);
@@ -235,7 +237,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
   }
   const status = issue ? <ErrorNotice>{issue}</ErrorNotice> : notice ? <p role="status" className="text-sm">{notice}</p> : null;
   return <>
-    <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use." />
+    {!embedded && <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use." />}
     <KnowledgeTabs />
     <Link to={root} className="mb-3 inline-flex items-center gap-2 text-sm hover:underline"><ArrowLeft className="size-4" />Interface pages</Link>
     {status}

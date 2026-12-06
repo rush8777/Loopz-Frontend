@@ -86,10 +86,12 @@ function SiteKnowledge({ orgId, siteId, agentSelection }: { orgId: string; siteI
   }
 
   return <>
-    <PageHeader section="Workspace" title="Knowledge" description="Manage the documents Geo Agent can use to answer questions." actions={
-      <Button onClick={() => setEditor("new")}><Plus />Add source</Button>
-    } />
+    {!agentSelection &&
+      <PageHeader section="Workspace" title="Knowledge" description="Manage the documents Geo Agent can use to answer questions." actions={
+        <Button onClick={() => setEditor("new")}><Plus />Add source</Button>
+      } />}
     <KnowledgeTabs />
+    {agentSelection && <div className="mb-4 flex justify-end"><Button onClick={() => setEditor("new")}><Plus />Add source</Button></div>}
     {error && <ErrorNotice>{error} <Button size="sm" variant="ghost" onClick={() => { setError(""); refresh(value => value + 1); }}>Reload</Button></ErrorNotice>}
     {agentSelection && <p className="mb-3 text-sm text-muted-foreground">Choose the visitor-accessible sources Geo can use. Selection changes are saved with your agent draft and take effect on publish. Source privacy and sync settings apply separately.</p>}
     <DataTableFrame>

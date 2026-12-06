@@ -4,7 +4,7 @@ import type { SavedTheme } from "@/types/themes";
 import { Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Badge, Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
-import { ArrowDown, ArrowLeft, MessageSquareMore, Minus, SendHorizontal, SquarePen } from "lucide-react";
+import { ArrowDown, MessageSquareMore, Minus, SendHorizontal, SquarePen } from "lucide-react";
 import * as experiences from "@/api/experiences";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
 import { getGeoAgentMetrics, previewGeoAgent } from "@/api/geoAgent";
@@ -252,13 +252,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
 
   return <div className={dashboard ? undefined : "relative mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"}>
     {!dashboard && <div className="pointer-events-none absolute right-8 top-5 hidden lg:flex"><img src="/movcues_logo.png" alt="movcues" className="h-8 w-auto object-contain" /></div>}
-    {dashboard && section !== "overview" && <Link to={geoAgentPages[0].path}
-      className="mb-4 inline-flex min-h-8 items-center gap-1.5 rounded text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      <ArrowLeft className="size-3.5" aria-hidden="true" /> Geo Agent overview
-    </Link>}
-    {KnowledgePage && section === "knowledge" ? editable && <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-      <span className="text-sm font-medium">{experience.name} · Agent settings</span>{actions}
-    </div> : <PageHeader section="Experiences" title={pageTitle} description={pageDescription} actions={actions} />}
+    <PageHeader section="Adoption Agent" title={pageTitle} description={section === "knowledge" ? undefined : pageDescription} actions={actions} className={!dashboard ? "lg:pr-28" : undefined} />
     {!dashboard && <nav className="mb-5 flex flex-wrap gap-2" aria-label="Agent management">
       {geoAgentPages.filter(page => page.id !== "knowledge" || editable).map(page => <Button type="button" key={page.id} variant={section === page.id ? "outline" : "ghost"}
         aria-current={section === page.id ? "page" : undefined} onClick={() => setLegacySection(page.id)}>{page.label}</Button>)}

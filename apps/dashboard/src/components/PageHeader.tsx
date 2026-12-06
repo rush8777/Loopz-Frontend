@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-type Section = "Overview" | "Observe" | "Dashboards" | "Analysis" | "Analytics" | "Feedback" | "Users" | "Experiences" | "Workspace";
+type Section = "Overview" | "Observe" | "Dashboards" | "Analysis" | "Analytics" | "Feedback" | "Users" | "Experiences" | "Workspace" | "Adoption Agent";
 
 type BaseProps = {
   section: Section;

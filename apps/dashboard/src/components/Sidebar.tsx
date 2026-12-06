@@ -110,14 +110,12 @@ export function Sidebar({ onOpenSettings, collapsed = false, onCollapsedChange, 
       </div>
       <nav onScroll={handleScroll} className={cn("sidebar-scrollbar relative mt-5 flex-1 overflow-y-auto", compact ? "space-y-4" : "space-y-5", isScrolling && "is-scrolling")} aria-label={focusedSection ? `${focusedSection === "agent" ? "Agent" : "Experiences"} navigation` : "Main navigation"}>
         {focusedSection ? <>
-          <button type="button" onClick={() => setFocusedSection(null)} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] font-medium text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")} aria-label={compact ? "Back to main navigation" : undefined} title={compact ? "Back to main navigation" : undefined}>
-            <ArrowLeft className="size-4" />{!compact && "All navigation"}
+          <button type="button" onClick={() => setFocusedSection(null)} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] font-medium text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")} aria-label={compact ? (focusedSection === "agent" ? "Agent" : "Experiences") : undefined} title={compact ? (focusedSection === "agent" ? "Agent" : "Experiences") : undefined}>
+            <ArrowLeft className="size-4" />{!compact && (focusedSection === "agent" ? "Agent" : "Experiences")}
           </button>
-          {!compact && <div className="pt-3 text-[10px] font-semibold uppercase text-[#474747]/70">{focusedSection === "agent" ? "Agent" : "Experiences"}</div>}
           <div className="space-y-0.5">
             {focusedSection === "agent"
-              ? geoAgentPages.filter(item => item.id !== "knowledge" || isAdmin).map((item, index, items) => <Fragment key={item.id}>
-                {!compact && item.group && item.group !== items[index - 1]?.group && <div className="px-2 pt-3 pb-1 text-[10px] font-semibold uppercase text-[#474747]/70">{item.group}</div>}
+              ? geoAgentPages.filter(item => item.id !== "knowledge" || isAdmin).map((item) => <Fragment key={item.id}>
                 {navItem({ label: item.label, path: item.path, icon: geoAgentIcons[item.id] }, compact, onMobileClose, true)}
               </Fragment>)
               : <>{EXPERIENCE_ITEMS.map(item => navItem(item, compact, onMobileClose))}{!compact && <div className="px-2 pt-4 text-[10px] font-semibold uppercase text-[#474747]/70">More experiences</div>}{OTHER_EXPERIENCE_ITEMS.map(item => navItem(item, compact, onMobileClose))}</>}
