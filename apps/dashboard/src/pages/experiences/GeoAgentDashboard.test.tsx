@@ -212,7 +212,9 @@ it("retains unsaved changes across pages, reuses Knowledge, and publishes one re
   fireEvent.change(screen.getByLabelText(/Visitor identity public key/), { target: { value: "test-public-key" } });
   open("Activity");
   expect(await screen.findByText("60 ms")).toBeVisible();
-  expect(api.metrics).toHaveBeenCalledExactlyOnceWith("org", "site-a", "a");
+  expect(api.metrics).toHaveBeenCalledExactlyOnceWith("org", "site-a", "a",
+    expect.objectContaining({ since: expect.any(String), until: expect.any(String), granularity: "day", compare: "false" }),
+    expect.any(AbortSignal));
   open("Settings");
   expect(screen.getByLabelText("Assistant name")).toHaveValue("Invoice support");
   open("Knowledge");
@@ -230,6 +232,31 @@ it("retains unsaved changes across pages, reuses Knowledge, and publishes one re
   fireEvent.click(within(review).getByRole("button", { name: "Publish now" }));
   await waitFor(() => expect(api.publish).toHaveBeenCalledExactlyOnceWith("org", "site-a", "a", { draftVersionId: "draft-a", revision: 2 }));
   expect(await screen.findByText("Geo Agent published.")).toBeVisible();
+});
+
+it("filters Activity by period and granularity without showing configuration actions", async () => {
+  api.list.mockResolvedValue({ experiences: [agent("live", "Billing", "site-a", "published")] });
+  api.metrics.mockResolvedValue({ conversations: 0, visitors: 0, messages: 0, responses: 0, failed: 0,
+    helpful: 0, unhelpful: 0, answeredWithKnowledge: 0, tokens: 0, averageLatencyMs: null, averageFirstDeltaMs: null, trend: [] });
+  render(page(geoAgentPages.find(item => item.id === "activity")!.path));
+
+  expect(await screen.findByText("No conversations in this date range.", {}, { timeout: 5000 })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Save draft" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Review & publish" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+  expect(screen.getByText("Advanced performance metrics").closest("details")).not.toHaveAttribute("open");
+  fireEvent.change(screen.getByLabelText("Time granularity"), { target: { value: "week" } });
+  await waitFor(() => expect(api.metrics).toHaveBeenLastCalledWith("org", "site-a", "live",
+    expect.objectContaining({ granularity: "week" }), expect.any(AbortSignal)));
+  fireEvent.click(screen.getByRole("button", { name: "30 days" }));
+  await waitFor(() => {
+    const { since, until } = api.metrics.mock.lastCall![3];
+    expect(Date.parse(until) - Date.parse(since)).toBe(30 * 86_400_000);
+  });
+  fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+  expect(await screen.findByRole("button", { name: "Pause" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save draft" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Review & publish" })).toBeVisible();
 });
 
 it("keeps interactive guidance opt-in and saves the chosen chat behavior with the draft", async () => {

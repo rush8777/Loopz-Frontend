@@ -39,7 +39,18 @@ export interface GeoAgentMetrics {
     recoveries: number; missingTargets: number; stepAdvances: number;
   };
   averageLatencyMs: number | null; averageFirstDeltaMs: number | null;
+  previous?: Pick<GeoAgentMetrics, "conversations" | "visitors" | "helpful" | "unhelpful" | "averageLatencyMs"> | null;
+  trend?: GeoAgentActivityPoint[];
+  skills?: { id: string; name: string | null; recommendations: number; accepted: number; started: number; completed: number }[];
+  questions?: GeoAgentQuestionCount[];
+  knowledgeGaps?: GeoAgentQuestionCount[];
+  retentionDays?: number;
+  partialHistory?: boolean;
 }
+export type GeoAgentGranularity = "hour" | "day" | "week";
+export type GeoAgentMetricsResult = GeoAgentMetrics | { outsideRetention: true; retentionDays: number };
+export type GeoAgentActivityPoint = Pick<GeoAgentMetrics, "conversations" | "visitors" | "helpful" | "unhelpful" | "averageLatencyMs"> & { date: string };
+export type GeoAgentQuestionCount = { label: string; count: number };
 
 export type GeoAgentPreviewContext = {
   mode: "admin" | "visitor";
