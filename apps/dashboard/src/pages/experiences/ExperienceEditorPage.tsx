@@ -1,3 +1,5 @@
+import { reportThemeInspection } from "../../api/themes";
+import { inspectFlowCandidate } from "./flow/FlowPreview";
 import { agentSkills, type SkillRegistration } from "../../api/agentSkills";
 import { PublishedGuideSkill } from "../../components/experiences/publish/PublishedGuideSkill";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -826,7 +828,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
     latest.current = next;
     setDefinition(next);
   };
-  const requestFlowEdit = async (prompt: string, scope: FlowAiScope, conversationId: string | undefined, image: ThemeReference | undefined, signal: AbortSignal) => {
+  const requestFlowEdit = async (prompt: string, scope: FlowAiScope, conversationId: string | undefined, image: ThemeReference | undefined, signal: AbortSignal, onProgress: (detail: string) => void) => {
     const authoring = await loadFlowAuthoring();
     signal.throwIfAborted();
     const saved = await flush();
@@ -837,13 +839,27 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
     const context = authoring.flowAiContext(saved, base, savedRevision, scope, geoReferences);
     const result = await experiencesApi.proposeFlowEdit(currentOrg.orgId, currentSite.id, experience.id, {
       revision: savedRevision, context, scope, prompt, conversationId, image,
-    }, signal);
+    }, signal, async event => {
+      if (event.type === "progress") onProgress(event.detail);
+      if (event.type !== "candidate" || event.revision !== savedRevision || base !== latest.current) return;
+      let candidate: ExperienceDefinition | undefined;
+      try {
+        candidate = authoring.applyFlowAiProposal(base, experience.widgetType, scope, event.proposal, geoReferences);
+      } catch { /* The candidate could not be applied to this composition. */ }
+      const reports = candidate
+        ? await inspectFlowCandidate(experience, candidate, event.targets, signal, event.proposal.presentations).catch(() => undefined)
+        : event.targets.map(({ key }) => ({ widget: key, rendered: false, inspected: true, horizontalOverflow: false, hiddenControl: false }));
+      if (!reports) return;
+      if (signal.aborted || base !== latest.current) return;
+      // Inspection is optional if the renderer or inspection endpoint is unavailable.
+      await reportThemeInspection(currentOrg.orgId, currentSite.id, event, reports, signal).catch(() => {});
+    });
     if (base !== latest.current || result.revision !== revision.current) throw new Error("The draft changed. Ask Geo to update the current design.");
     const candidate = result.proposal && authoring.applyFlowAiProposal(base, experience.widgetType, scope, result.proposal, geoReferences);
     return {
       conversationId: result.conversationId,
       markdown: result.markdown,
-      ...(candidate && result.proposal ? { proposal: { base, candidate, revision: result.revision, summary: result.proposal.summary } } : {}),
+      ...(candidate && result.proposal ? { proposal: { base, candidate, revision: result.revision, summary: result.proposal.summary, verification: result.verification } } : {}),
     };
   };
   const applyFlowEdit = (proposal: FlowProposal) => {

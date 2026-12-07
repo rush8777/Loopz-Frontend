@@ -1,5 +1,5 @@
 import { isValidThemeTokens, themeComponentNames } from "../../components/settings/ThemesSettings";
-import type { ImportedDesign, SavedTheme, SiteThemeResponse, SiteThemeTokens, ThemeEditScope, ThemeSelection } from "../../types/themes";
+import type { ImportedDesign, SavedTheme, SiteThemeResponse, SiteThemeTokens, ThemeSelection } from "../../types/themes";
 
 export type StudioSelection = ThemeSelection | { source: "active" };
 export type StudioDraft = {
@@ -46,28 +46,6 @@ export function sameThemeTokens(left: unknown, right: unknown): boolean {
   const canonical = (value: unknown) => JSON.stringify(value, (_, part: unknown) => record(part)
     ? Object.fromEntries(Object.keys(part).sort().map(key => [key, part[key]])) : part);
   return canonical(left) === canonical(right);
-}
-
-export function proposalWithinScope(requested: ThemeEditScope, returned: ThemeEditScope): boolean {
-  if (requested === "theme" || requested === "auto") return true;
-  if (typeof requested === "string") return returned === requested;
-  if ("element" in requested) return typeof returned === "object" && returned !== null && "element" in returned &&
-    returned.widget === requested.widget && returned.element === requested.element;
-  if (typeof returned === "string") return requested.widgets.some(widget => widget === returned);
-  return !!returned && "widgets" in returned && Array.isArray(returned.widgets) && returned.widgets.length > 0 &&
-    returned.widgets.every(widget => requested.widgets.includes(widget));
-}
-
-export function preservesPresentations(current: SiteThemeTokens, proposed: SiteThemeTokens, scope: ThemeEditScope): boolean {
-  const targets = typeof scope === "object" && scope ? "widgets" in scope ? scope.widgets : [scope.widget]
-    : typeof scope === "string" && Object.hasOwn(themeComponentNames, scope) ? [scope] : [];
-  const broad = scope === "theme" || scope === "auto";
-  const previous = current.presentations ?? {};
-  const next = proposed.presentations ?? {};
-  return (Object.keys(themeComponentNames) as Array<keyof typeof themeComponentNames>).every(widget => {
-    if (previous[widget] && !next[widget]) return false;
-    return broad || targets.includes(widget) || sameThemeTokens(previous[widget], next[widget]);
-  });
 }
 
 function recoverDraft(value: unknown): StudioDraft | null {

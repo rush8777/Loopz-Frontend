@@ -52,24 +52,13 @@ export type ThemeImportResult =
   | { status: "awaiting_generation" | "working" }
   | { status: "ready"; proposal: ImportedDesign }
   | { status: "failed"; reason: "unavailable" | "daily_limit" | "timeout" | "provider_error" | "invalid_design"; fallback: SiteThemeTokens };
-export const themeElementLabels = {
-  heading: "Heading", description: "Description", image: "Image", primary: "Primary button", secondary: "Secondary button",
-  surveyHeading: "Heading", surveyOptions: "Options", surveyInput: "Answer input", surveyProgress: "Progress", surveyNavigation: "Navigation",
-  checklistTitle: "Title", checklistProgress: "Progress", checklistItems: "Tasks", geoMessages: "Messages", geoComposer: "Composer", geoSuggestion: "Suggestions",
-} as const;
-export type ThemeElement = keyof typeof themeElementLabels;
 export const themeSharedLabels: Record<ThemeControl, string> = {
   primaryButton: "Primary buttons", secondaryButton: "Secondary buttons", input: "Inputs", selection: "Choices", progress: "Progress",
   closeButton: "Dismiss buttons", checklistItem: "Checklist items", navigation: "Navigation", validation: "Validation",
 };
 
-export type ThemeEditScope = "auto" | "theme" | "foundation" | ThemeComponent | ThemeControl | { widgets: ThemeComponent[] } | { widget: ThemeComponent; element: ThemeElement };
 export type ThemeReference = { mimeType: "image/png" | "image/jpeg" | "image/webp"; data: string };
-export type ThemeProgress = "generating" | "validating" | "repairing" | "inspecting";
-export type ThemeCandidate = { id: string; revision: number; tokens: SiteThemeTokens; editedWidgets: ThemeComponent[] };
-export type ThemeInspectionReport = { widget: ThemeComponent; rendered: boolean; inspected: boolean; horizontalOverflow: boolean; hiddenControl: boolean };
-export type ThemeProposal = { tokens: SiteThemeTokens; explanation: string; scope: ThemeEditScope; revision: number; noChange?: boolean;
-  verification?: { requirements: string[]; preview: "passed" | "unavailable"; attempts: number; usedTokens: number; elapsedMs: number } };
+export type ThemeInspectionReport = { widget: string; rendered: boolean; inspected: boolean; horizontalOverflow: boolean; hiddenControl: boolean };
 
 export interface VisualThemeState {
   source: "template" | "site" | "preset";

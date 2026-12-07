@@ -1,7 +1,7 @@
 import type { Experience, ExperienceDefinition } from "../../../types/experiences";
 
 export type FlowAiScope = { kind: "widget" } | { kind: "step" | "flow"; stepId: string };
-export type FlowAiProposal = { summary: string; operations: unknown[] };
+export type FlowAiProposal = { summary: string; operations: unknown[]; presentations?: Array<{ stepId?: string; css: string }> };
 export type FlowAiReferences = {
   guides: Array<{ id: string; name: string; status: string }>;
   segments: Array<{ id: string; name: string }>;

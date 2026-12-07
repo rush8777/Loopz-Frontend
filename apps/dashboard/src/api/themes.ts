@@ -1,5 +1,5 @@
-import { ApiError, apiRequest } from "./client";
-import type { SavedTheme, SiteThemeResponse, SiteThemeTokens, ThemeCandidate, ThemeCapture, ThemeEditScope, ThemeImportResult, ThemeInspectionReport, ThemePreview, ThemeProgress, ThemeProposal, ThemeReference, ThemeSelection } from "../types/themes";
+import { apiRequest } from "./client";
+import type { SavedTheme, SiteThemeResponse, SiteThemeTokens, ThemeCapture, ThemeImportResult, ThemeInspectionReport, ThemePreview, ThemeSelection } from "../types/themes";
 import type { ExperienceTemplateSummary } from "./experiences";
 
 const root = (orgId: string, siteId: string) => `/orgs/${orgId}/sites/${siteId}`;
@@ -24,47 +24,7 @@ export const getImportedDesign = (orgId: string, siteId: string, captureId: stri
   apiRequest<ThemeImportResult>(designPath(orgId, siteId, captureId), { signal });
 export const generateImportedDesign = (orgId: string, siteId: string, captureId: string, retry: boolean, signal: AbortSignal) =>
   apiRequest<ThemeImportResult>(designPath(orgId, siteId, captureId), { method: "POST", body: { retry }, signal });
-type ThemeStreamEvent =
-  | { type: "progress"; stage: ThemeProgress; attempt: number }
-  | ({ type: "candidate" } & ThemeCandidate)
-  | { type: "complete"; result: ThemeProposal }
-  | { type: "error"; status: number; error: string; message: string };
-
-export function proposeThemeEdit(orgId: string, siteId: string, body: {
-  tokens: SiteThemeTokens; request: string; scope: ThemeEditScope; revision: number;
-  image?: ThemeReference; history?: { request: string; reply: string }[];
-}, signal: AbortSignal, onEvent: (event: Exclude<ThemeStreamEvent, { type: "complete" | "error" }>) => void) {
-  return apiRequest<ThemeProposal>(`${root(orgId, siteId)}/theme-proposals`, {
-    method: "POST", body: { ...body, inspectPreview: true }, signal, accept: "application/x-ndjson",
-  }, async response => {
-    if (!response.headers.get("content-type")?.includes("application/x-ndjson")) return response.json() as Promise<ThemeProposal>;
-    if (!response.body) throw new Error("Geo’s response was interrupted.");
-    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-    let pending = "";
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        pending += value;
-        const lines = pending.split("\n");
-        pending = lines.pop() ?? "";
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          const event = JSON.parse(line) as ThemeStreamEvent;
-          if (event.type === "complete") return event.result;
-          if (event.type === "error") throw new ApiError(event.status, event);
-          onEvent(event);
-        }
-        if (pending.length > 180_000) throw new Error("Geo’s response exceeded the design limit.");
-      }
-      throw new Error("Geo’s response was interrupted.");
-    } finally {
-      await reader.cancel().catch(() => {});
-    }
-  });
-}
-
-export const reportThemeInspection = (orgId: string, siteId: string, candidate: ThemeCandidate, reports: ThemeInspectionReport[], signal: AbortSignal) =>
+export const reportThemeInspection = (orgId: string, siteId: string, candidate: { id: string; revision: number }, reports: ThemeInspectionReport[], signal: AbortSignal) =>
   apiRequest<void>(`${root(orgId, siteId)}/theme-proposal-inspections/${encodeURIComponent(candidate.id)}`, {
     method: "POST", body: { revision: candidate.revision, reports }, signal,
   });

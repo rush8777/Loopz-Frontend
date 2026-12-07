@@ -1,4 +1,4 @@
-import { apiRequest } from "./client";
+import { ApiError, apiRequest } from "./client";
 import type { ThemeComponent, ThemeReference } from "../types/themes";
 import type { FlowAiProposal, FlowAiScope } from "../pages/experiences/flow/flowAuthoring";
 import type { SkillRegistration } from "./agentSkills";
@@ -38,12 +38,48 @@ export function proposeSurvey(orgId: string, siteId: string, id: string, revisio
   return apiRequest<{ survey: SurveyConfig }>(`${base(orgId, siteId)}/${id}/survey-proposal`, { method: "POST", body: { revision, prompt } });
 }
 
+type FlowEditResult = { conversationId: string; revision: number; markdown: string; proposal: FlowAiProposal | null; verification?: "passed" | "unavailable" };
+
+export type FlowEditEvent =
+  | { type: "progress"; detail: string }
+  | { type: "heartbeat" }
+  | { type: "candidate"; id: string; revision: number; proposal: FlowAiProposal; targets: Array<{ key: string; stepId?: string }> };
+
 export function proposeFlowEdit(
   orgId: string, siteId: string, experienceId: string,
   input: { revision: number; prompt: string; context: unknown; scope: FlowAiScope; conversationId?: string; image?: ThemeReference },
-  signal: AbortSignal,
+  signal: AbortSignal, onEvent: (event: FlowEditEvent) => void | Promise<void>,
 ) {
-  return apiRequest<{ conversationId: string; revision: number; markdown: string; proposal: FlowAiProposal | null }>(
-    `${base(orgId, siteId)}/${experienceId}/flow-ai/chat`, { method: "POST", body: input, signal },
+  return apiRequest<FlowEditResult>(
+    `${base(orgId, siteId)}/${experienceId}/flow-ai/chat`, { method: "POST", body: input, signal, accept: "application/x-ndjson" },
+    async response => {
+      if (!response.headers.get("content-type")?.includes("application/x-ndjson")) return response.json() as Promise<FlowEditResult>;
+      if (!response.body) throw new Error("Geo’s response was interrupted.");
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending = "";
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          pending += value;
+          const lines = pending.split("\n");
+          pending = lines.pop() ?? "";
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            if (line.length > 230_000) throw new Error("Geo’s response exceeded the design limit.");
+            const event = JSON.parse(line) as FlowEditEvent
+              | { type: "result"; result: FlowEditResult }
+              | { type: "error"; error: string; message: string };
+            if (event.type === "result") return event.result;
+            if (event.type === "error") throw new ApiError(event.error === "draft_conflict" ? 409 : 502, event);
+            await onEvent(event);
+          }
+          if (pending.length > 230_000) throw new Error("Geo’s response exceeded the design limit.");
+        }
+        throw new Error("Geo’s response was interrupted.");
+      } finally {
+        await reader.cancel().catch(() => {});
+      }
+    },
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { previewScript } from "../themePreviewScript";
 import type { Experience, ExperienceDefinition } from "../../../types/experiences";
 import { isGuideDefinition, isWidgetDefinition } from "../../../types/experiences";
+import type { ThemeInspectionReport } from "../../../types/themes";
 import type { FlowStep } from "./flowGraph";
 
 const frameWidth = 1040;
@@ -24,7 +25,7 @@ function validBounds(bounds: Bounds | undefined): bounds is Bounds {
     bounds.width + bounds.x <= frameWidth && bounds.height + bounds.y <= frameHeight;
 }
 
-export function previewPayload(experience: Experience, definition: ExperienceDefinition, node: FlowStep) {
+export function previewPayload(experience: Experience, definition: ExperienceDefinition, node: Pick<FlowStep, "stepId" | "target">) {
   // Other steps only provide order and branch destinations. Keep their HTML out
   // of this frame so an edit to another card does not remount the selected preview.
   let preview = definition;
@@ -43,6 +44,75 @@ export function previewPayload(experience: Experience, definition: ExperienceDef
       definition: preview, priority: 0, stepId: node.stepId },
     targetLabel: node.target?.label,
   };
+}
+
+type Measurement = Omit<ThemeInspectionReport, "widget">;
+const unavailable: Measurement = { rendered: false, inspected: false, horizontalOverflow: false, hiddenControl: false };
+
+function measureCandidate(payload: ReturnType<typeof previewPayload>, width: number, signal: AbortSignal, expectedCss?: string): Promise<Measurement> {
+  return new Promise(resolve => {
+    if (signal.aborted) { resolve(unavailable); return; }
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.cssText = `position:fixed;left:-12000px;top:0;border:0;width:${width}px;height:${frameHeight}px`;
+    const renderId = 1;
+    const finish = (result: Measurement) => {
+      window.clearTimeout(timer);
+      window.removeEventListener("message", receive);
+      signal.removeEventListener("abort", stop);
+      frame.remove();
+      resolve(result);
+    };
+    const stop = () => finish(unavailable);
+    const receive = (event: MessageEvent) => {
+      if (event.origin !== "null" || event.source !== frame.contentWindow || event.data?.renderId !== renderId) return;
+      if (event.data.type === "movcues:theme-preview-unrenderable") finish({ ...unavailable, inspected: true });
+      if (event.data.type !== "movcues:theme-preview-rendered") return;
+      const { horizontalOverflow, hiddenControl } = event.data.inspection ?? {};
+      if (typeof horizontalOverflow === "boolean" && typeof hiddenControl === "boolean") {
+        finish({ rendered: true, inspected: true, horizontalOverflow, hiddenControl });
+      }
+    };
+    const timer = window.setTimeout(stop, 4_000);
+    window.addEventListener("message", receive);
+    signal.addEventListener("abort", stop, { once: true });
+    frame.onload = () => frame.contentWindow?.postMessage({
+      type: "movcues:theme-preview", canvas: true, inspection: true, expectedCss, renderId, ...payload,
+    }, "*");
+    frame.srcdoc = frameDocument;
+    document.body.append(frame);
+  });
+}
+
+export async function inspectFlowCandidate(
+  experience: Experience, definition: ExperienceDefinition, targets: Array<{ key: string; stepId?: string }>, signal: AbortSignal,
+  presentations?: Array<{ stepId?: string; css: string }>,
+): Promise<ThemeInspectionReport[]> {
+  const reports = targets.map(({ key }) => ({ widget: key, ...unavailable }));
+  const budget = AbortSignal.any([signal, AbortSignal.timeout(4_100)]);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(targets.length, 4) }, async () => {
+    while (!budget.aborted && next < targets.length) {
+      const index = next++;
+      const { key, stepId } = targets[index];
+      const payload = previewPayload(experience, definition, { stepId });
+      const css = presentations?.find(presentation => presentation.stepId === stepId)?.css;
+      const results = await Promise.all([frameWidth, 390].map(width => measureCandidate(payload, width, budget, css)));
+      const renderFailed = results.some(result => result.inspected && !result.rendered);
+      const overflow = results.some(result => result.horizontalOverflow);
+      const hiddenControl = results.some(result => result.hiddenControl);
+      reports[index] = {
+        widget: key,
+        rendered: !renderFailed && (overflow || hiddenControl || results.every(result => result.rendered)),
+        inspected: renderFailed || overflow || hiddenControl || results.every(result => result.inspected),
+        horizontalOverflow: overflow,
+        hiddenControl,
+      };
+    }
+  }));
+  return reports;
 }
 
 export function FlowPreview({ payload, label }: { payload: string; label: string }) {

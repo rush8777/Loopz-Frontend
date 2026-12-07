@@ -19,7 +19,7 @@ function readReference(file: File): Promise<{ name: string; image: ThemeReferenc
   });
 }
 
-export type FlowProposal = { base: ExperienceDefinition; candidate: ExperienceDefinition; revision: number; summary: string };
+export type FlowProposal = { base: ExperienceDefinition; candidate: ExperienceDefinition; revision: number; summary: string; verification?: "passed" | "unavailable" };
 type Turn = { scope: string; request: string; reply?: string; attachment?: string };
 type Props = {
   definition: ExperienceDefinition;
@@ -34,7 +34,7 @@ type Props = {
   onApply: (proposal: FlowProposal) => string | null;
   undo?: () => void;
   redo?: () => void;
-  onRequest: (prompt: string, scope: FlowAiScope, conversationId: string | undefined, image: ThemeReference | undefined, signal: AbortSignal) =>
+  onRequest: (prompt: string, scope: FlowAiScope, conversationId: string | undefined, image: ThemeReference | undefined, signal: AbortSignal, onProgress: (detail: string) => void) =>
     Promise<{ conversationId: string; markdown: string; proposal?: FlowProposal }>;
 };
 
@@ -46,6 +46,7 @@ export function FlowGeo({ definition, revision, scope, scopeLabel, entireFlow, c
   const [proposal, setProposal] = useState<{ value: FlowProposal; scope: string }>();
   const [comparing, setComparing] = useState(false);
   const [working, setWorking] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const controller = useRef<AbortController | null>(null);
   const conversationIds = useRef(new Map<string, string>());
@@ -80,13 +81,14 @@ export function FlowGeo({ definition, revision, scope, scopeLabel, entireFlow, c
     const pending = new AbortController();
     controller.current = pending;
     setWorking(true);
+    setProgress("Preparing the design request…");
     setError("");
     dismiss();
     const turn = { scope: scopeKey, request: submitted, attachment: reference?.name };
     setHistory(items => [...items, turn]);
     setPrompt("");
     try {
-      const result = await onRequest(submitted, scope, conversationIds.current.get(scopeKey), reference?.image, pending.signal);
+      const result = await onRequest(submitted, scope, conversationIds.current.get(scopeKey), reference?.image, pending.signal, detail => { if (!pending.signal.aborted) setProgress(detail); });
       if (pending.signal.aborted) return;
       conversationIds.current.set(scopeKey, result.conversationId);
       setHistory(items => items.map(item => item === turn ? { ...item, reply: result.markdown } : item));
@@ -120,11 +122,14 @@ export function FlowGeo({ definition, revision, scope, scopeLabel, entireFlow, c
           {entry.reply && <p className="whitespace-pre-wrap px-1 text-muted-foreground">{entry.reply}</p>}
         </li>)}
       </ol>
-      {working && <p role="status" className="mt-3 text-sm text-muted-foreground">Geo is generating and checking the design…</p>}
+      {working && <p role="status" className="mt-3 text-sm text-muted-foreground">{progress}</p>}
       {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
       {proposal && <div className="mt-3 rounded-xl border bg-muted/40 p-3 text-sm">
         <p className="font-medium">{stale ? "The draft or selection changed. Ask Geo again." : "Design proposal"}</p>
         {!stale && <p className="mt-1 text-xs text-muted-foreground">{proposal.value.summary}</p>}
+        {!stale && proposal.value.verification && <p className="mt-1 text-xs text-muted-foreground">
+          {proposal.value.verification === "passed" ? "Desktop and mobile preview checked" : "Desktop and mobile preview verification unavailable"}
+        </p>}
         <div className="mt-2 flex flex-wrap gap-1">
           {!stale && <>
             <Button size="sm" variant="outline" aria-pressed={comparing} onClick={() => {
