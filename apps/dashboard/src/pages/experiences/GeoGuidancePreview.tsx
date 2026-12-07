@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { GeoAgentConfig, GuidancePreferences } from "../../types/geoAgent";
+import type { GeoAgentConfig, GuidanceCursorDesign, GuidancePreferences } from "../../types/geoAgent";
 import { previewScript } from "./themePreviewScript";
 
 const scriptOrigin = new URL(previewScript, window.location.href).origin;
@@ -14,10 +14,11 @@ button{border:1px solid #b9c8db;background:white;color:inherit;font:inherit;bord
 </style></head><body><div class="app"><div class="bar"></div><div class="content"><div class="side"></div><div class="main"><div class="line short"></div><div class="line"></div><button id="geo-guidance-preview-target" type="button">Create project</button></div></div></div>
 <script src="${previewScript}"></script></body></html>`;
 
-export function GeoGuidancePreview({ appearance, theme, preferences }: {
+export function GeoGuidancePreview({ appearance, theme, preferences, cursorDesign }: {
   appearance: GeoAgentConfig["appearance"];
   theme?: GeoAgentConfig["themeSnapshot"];
   preferences: GuidancePreferences;
+  cursorDesign?: GuidanceCursorDesign;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const generation = useRef(0);
@@ -39,14 +40,14 @@ export function GeoGuidancePreview({ appearance, theme, preferences }: {
     window.addEventListener("message", ready);
     frame.current?.contentWindow?.postMessage({
       type: "movcues:guidance-preview", renderId, touch: showTouch,
-      presentation: { appearance: { name, brandColor, theme: colorMode }, theme, preferences,
+      presentation: { appearance: { name, brandColor, theme: colorMode }, theme, preferences, cursorDesign,
         label: "Create project", instruction: "Select Create project to start setting up your workspace." },
     }, "*");
     return () => {
       clearTimeout(timeout);
       window.removeEventListener("message", ready);
     };
-  }, [loaded, name, brandColor, colorMode, theme, preferences, showTouch]);
+  }, [loaded, name, brandColor, colorMode, theme, preferences, cursorDesign, showTouch]);
 
   return <div className="grid gap-2">
     <label className="flex items-center justify-between gap-2 text-sm">Preview device

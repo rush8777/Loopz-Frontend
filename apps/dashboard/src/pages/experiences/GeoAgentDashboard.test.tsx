@@ -266,12 +266,12 @@ it("keeps interactive guidance opt-in and saves the chosen chat behavior with th
     ...draft, draftVersion: { ...draft.draftVersion!, definition: input.definition, revision: 2 },
   }));
   render(page(geoAgentPages.find(item => item.id === "skills")!.path));
-  const enable = await screen.findByRole("checkbox", { name: "Allow visitors to launch guides" });
+  const enable = await screen.findByRole("switch", { name: "Allow visitors to launch guides" });
   expect(enable).not.toBeChecked();
   fireEvent.click(enable);
   fireEvent.click(screen.getByRole("link", { name: "Settings" }));
-  fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
-  const collapse = screen.getByRole("checkbox", { name: "Collapse chat when guidance starts" });
+  fireEvent.click(screen.getByRole("button", { name: "Guidance" }));
+  const collapse = screen.getByRole("switch", { name: "Collapse chat when guidance starts" });
   expect(collapse).toBeChecked();
   fireEvent.click(collapse);
   const save = screen.getByRole("button", { name: "Save draft" });
@@ -290,12 +290,12 @@ it("saves dynamic presentation settings without opting into prerecorded guides",
     ...draft, draftVersion: { ...draft.draftVersion!, definition: input.definition, revision: 2 },
   }));
   render(page(geoAgentPages.find(item => item.id === "settings")!.path));
-  fireEvent.click(await screen.findByRole("button", { name: "Advanced" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Guidance" }));
   const style = screen.getByLabelText("Presentation style");
   expect(style).toHaveValue("highlight");
   fireEvent.change(style, { target: { value: "anchored" } });
   expect(screen.queryByRole("slider")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Enable backdrop" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Enable backdrop" }));
   fireEvent.change(screen.getByRole("slider"), { target: { value: "61" } });
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(api.update).toHaveBeenCalledWith("org", "site-a", "a", {
@@ -304,5 +304,28 @@ it("saves dynamic presentation settings without opting into prerecorded guides",
     }) }),
   }));
   fireEvent.click(screen.getByRole("link", { name: "Skills" }));
-  expect(await screen.findByRole("checkbox", { name: "Allow visitors to launch guides" })).not.toBeChecked();
+  expect(await screen.findByRole("switch", { name: "Allow visitors to launch guides" })).not.toBeChecked();
+});
+
+it("selects and saves an existing published Cursor Follower version from Guidance", async () => {
+  const draft = agent("a", "Billing assistant");
+  const cursor = { ...agent("cursor", "Branded cursor", "site-a", "paused"), widgetType: "cursor_follow" };
+  api.list.mockImplementation(async (_org, _site, _kind, widgetType) => ({
+    experiences: widgetType === "cursor_follow" ? [cursor] : [draft],
+  }));
+  api.update.mockImplementation(async (_org, _site, _id, input) => ({
+    ...draft, draftVersion: { ...draft.draftVersion!, definition: input.definition, revision: 2 },
+  }));
+  render(page("/experiences/geo-agents/settings?tab=guidance"));
+  fireEvent.change(await screen.findByLabelText("Presentation style"), { target: { value: "cursor_follow" } });
+  const picker = await screen.findByLabelText("Cursor Follower design");
+  expect(picker).toHaveValue("");
+  await within(picker).findByRole("option", { name: "Branded cursor" });
+  fireEvent.change(picker, { target: { value: cursor.publishedVersion!.id } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(api.update).toHaveBeenCalledWith("org", "site-a", "a", {
+    revision: 1, definition: expect.objectContaining({ geoAgent: expect.objectContaining({
+      guidancePresentation: expect.objectContaining({ mode: "cursor_follow", cursorVersionId: cursor.publishedVersion!.id }),
+    }) }),
+  }));
 });

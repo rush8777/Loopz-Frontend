@@ -1,8 +1,9 @@
 import type { SiteThemeTokens } from "./themes";
-import type { ExperienceTargeting } from "./experiences";
+import type { ExperienceBehavior, ExperienceDesign, ExperienceTargeting, WidgetBuilderState } from "./experiences";
 
 export interface GuidancePreferences {
   mode: "highlight" | "cursor_follow" | "anchored";
+  cursorVersionId?: string;
   autoScroll: boolean;
   outline: boolean;
   backdrop: { enabled: boolean; opacity: number };
@@ -28,7 +29,12 @@ export interface GeoAgentConfig {
   fallback: string;
   identityPublicKey?: string;
 }
-export interface GeoAgentDefinition { geoAgent: GeoAgentConfig; targeting: ExperienceTargeting }
+export interface GuidanceCursorDesign {
+  design: ExperienceDesign;
+  builder?: WidgetBuilderState;
+  cursorOffset?: ExperienceBehavior["cursorOffset"];
+}
+export interface GeoAgentDefinition { geoAgent: GeoAgentConfig; targeting: ExperienceTargeting; guidanceCursor?: GuidanceCursorDesign }
 export interface GeoAgentCitation { documentId: string; title: string; url: string | null }
 export interface GeoAgentMetrics {
   conversations: number; visitors: number; messages: number; responses: number; failed: number;

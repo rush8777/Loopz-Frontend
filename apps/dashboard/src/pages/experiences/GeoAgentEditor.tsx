@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ErrorNotice, Metric, MetricGrid } from "@/components/PageSurface";
 import { AudienceTargeting } from "@/components/experiences/AudienceTargeting";
 import type { Segment } from "@/types/api";
-import type { Experience } from "@/types/experiences";
+import { isWidgetDefinition, type Experience } from "@/types/experiences";
 import type { GuidancePreferences, GeoAgentConfig, GeoAgentDefinition, GeoAgentPreviewResult } from "@/types/geoAgent";
 import { geoAgentPages, geoAgentSettingsTab, type GeoAgentSection } from "@/lib/geoAgentNavigation";
 import { GeoAgentOverview } from "./GeoAgentOverview";
@@ -28,6 +28,7 @@ const selectClass = "h-9 w-full rounded-md border border-input bg-background px-
 const errors: Record<string, string> = {
   invalid_geo_agent_sources: "Each selected source must be enabled and available to visitors before publishing.",
   geo_agent_verified_identity_required: "Add your Ed25519 public key to use segment targeting.",
+  invalid_geo_guidance_cursor: "Choose a published Cursor Follower with one description block and a layout under 64 KB.",
   invalid_geo_agent_skills: "Remove unavailable skills from the widget before saving.",
   preview_visitor_context_required: "Enter a full URL for the visitor simulation.",
   invalid_visitor_identity: "The signed visitor identity could not be verified.",
@@ -81,6 +82,8 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const setSettingsTab = (tab: "chat" | "launcher" | "guidance" | "advanced") => setSearchParams(current => { const next = new URLSearchParams(current); next.set("tab", tab); return next; });
   const [sources, setSources] = useState<KnowledgeSource[] | null>(null);
   const [savedThemes, setSavedThemes] = useState<SavedTheme[]>([]);
+  const [cursorWidgets, setCursorWidgets] = useState<Experience[] | null>(null);
+  const [cursorError, setCursorError] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,6 +106,19 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const guidance = config.guidance ?? { enabled: false, collapseOnStart: !config.guidancePresentation, reopenOnEnd: true };
   const theme = config.themeSnapshot;
   const presentation = config.guidancePresentation ?? legacyPresentation;
+  const cursorVersion = cursorWidgets?.find(widget => widget.publishedVersion?.id === presentation.cursorVersionId)?.publishedVersion;
+  const publishedCursor = cursorVersion?.definition;
+  const savedCursor = saved.draftVersion && "geoAgent" in saved.draftVersion.definition ? saved.draftVersion.definition : undefined;
+  const previewCursor = useMemo(() => {
+    if (!presentation.cursorVersionId || presentation.mode !== "cursor_follow") return undefined;
+    if (savedCursor?.geoAgent.guidancePresentation?.cursorVersionId === presentation.cursorVersionId && savedCursor.guidanceCursor) {
+      return savedCursor.guidanceCursor;
+    }
+    if (publishedCursor && isWidgetDefinition(publishedCursor)) return {
+      design: publishedCursor.design, builder: publishedCursor.builder, cursorOffset: publishedCursor.behavior.cursorOffset,
+    };
+    return undefined;
+  }, [presentation.cursorVersionId, presentation.mode, savedCursor, publishedCursor]);
   const chatStyle = theme?.components?.geo_agent;
   const dirty = JSON.stringify(saved.draftVersion?.definition) !== JSON.stringify(definition);
   const identityNeeded = targeting.audience.type !== "all";
@@ -176,6 +192,17 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
     if (section !== "settings" || settingsTab !== "chat" || !editable) return;
     let current = true;
     void listSavedThemes(orgId, siteId).then(result => { if (current) setSavedThemes(result.presets); }).catch(() => {});
+    return () => { current = false; };
+  }, [section, settingsTab, editable, orgId, siteId]);
+
+  useEffect(() => {
+    if (section !== "settings" || settingsTab !== "guidance" || !editable) return;
+    let current = true;
+    setCursorWidgets(null);
+    setCursorError(false);
+    void experiences.listExperiences(orgId, siteId, "widget", "cursor_follow").then(result => {
+      if (current) setCursorWidgets(result.experiences.filter(widget => widget.publishedVersion && widget.status !== "archived"));
+    }).catch(() => { if (current) setCursorError(true); });
     return () => { current = false; };
   }, [section, settingsTab, editable, orgId, siteId]);
 
@@ -343,7 +370,19 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
               <option value="anchored">Anchored instruction</option>
             </select>
           </Label>
-          <GeoGuidancePreview appearance={appearance} theme={theme} preferences={presentation} />
+          {presentation.mode === "cursor_follow" && <div className="grid gap-1.5">
+            <Label className="flex flex-wrap items-center justify-between gap-3">Cursor Follower design
+              <select className="h-9 w-48 rounded-md border border-input bg-background px-2 text-sm" value={presentation.cursorVersionId ?? ""}
+                onChange={event => changeConfig({ guidancePresentation: { ...presentation, cursorVersionId: event.target.value || undefined } })}>
+                <option value="">Default Cursor Follower</option>
+                {presentation.cursorVersionId && !cursorVersion && <option value={presentation.cursorVersionId}>Previously selected version</option>}
+                {cursorWidgets?.map(widget => <option key={widget.id} value={widget.publishedVersion!.id}>{widget.name}</option>)}
+              </select>
+            </Label>
+            {cursorError && <p className="text-sm text-destructive" role="status">Cursor Follower designs couldn’t load.</p>}
+            <p className="text-sm text-muted-foreground">Geo uses the selected published version’s appearance. Its standalone delivery settings are separate.</p>
+          </div>}
+          <GeoGuidancePreview appearance={appearance} theme={theme} preferences={presentation} cursorDesign={previewCursor} />
           <h3 className="border-t pt-4 text-sm font-semibold">Target behaviour</h3>
           <label className="flex items-center justify-between gap-3 text-sm">Automatically scroll to target<Switch checked={presentation.autoScroll}
             onCheckedChange={value => changeConfig({ guidancePresentation: { ...presentation, autoScroll: value } })} /></label>
