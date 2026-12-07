@@ -4,6 +4,7 @@ import type { ExperienceBehavior, ExperienceDesign, ExperienceTargeting, WidgetB
 export interface GuidancePreferences {
   mode: "highlight" | "cursor_follow" | "anchored";
   cursorVersionId?: string;
+  cursorVersionRevision?: number;
   autoScroll: boolean;
   outline: boolean;
   backdrop: { enabled: boolean; opacity: number };

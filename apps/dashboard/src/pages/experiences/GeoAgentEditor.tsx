@@ -28,7 +28,9 @@ const selectClass = "h-9 w-full rounded-md border border-input bg-background px-
 const errors: Record<string, string> = {
   invalid_geo_agent_sources: "Each selected source must be enabled and available to visitors before publishing.",
   geo_agent_verified_identity_required: "Add your Ed25519 public key to use segment targeting.",
-  invalid_geo_guidance_cursor: "Choose a published Cursor Follower with one description block and a layout under 64 KB.",
+  invalid_geo_guidance_cursor: "This Cursor Follower is no longer available. Choose another design.",
+  invalid_geo_guidance_layout: "This Cursor Follower contains an invalid layout. Open the widget editor and save the design again.",
+  geo_guidance_cursor_changed: "The Cursor Follower changed while you were editing. Reopen Guidance and select its latest saved design.",
   invalid_geo_agent_skills: "Remove unavailable skills from the widget before saving.",
   preview_visitor_context_required: "Enter a full URL for the visitor simulation.",
   invalid_visitor_identity: "The signed visitor identity could not be verified.",
@@ -106,19 +108,32 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const guidance = config.guidance ?? { enabled: false, collapseOnStart: !config.guidancePresentation, reopenOnEnd: true };
   const theme = config.themeSnapshot;
   const presentation = config.guidancePresentation ?? legacyPresentation;
-  const cursorVersion = cursorWidgets?.find(widget => widget.publishedVersion?.id === presentation.cursorVersionId)?.publishedVersion;
-  const publishedCursor = cursorVersion?.definition;
+  const cursorOptions = useMemo(() => (cursorWidgets ?? []).flatMap(widget => [
+    ...(widget.publishedVersion ? [{
+      key: widget.publishedVersion.id, label: widget.name, version: widget.publishedVersion, revision: undefined,
+    }] : []),
+    ...(widget.draftVersion ? [{
+      key: `${widget.draftVersion.id}:${widget.draftVersion.revision}`,
+      label: widget.publishedVersion ? `${widget.name} · Saved draft` : widget.name,
+      version: widget.draftVersion, revision: widget.draftVersion.revision,
+    }] : []),
+  ]), [cursorWidgets]);
+  const { cursorVersionId, cursorVersionRevision } = presentation;
+  const cursorKey = cursorVersionId && cursorVersionRevision !== undefined ? `${cursorVersionId}:${cursorVersionRevision}` : cursorVersionId ?? "";
+  const cursorOption = cursorOptions.find(option => option.key === cursorKey);
+  const selectedCursor = cursorOption?.version.definition;
   const savedCursor = saved.draftVersion && "geoAgent" in saved.draftVersion.definition ? saved.draftVersion.definition : undefined;
   const previewCursor = useMemo(() => {
-    if (!presentation.cursorVersionId || presentation.mode !== "cursor_follow") return undefined;
-    if (savedCursor?.geoAgent.guidancePresentation?.cursorVersionId === presentation.cursorVersionId && savedCursor.guidanceCursor) {
+    if (!cursorVersionId || presentation.mode !== "cursor_follow") return undefined;
+    const previous = savedCursor?.geoAgent.guidancePresentation;
+    if (previous?.cursorVersionId === cursorVersionId && previous.cursorVersionRevision === cursorVersionRevision && savedCursor?.guidanceCursor) {
       return savedCursor.guidanceCursor;
     }
-    if (publishedCursor && isWidgetDefinition(publishedCursor)) return {
-      design: publishedCursor.design, builder: publishedCursor.builder, cursorOffset: publishedCursor.behavior.cursorOffset,
+    if (selectedCursor && isWidgetDefinition(selectedCursor)) return {
+      design: selectedCursor.design, builder: selectedCursor.builder, cursorOffset: selectedCursor.behavior.cursorOffset,
     };
     return undefined;
-  }, [presentation.cursorVersionId, presentation.mode, savedCursor, publishedCursor]);
+  }, [cursorVersionId, cursorVersionRevision, presentation.mode, savedCursor, selectedCursor]);
   const chatStyle = theme?.components?.geo_agent;
   const dirty = JSON.stringify(saved.draftVersion?.definition) !== JSON.stringify(definition);
   const identityNeeded = targeting.audience.type !== "all";
@@ -201,7 +216,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
     setCursorWidgets(null);
     setCursorError(false);
     void experiences.listExperiences(orgId, siteId, "widget", "cursor_follow").then(result => {
-      if (current) setCursorWidgets(result.experiences.filter(widget => widget.publishedVersion && widget.status !== "archived"));
+      if (current) setCursorWidgets(result.experiences.filter(widget => widget.status !== "archived"));
     }).catch(() => { if (current) setCursorError(true); });
     return () => { current = false; };
   }, [section, settingsTab, editable, orgId, siteId]);
@@ -372,15 +387,18 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
           </Label>
           {presentation.mode === "cursor_follow" && <div className="grid gap-1.5">
             <Label className="flex flex-wrap items-center justify-between gap-3">Cursor Follower design
-              <select className="h-9 w-48 rounded-md border border-input bg-background px-2 text-sm" value={presentation.cursorVersionId ?? ""}
-                onChange={event => changeConfig({ guidancePresentation: { ...presentation, cursorVersionId: event.target.value || undefined } })}>
+              <select className="h-9 w-48 rounded-md border border-input bg-background px-2 text-sm" value={cursorKey}
+                onChange={event => {
+                  const option = cursorOptions.find(item => item.key === event.target.value);
+                  changeConfig({ guidancePresentation: { ...presentation, cursorVersionId: option?.version.id, cursorVersionRevision: option?.revision } });
+                }}>
                 <option value="">Default Cursor Follower</option>
-                {presentation.cursorVersionId && !cursorVersion && <option value={presentation.cursorVersionId}>Previously selected version</option>}
-                {cursorWidgets?.map(widget => <option key={widget.id} value={widget.publishedVersion!.id}>{widget.name}</option>)}
+                {cursorKey && !cursorOption && <option value={cursorKey}>Previously selected version</option>}
+                {cursorOptions.map(option => <option key={option.key} value={option.key}>{option.label}</option>)}
               </select>
             </Label>
             {cursorError && <p className="text-sm text-destructive" role="status">Cursor Follower designs couldn’t load.</p>}
-            <p className="text-sm text-muted-foreground">Geo uses the selected published version’s appearance. Its standalone delivery settings are separate.</p>
+            <p className="text-sm text-muted-foreground">Geo uses the saved design. Choosing it here doesn’t publish the standalone widget.</p>
           </div>}
           <GeoGuidancePreview appearance={appearance} theme={theme} preferences={presentation} cursorDesign={previewCursor} />
           <h3 className="border-t pt-4 text-sm font-semibold">Target behaviour</h3>

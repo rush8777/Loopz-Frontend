@@ -307,9 +307,9 @@ it("saves dynamic presentation settings without opting into prerecorded guides",
   expect(await screen.findByRole("switch", { name: "Allow visitors to launch guides" })).not.toBeChecked();
 });
 
-it("selects and saves an existing published Cursor Follower version from Guidance", async () => {
+it.each(["draft", "paused"] as const)("selects and saves a Cursor Follower with status %s from Guidance", async status => {
   const draft = agent("a", "Billing assistant");
-  const cursor = { ...agent("cursor", "Branded cursor", "site-a", "paused"), widgetType: "cursor_follow" };
+  const cursor = { ...agent("cursor", "Branded cursor", "site-a", status), widgetType: "cursor_follow" };
   api.list.mockImplementation(async (_org, _site, _kind, widgetType) => ({
     experiences: widgetType === "cursor_follow" ? [cursor] : [draft],
   }));
@@ -321,11 +321,13 @@ it("selects and saves an existing published Cursor Follower version from Guidanc
   const picker = await screen.findByLabelText("Cursor Follower design");
   expect(picker).toHaveValue("");
   await within(picker).findByRole("option", { name: "Branded cursor" });
-  fireEvent.change(picker, { target: { value: cursor.publishedVersion!.id } });
+  const version = cursor.publishedVersion ?? cursor.draftVersion!;
+  const revision = cursor.publishedVersion ? undefined : version.revision;
+  fireEvent.change(picker, { target: { value: revision === undefined ? version.id : `${version.id}:${revision}` } });
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(api.update).toHaveBeenCalledWith("org", "site-a", "a", {
     revision: 1, definition: expect.objectContaining({ geoAgent: expect.objectContaining({
-      guidancePresentation: expect.objectContaining({ mode: "cursor_follow", cursorVersionId: cursor.publishedVersion!.id }),
+      guidancePresentation: expect.objectContaining({ mode: "cursor_follow", cursorVersionId: version.id, cursorVersionRevision: revision }),
     }) }),
   }));
 });
