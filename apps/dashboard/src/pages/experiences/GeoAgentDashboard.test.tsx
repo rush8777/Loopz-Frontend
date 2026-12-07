@@ -8,7 +8,7 @@ import { GeoAgentDashboard } from "./GeoAgentDashboard";
 import { geoAgentPages, geoAgentLegacyPaths } from "@/lib/geoAgentNavigation";
 
 const api = vi.hoisted(() => ({
-  list: vi.fn(), create: vi.fn(), update: vi.fn(), publish: vi.fn(), pause: vi.fn(), segments: vi.fn(), sources: vi.fn(), skills: vi.fn(), metrics: vi.fn(), preview: vi.fn(),
+  list: vi.fn(), create: vi.fn(), update: vi.fn(), publish: vi.fn(), pause: vi.fn(), segments: vi.fn(), sources: vi.fn(), skills: vi.fn(), metrics: vi.fn(), preview: vi.fn(), interfacePages: vi.fn(),
 }));
 const workspace = vi.hoisted(() => ({ orgId: "org", siteId: "site-a", role: "OWNER" }));
 
@@ -16,6 +16,9 @@ vi.mock("@/auth/WorkspaceContext", () => ({ useWorkspace: () => ({
   currentOrg: { orgId: workspace.orgId, role: workspace.role }, currentSite: { id: workspace.siteId, name: workspace.siteId },
 }) }));
 vi.mock("@/api/experiences", () => ({ listExperiences: api.list, createExperience: api.create, updateExperience: api.update, publishExperience: api.publish, pauseExperience: api.pause }));
+vi.mock("@/api/interfaceKnowledge", async importOriginal => ({
+  ...await importOriginal<typeof import("@/api/interfaceKnowledge")>(), interfaceKnowledgeApi: () => ({ list: api.interfacePages }),
+}));
 vi.mock("@/api/pages", () => ({ listPages: async () => ({ pages: [] }) }));
 vi.mock("@/api/segments", () => ({ listSegments: api.segments }));
 vi.mock("@/api/knowledge", () => ({ knowledgeApi: () => ({ list: api.sources }) }));
@@ -53,6 +56,7 @@ beforeEach(() => {
   api.sources.mockResolvedValue([]);
   api.skills.mockResolvedValue({ skills: [] });
   api.metrics.mockResolvedValue(null);
+  api.interfacePages.mockResolvedValue([]);
 });
 
 it("sets up the first agent once, then opens its editor in place", async () => {
@@ -330,4 +334,40 @@ it.each(["draft", "paused"] as const)("selects and saves a Cursor Follower with 
       guidancePresentation: expect.objectContaining({ mode: "cursor_follow", cursorVersionId: version.id, cursorVersionRevision: revision }),
     }) }),
   }));
+});
+
+it("enables chat and targets a registered page from Launcher settings", async () => {
+  const draft = agent("agent", "Billing assistant");
+  const definition = draft.draftVersion!.definition as GeoAgentDefinition;
+  definition.geoAgent.enabled = false;
+  definition.geoAgent.showLauncher = true;
+  api.list.mockResolvedValue({ experiences: [draft] });
+  api.interfacePages.mockResolvedValue([
+    { id: "billing", name: "Billing", launchUrl: "https://example.test/app/billing", route: "/app/billing", archived: false },
+    { id: "archived", name: "Archived", launchUrl: "https://example.test/archive", route: "/archive", archived: true },
+  ]);
+  api.update.mockResolvedValue(draft);
+
+  render(page(geoAgentPages[1].path + "?tab=launcher"));
+  const enabled = await screen.findByRole("switch", { name: "Enable chat" });
+  expect(enabled).not.toBeChecked();
+  fireEvent.click(enabled);
+  expect(enabled).toBeChecked();
+
+  await screen.findByRole("option", { name: "Billing (/app/billing)" });
+  expect(screen.queryByRole("option", { name: "Archived (/archive)" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Product page"), { target: { value: "interface:billing" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(api.update).toHaveBeenCalledWith("org", "site-a", "agent", expect.objectContaining({
+    definition: expect.objectContaining({
+      geoAgent: expect.objectContaining({ enabled: true, showLauncher: true }),
+      targeting: expect.objectContaining({
+        pageRules: expect.arrayContaining([
+          expect.objectContaining({ kind: "include", operator: "equals", value: "/app/billing" }),
+          expect.objectContaining({ kind: "include", operator: "starts_with", value: "/app/billing?" }),
+          expect.objectContaining({ kind: "include", operator: "starts_with", value: "/app/billing#" }),
+        ]),
+      }),
+    }),
+  })));
 });

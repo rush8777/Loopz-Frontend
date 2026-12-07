@@ -351,20 +351,21 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         </div>
       </fieldset>}
       {section === "settings" && settingsTab === "launcher" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
-        <div><h2 className="text-base font-semibold">Launcher and targeting</h2><p className="mt-1 text-sm text-muted-foreground">Choose where Geo appears and who can open it.</p></div>
+        <div><h2 className="text-base font-semibold">Launcher and targeting</h2><p className="mt-1 text-sm text-muted-foreground">Enable chat, choose the product page, then publish to make it available.</p></div>
         {dashboard?.segmentError && <ErrorNotice>Couldn’t load saved segments. Reload to try again.</ErrorNotice>}
-        <label className="flex items-center gap-2 text-sm"><Switch checked={config.showLauncher} onCheckedChange={value => changeConfig({ showLauncher: value })} />Show launcher</label>
+        <label className="flex items-center justify-between gap-3 text-sm font-medium">Enable chat
+          <Switch checked={launcherVisible} onCheckedChange={value => changeConfig({ enabled: value, showLauncher: value })} />
+        </label>
+        <GeoAgentPageTargeting orgId={orgId} siteId={siteId} rules={targeting.pageRules} onChange={pageRules => changeTargeting({ pageRules })} editable={editable && !busy} />
           <Label className="grid gap-1.5">Launcher style<select className={selectClass} value={appearance.launcher} onChange={event => changeAppearance({ launcher: event.target.value as typeof appearance.launcher })}><option value="icon">Icon</option><option value="label">Icon + text</option></select></Label>
           <Label className="grid gap-1.5">Launcher position<select className={selectClass} value={appearance.position} onChange={event => changeAppearance({ position: event.target.value as typeof appearance.position })}><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></Label>
         {appearance.launcher === "label" && <Label className="grid gap-1.5">Launcher label<Input value={appearance.launcherLabel} maxLength={35} onChange={event => changeAppearance({ launcherLabel: event.target.value })} /></Label>}
 
-        <GeoAgentPageTargeting orgId={orgId} siteId={siteId} rules={targeting.pageRules} onChange={pageRules => changeTargeting({ pageRules })} editable={editable && !busy} />
         <AudienceTargeting audience={targeting.audience} segments={segments} onChange={audience => changeTargeting({ audience })} />
         {identityNeeded && !config.identityPublicKey && <p className="text-sm text-muted-foreground">Verified audiences require a visitor identity public key. <Button variant="ghost" type="button" onClick={() => setSettingsTab("advanced")}>Open advanced settings</Button></p>}
       </fieldset>}
       {section === "settings" && settingsTab === "advanced" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
-        <div><h2 className="text-base font-semibold">Advanced settings</h2><p className="mt-1 text-sm text-muted-foreground">Manage availability, conversation history and verified visitor identity.</p></div>
-        <label className="flex items-center justify-between gap-3 text-sm">Enable Geo Agent<Switch checked={config.enabled} onCheckedChange={value => changeConfig({ enabled: value })} /></label>
+        <div><h2 className="text-base font-semibold">Advanced settings</h2><p className="mt-1 text-sm text-muted-foreground">Manage conversation history and verified visitor identity.</p></div>
         <Label className="grid gap-1.5">Remember conversation<select aria-describedby="geo-conversation-persistence" className={selectClass} value={config.persistence} onChange={event => changeConfig({ persistence: event.target.value as GeoAgentConfig["persistence"] })}><option value="tab">Across pages in this tab</option><option value="page">On this page only</option></select></Label>
         <p id="geo-conversation-persistence" className="-mt-3 text-sm text-muted-foreground">
           {config.persistence === "tab"
@@ -455,6 +456,8 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
                 onClick={() => { setQuestion(suggestion); previewInput.current?.focus(); }}>{suggestion}</button>)}</div>}
               {preview && <div className="mt-3 space-y-2 text-sm leading-relaxed">
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{preview.message}</p>
+                {preview.reasoning?.fallbackReason === "configuration" &&
+                  <p className="mt-2 text-sm text-muted-foreground">Check that AI is enabled on the backend and the configured provider and model are valid.</p>}
                 {preview.citations.map(citation => <div key={citation.documentId}>{citation.url ? <a className="text-xs underline" href={citation.url} target="_blank" rel="noreferrer">{citation.title}</a> : <span className="text-xs">{citation.title}</span>}</div>)}
                 <SkillPreviewDiagnostics result={preview} />
               </div>}

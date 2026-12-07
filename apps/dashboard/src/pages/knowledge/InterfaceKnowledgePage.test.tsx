@@ -37,17 +37,22 @@ it("prefills and submits the selected tagged page without typing a URL", async (
   await waitFor(() => expect(create).toHaveBeenCalledWith({ name: "Dashboard", url, route, description: "", mode: "curated" }));
 });
 
-it("saves changed interface details before explicitly approving the returned revision", async () => {
+it("enables a disabled interface, saving and approving its draft first", async () => {
   const draft = { schemaVersion: 1 as const, description: "", mode: "curated" as const, liveEnabled: false, audience: "all" as const, staleDays: 30, skillIds: [], elements: [] };
-  const page = { id: "p", name: "Projects", route: "/projects", launchUrl: "https://example.com/projects", version: 1, enabled: true, archived: false, revision: null, lastScannedAt: null, status: "draft", mode: "curated", liveEnabled: false, elementCount: 0, skillCount: 0, active: null, draft };
-  const update = vi.fn().mockImplementation(async (_id, body) => ({ ...page, version: 2, draft: body.draft }));
-  const approve = vi.fn().mockImplementation(async (_id, version) => ({ ...page, version: version + 1, active: { ...draft, description: "Project management" }, draft: { ...draft, description: "Project management" }, revision: "approved", status: "ready" }));
+  const page = { id: "p", name: "Projects", route: "/projects", launchUrl: "https://example.com/projects", version: 1, enabled: false, archived: false, revision: null, lastScannedAt: null, status: "draft", mode: "curated", liveEnabled: false, elementCount: 0, skillCount: 0, active: null, draft };
+  const edited = { ...draft, description: "Project management" };
+  const approved = { ...page, version: 3, active: edited, draft: edited, revision: "approved" };
+  const update = vi.fn().mockResolvedValueOnce({ ...page, version: 2, draft: edited })
+    .mockResolvedValueOnce({ ...approved, version: 4, enabled: true, status: "ready" });
+  const approve = vi.fn().mockResolvedValue(approved);
   vi.mocked(interfaceKnowledgeApi).mockReturnValue({ load: vi.fn().mockResolvedValue(page), list: vi.fn().mockResolvedValue([]), update, approve } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
   vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "ADMIN" }, currentSite: { id: "site" } } as never);
   render(<MemoryRouter initialEntries={["/knowledge/interface/p?tab=details"]}><Routes><Route path="/knowledge/interface/:pageId" element={<InterfaceKnowledgePage />} /></Routes></MemoryRouter>);
   fireEvent.change(await screen.findByLabelText("Description"), { target: { value: "Project management" } });
-  fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Enable interface for Geo" }));
   await waitFor(() => expect(update).toHaveBeenCalledWith("p", { version: 1, draft: { ...draft, description: "Project management" } }));
   await waitFor(() => expect(approve).toHaveBeenCalledExactlyOnceWith("p", 2));
-  expect(await screen.findByText("Changes approved.")).toBeInTheDocument();
+  await waitFor(() => expect(update).toHaveBeenLastCalledWith("p", { version: 3, enabled: true }));
+  expect(await screen.findByText("Geo can use this page’s approved interface.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Chat availability" })).toHaveAttribute("href", "/experiences/geo-agents/settings?tab=launcher");
 });
