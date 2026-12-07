@@ -255,3 +255,25 @@
   .flow-card, .flow-preview iframe, .flow-inspector { transition: none; animation: none; }
   .experience-flow[data-arranging="true"] .react-flow__node { transition: none; }
 }
+
+.flow-workspace {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.flow-geo-panel {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  max-width: 45%;
+  border-right: 1px solid var(--border);
+  background: var(--background);
+}
+.flow-geo-panel[hidden] { display: none; }
+.flow-geo-resize { width: 5rem; margin: 0 1rem .45rem auto; }
+@media (max-width: 650px) {
+  .flow-workspace { flex-direction: column; }
+  .flow-geo-panel { width: 100% !important; max-width: none; max-height: 46dvh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .flow-geo-resize { display: none; }
+}

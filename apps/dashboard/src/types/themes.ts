@@ -32,7 +32,7 @@ export type ThemeComponent = "modal" | "anchored_card" | "survey" | "checklist" 
 export type ThemePresetId = "minimal" | "modern" | "soft" | "dark";
 export type ThemeSelection = { source: "preset"; preset: ThemePresetId } | { source: "saved"; presetId: string };
 export type SavedTheme = { id: string; name: string; tokens: SiteThemeTokens; updatedAt: string; sourceCaptureId?: string | null; sourceDesign?: ImportedDesign | null };
-export type ThemePreview = { id: ThemeComponent; stepId?: string; definition: unknown; kind: "guide" | "checklist" | "widget"; widgetType: string | null };
+export type ThemePreview = { id: ThemeComponent; stepId?: string; definition: unknown; kind: "guide" | "checklist" | "widget"; widgetType: string | null; templateName?: string; customDefault?: boolean };
 export type ThemeCaptureStatus = "pending" | "received" | "expired" | "origin_mismatch";
 export interface ThemeCapture { id: string; status: ThemeCaptureStatus; expiresAt: string; receivedAt: string | null; errorCode: string | null }
 export interface SiteThemeResponse {

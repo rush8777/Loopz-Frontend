@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 
 const previewModes = new Map([
   ['sdk-theme-preview.min.js', 'theme-preview-minify'],
+  ['sdk-flow-authoring.min.js', 'flow-authoring-minify'],
   ['sdk-surveys.min.js', 'surveys-minify'],
 ])
 const previewDirectory = process.env.MOVCUES_SDK_PREVIEW_DIR

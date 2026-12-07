@@ -51,6 +51,8 @@ export function CreateExperienceModal({ kind, widgetType: fixedExperienceWidgetT
         if (!current) return;
         setCaptureEnabled(catalog.guidedCaptureEnabled === true);
         setTemplates(catalog.templates);
+        const defaultTemplate = catalog.templates.find(item => item.defaultComponent);
+        if (defaultTemplate) setTemplate(current => current === "blank" ? defaultTemplate.id : current);
         setSavedThemes(catalog.savedThemes ?? []);
         if (catalog.hasSiteTheme) setThemeSource("site");
         setPages(pageResult.pages); setHasSiteTheme(catalog.hasSiteTheme); setSiteThemeColors(catalog.siteThemeColors ?? null);
@@ -107,7 +109,7 @@ export function CreateExperienceModal({ kind, widgetType: fixedExperienceWidgetT
     </Label>}
     {builderMode === "onsite" && templates.length > 0 && <Label className="grid gap-1.5 text-[13px]">Template
       <select className="h-9 rounded-md border bg-input px-3 text-sm" value={template} onChange={event => setTemplate(event.target.value)}>
-        <option value="blank">{guidedCapture ? "Automatic by step" : "Blank"}</option>{templates.filter(item => !guidedCapture || item.id === "guide-feature-discovery").map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        <option value="blank">{guidedCapture ? "Automatic by step" : "Blank"}</option>{templates.filter(item => !guidedCapture || item.id === "guide-feature-discovery").map(item => <option key={item.id} value={item.id}>{item.name}{item.defaultComponent ? " (default)" : ""}</option>)}
       </select>
     </Label>}
     {!guidedCapture && kind === "guide" && builderMode === "onsite" && template === "blank" && <Label className="grid gap-1.5 text-[13px]">First step<select aria-label="First step" className="h-9 w-full rounded-md border bg-input px-3 text-sm" value={guidePattern} onChange={event => setGuidePattern(event.target.value as typeof guidePattern)}><option value="anchored_card">Anchored card</option><option value="modal">Modal</option></select></Label>}

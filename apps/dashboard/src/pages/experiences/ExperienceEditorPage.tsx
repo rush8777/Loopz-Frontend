@@ -73,6 +73,9 @@ import { SaveExperienceTemplate } from "./SaveExperienceTemplate";
 import { AnchoredCardBehaviorEditor, BackdropBehaviorEditor } from "./ExperienceBehaviorFields";
 import { createSurveyQuestion } from "../../components/experiences/surveyQuestions";
 import { guideStepPage } from "./flow/flowGraph";
+import { loadFlowAuthoring, type FlowAiScope } from "./flow/flowAuthoring";
+import type { FlowProposal } from "./flow/FlowGeo";
+import type { ThemeReference } from "../../types/themes";
 
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 export function publishErrorMessage(message: string): string {
@@ -156,6 +159,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
   const [leavingForResults, setLeavingForResults] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
+  const [templateStepId, setTemplateStepId] = useState<string>();
   const [choosingGuideStep, setChoosingGuideStep] = useState(false);
   const [legacyFlowOpen, setLegacyFlowOpen] = useState(false);
   const [activePanel, setActivePanel] = useState<
@@ -171,6 +175,8 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
   const saveFailure = useRef<unknown>(null);
   const reviewed = useRef<{ draftVersionId: string; revision: number } | null>(null);
   const dirty = useRef(false);
+  const compositionPending = useRef(false);
+  const [geoHistory, setGeoHistory] = useState<{ undo: FlowProposal[]; redo: FlowProposal[] }>({ undo: [], redo: [] });
   const widgetBuilder = useRef<GrapesWidgetBuilderHandle | null>(null);
   const checklistBuilderFlush = useRef<(() => void) | null>(null);
   const registerChecklistBuilderFlush = useCallback(
@@ -270,7 +276,8 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
         const serverDraft = lastServer.current?.draftVersion?.definition;
         const structuredSurvey = isWidgetDefinition(snapshot) && snapshot.survey?.presentation === "structured";
         let flow: NonNullable<Parameters<typeof experiencesApi.updateExperience>[3]["settings"]>["flow"];
-        if (!structuredSurvey && experience.builderMode === "onsite" && serverDraft) {
+        const saveComposition = compositionPending.current;
+        if (!saveComposition && !structuredSurvey && experience.builderMode === "onsite" && serverDraft) {
           if (isGuideDefinition(snapshot) && isGuideDefinition(serverDraft) && JSON.stringify(snapshot.steps) !== JSON.stringify(serverDraft.steps)) {
             const savedSteps = new Set(serverDraft.steps.map(step => step.id));
             flow = {
@@ -286,7 +293,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
           }
         }
         const input =
-          experience.builderMode === "onsite" && !structuredSurvey
+          saveComposition ? { revision: expectedRevision, composition: snapshot } : experience.builderMode === "onsite" && !structuredSurvey
             ? {
                 revision: expectedRevision,
                 settings: { targeting: snapshot.targeting, ...(flow ? { flow } : {}) },
@@ -316,6 +323,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
         );
         if (latest.current === draft) {
           dirty.current = false;
+          compositionPending.current = false;
           setExperience(item);
           if (flow && item.draftVersion) {
             latest.current = item.draftVersion.definition;
@@ -450,7 +458,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
       const item = await experiencesApi.getExperience(currentOrg.orgId, currentSite.id, experience.id);
       if (starting !== latest.current || saveQueue.current) throw new Error("Local edits changed while loading. They are preserved; try reload again when ready.");
       lastServer.current = item; revision.current = item.draftVersion?.revision ?? 1;
-      dirty.current = false; saveFailure.current = null; reviewed.current = null;
+      dirty.current = false; compositionPending.current = false; saveFailure.current = null; reviewed.current = null;
       latest.current = item.draftVersion?.definition ?? null; setDefinition(latest.current); setExperience(item);
       setSaveProblem(null); setLocalExport(null); setError(null); setStatus("Draft saved"); setReviewOpen(false);
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Latest draft could not be loaded."); }
@@ -796,16 +804,64 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
   const structuredSurvey = survey?.presentation === "structured";
   const canSaveTemplate = experience.builderMode === "onsite" && !experience.guidedCapturePending
     && (currentOrg.role === "OWNER" || currentOrg.role === "ADMIN");
-  const openTemplate = async () => {
+  const openTemplate = async (stepId?: string) => {
     try {
       await flush();
+      setTemplateStepId(stepId);
       setTemplateOpen(true);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Save the draft before saving a template.");
     }
   };
   const templateDialog = canSaveTemplate && <SaveExperienceTemplate key={experience.id} orgId={currentOrg.orgId}
-    siteId={currentSite.id} experience={experience} open={templateOpen} onOpenChange={setTemplateOpen}/>;
+    siteId={currentSite.id} experience={experience} stepId={templateStepId} open={templateOpen} onOpenChange={setTemplateOpen}/>;
+  const geoAvailable = canSaveTemplate && !structuredSurvey;
+  const geoReferences = {
+    guides: guides.map(({ id, name, status }) => ({ id, name, status })),
+    segments: segments.map(({ id, name }) => ({ id, name })),
+  };
+  const installComposition = (next: ExperienceDefinition) => {
+    compositionPending.current = true;
+    dirty.current = true;
+    latest.current = next;
+    setDefinition(next);
+  };
+  const requestFlowEdit = async (prompt: string, scope: FlowAiScope, conversationId: string | undefined, image: ThemeReference | undefined, signal: AbortSignal) => {
+    const authoring = await loadFlowAuthoring();
+    signal.throwIfAborted();
+    const saved = await flush();
+    signal.throwIfAborted();
+    const base = latest.current;
+    const savedRevision = saved.draftVersion?.revision;
+    if (!base || !savedRevision || dirty.current || revision.current !== savedRevision) throw new Error("Wait for the current draft to save, then ask Geo again.");
+    const context = authoring.flowAiContext(saved, base, savedRevision, scope, geoReferences);
+    const result = await experiencesApi.proposeFlowEdit(currentOrg.orgId, currentSite.id, experience.id, {
+      revision: savedRevision, context, scope, prompt, conversationId, image,
+    }, signal);
+    if (base !== latest.current || result.revision !== revision.current) throw new Error("The draft changed. Ask Geo to update the current design.");
+    const candidate = result.proposal && authoring.applyFlowAiProposal(base, experience.widgetType, scope, result.proposal, geoReferences);
+    return {
+      conversationId: result.conversationId,
+      markdown: result.markdown,
+      ...(candidate && result.proposal ? { proposal: { base, candidate, revision: result.revision, summary: result.proposal.summary } } : {}),
+    };
+  };
+  const applyFlowEdit = (proposal: FlowProposal) => {
+    if (latest.current !== proposal.base || revision.current !== proposal.revision || saveProblem === "conflict") {
+      return "The draft changed. Ask Geo to update the current design.";
+    }
+    installComposition(proposal.candidate);
+    setGeoHistory(current => ({ undo: [...(current.undo.at(-1)?.candidate === proposal.base ? current.undo.slice(-29) : []), proposal], redo: [] }));
+    return null;
+  };
+  const replayGeoEdit = (direction: "undo" | "redo") => {
+    const proposal = geoHistory[direction].at(-1);
+    if (!proposal || saveProblem === "conflict") return;
+    if (latest.current !== (direction === "undo" ? proposal.candidate : proposal.base)) return;
+    installComposition(direction === "undo" ? proposal.base : proposal.candidate);
+    const opposite = direction === "undo" ? "redo" : "undo";
+    setGeoHistory({ ...geoHistory, [direction]: geoHistory[direction].slice(0, -1), [opposite]: [...geoHistory[opposite], proposal] });
+  };
   const flowCanvas = (openSettings: () => void) => (
     <Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-muted-foreground" role="status">Loading flow…</div>}>
       <ExperienceFlowCanvas key={experience.id}
@@ -813,6 +869,14 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
         editable={currentOrg.role === "ADMIN" || currentOrg.role === "OWNER"}
         onOpenLive={stepId => void openLive(undefined, stepId)} onOpenSettings={openSettings}
         onSelectStep={stepId => { flowStepId.current = stepId; }}
+        onSaveTemplate={canSaveTemplate ? stepId => void openTemplate(stepId) : undefined}
+        geo={geoAvailable ? {
+          revision: experience.draftVersion?.revision,
+          onRequest: requestFlowEdit,
+          onApply: applyFlowEdit,
+          undo: geoHistory.undo.at(-1)?.candidate === definition ? () => replayGeoEdit("undo") : undefined,
+          redo: geoHistory.redo.at(-1)?.base === definition ? () => replayGeoEdit("redo") : undefined,
+        } : undefined}
         onProposeSurvey={structuredSurvey ? async prompt => {
           const item = await flush();
           if (!item.draftVersion) throw new Error("Save the survey before generating a proposal.");

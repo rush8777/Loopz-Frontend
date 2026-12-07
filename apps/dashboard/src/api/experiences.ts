@@ -1,23 +1,29 @@
 import { apiRequest } from "./client";
+import type { ThemeComponent, ThemeReference } from "../types/themes";
+import type { FlowAiProposal, FlowAiScope } from "../pages/experiences/flow/flowAuthoring";
 import type { SkillRegistration } from "./agentSkills";
 import type { BuilderMode, Experience, ExperienceAnalytics, ExperienceDefinition, ExperienceKind, ExperienceTargeting, GuideStep, SurveyConfig, SurveyStep, SurveyResponseRecord, ExperienceWidgetType, WidgetType } from "../types/experiences";
 export type VisualPresetId = "minimal" | "modern" | "soft" | "dark";
-export interface ExperienceTemplateSummary { id: string; version: 1; category: "widget" | "guide" | "survey" | "checklist"; widgetType?: WidgetType; name: string; description: string; accent: string; surface: string; preset: VisualPresetId }
+export interface ExperienceTemplateSummary { id: string; version: 1; category: "widget" | "guide" | "survey" | "checklist"; widgetType?: WidgetType; name: string; description: string; accent: string; surface: string; preset: VisualPresetId; defaultComponent?: ThemeComponent }
 export interface CreateExperienceInput { kind: ExperienceKind; widgetType?: ExperienceWidgetType | null; builderMode: BuilderMode; guidePattern?: "anchored_card" | "modal"; guideCreation?: "guided_capture"; name: string; buildPageId?: string | null; buildUrl?: string | null; template: string; theme?: { source: "template" | "site" } | { source: "preset"; preset: VisualPresetId } | { source: "saved"; presetId: string }; useBuildPageAsTarget: boolean }
 const base = (orgId: string, siteId: string) => `/orgs/${orgId}/sites/${siteId}/experiences`;
 export function listExperiences(orgId: string, siteId: string, kind?: ExperienceKind, widgetType?: ExperienceWidgetType) { return apiRequest<{ experiences: Experience[] }>(base(orgId, siteId), { query: { kind, widgetType } }); }
 export function createExperience(orgId: string, siteId: string, input: CreateExperienceInput) { return apiRequest<Experience>(base(orgId, siteId), { method: "POST", body: input }); }
 export function listExperienceTemplates(orgId: string, siteId: string, kind: ExperienceKind, widgetType?: ExperienceWidgetType | null) { return apiRequest<{ templates: ExperienceTemplateSummary[]; presets: VisualPresetId[]; hasSiteTheme: boolean; guidedCaptureEnabled?: boolean; siteThemeColors?: [string, string, string]; savedThemes?: Array<{ id: string; name: string }> }>(`/orgs/${orgId}/sites/${siteId}/experience-templates`, { query: { kind, widgetType: kind === "widget" ? widgetType ?? undefined : undefined } }); }
-export function saveExperienceTemplate(orgId: string, siteId: string, id: string, input: { name: string; versionId: string; revision: number }) {
+export function saveExperienceTemplate(orgId: string, siteId: string, id: string, input: { name: string; versionId: string; revision: number; retainCopy?: boolean; stepId?: string }) {
   return apiRequest<{ template: ExperienceTemplateSummary }>(`${base(orgId, siteId)}/${id}/save-template`, { method: "POST", body: input });
 }
 const savedTemplates = (orgId: string, siteId: string) => `/orgs/${orgId}/sites/${siteId}/saved-experience-templates`;
 export const listSavedTemplates = (orgId: string, siteId: string) => apiRequest<{ templates: ExperienceTemplateSummary[] }>(savedTemplates(orgId, siteId));
 export const deleteSavedTemplate = (orgId: string, siteId: string, id: string) => apiRequest<void>(`${savedTemplates(orgId, siteId)}/${encodeURIComponent(id)}`, { method: "DELETE" });
+export function setDefaultExperienceTemplate(orgId: string, siteId: string, id: string, enabled: boolean) {
+  return apiRequest<{ templates: ExperienceTemplateSummary[] }>(`${savedTemplates(orgId, siteId)}/${encodeURIComponent(id)}/default`,
+    { method: "PUT", body: { enabled } });
+}
 export function getExperience(orgId: string, siteId: string, id: string) { return apiRequest<Experience>(`${base(orgId, siteId)}/${id}`); }
 type GuideFlowStep = Pick<GuideStep, "id" | "label" | "advance" | "presentation" | "behavior"> & { seed?: GuideStep };
 type FlowSettings = { kind: "guide"; steps: GuideFlowStep[] } | { kind: "survey"; steps: Pick<SurveyStep, "id" | "branching">[] };
-export function updateExperience(orgId: string, siteId: string, id: string, input: { name?: string; definition?: ExperienceDefinition; settings?: { targeting: ExperienceTargeting | Pick<ExperienceTargeting,"pageRules"|"audience"|"priority"|"schedule"|"allowedOrigins">; flow?: FlowSettings }; revision?: number }) { return apiRequest<Experience>(`${base(orgId, siteId)}/${id}`, { method: "PATCH", body: input }); }
+export function updateExperience(orgId: string, siteId: string, id: string, input: { name?: string; definition?: ExperienceDefinition; composition?: ExperienceDefinition; settings?: { targeting: ExperienceTargeting | Pick<ExperienceTargeting,"pageRules"|"audience"|"priority"|"schedule"|"allowedOrigins">; flow?: FlowSettings }; revision?: number }) { return apiRequest<Experience>(`${base(orgId, siteId)}/${id}`, { method: "PATCH", body: input }); }
 export function deleteExperience(orgId: string, siteId: string, id: string) { return apiRequest<void>(`${base(orgId, siteId)}/${id}`, { method: "DELETE" }); }
 export function publishExperience(orgId: string, siteId: string, id: string, reviewed: { draftVersionId: string; revision: number; skill?: SkillRegistration }) { return apiRequest<Experience>(`${base(orgId, siteId)}/${id}/publish`, { method: "POST", body: reviewed }); }
 export function completeLaunchSetup(orgId: string, siteId: string, id: string) { return apiRequest<Experience>(`${base(orgId, siteId)}/${id}/launch-setup/complete`, { method: "POST" }); }
@@ -30,4 +36,14 @@ export function listSurveyResponses(orgId: string, siteId: string, id: string, q
 
 export function proposeSurvey(orgId: string, siteId: string, id: string, revision: number, prompt: string) {
   return apiRequest<{ survey: SurveyConfig }>(`${base(orgId, siteId)}/${id}/survey-proposal`, { method: "POST", body: { revision, prompt } });
+}
+
+export function proposeFlowEdit(
+  orgId: string, siteId: string, experienceId: string,
+  input: { revision: number; prompt: string; context: unknown; scope: FlowAiScope; conversationId?: string; image?: ThemeReference },
+  signal: AbortSignal,
+) {
+  return apiRequest<{ conversationId: string; revision: number; markdown: string; proposal: FlowAiProposal | null }>(
+    `${base(orgId, siteId)}/${experienceId}/flow-ai/chat`, { method: "POST", body: input, signal },
+  );
 }

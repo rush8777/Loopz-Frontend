@@ -55,21 +55,25 @@ export function FlowPreview({ payload, label }: { payload: string; label: string
   useEffect(() => {
     if (!loaded) return;
     const renderId = ++generation.current;
+    const render = () => iframe.current?.contentWindow?.postMessage({
+      type: "movcues:theme-preview", canvas: true, renderId, ...JSON.parse(payload),
+    }, "*");
+    const retry = window.setTimeout(render, 800);
     const timeout = window.setTimeout(() => setUnavailable(true), 6000);
     const onMessage = (event: MessageEvent) => {
       if (event.source !== iframe.current?.contentWindow || event.data?.type !== "movcues:theme-preview-rendered") return;
       if (event.data.renderId !== undefined && event.data.renderId !== renderId) return;
       if (validBounds(event.data.bounds)) setBounds(event.data.bounds);
+      clearTimeout(retry);
       clearTimeout(timeout);
       setReady(true);
       setUnavailable(false);
     };
     window.addEventListener("message", onMessage);
-    iframe.current?.contentWindow?.postMessage({
-      type: "movcues:theme-preview", canvas: true, renderId, ...JSON.parse(payload),
-    }, "*");
+    render();
     return () => {
       window.removeEventListener("message", onMessage);
+      clearTimeout(retry);
       clearTimeout(timeout);
     };
   }, [loaded, payload]);
