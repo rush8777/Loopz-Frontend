@@ -1,3 +1,4 @@
+import type { CanvasSelection } from "./manualCanvas";
 import type { Experience, ExperienceDefinition } from "../../../types/experiences";
 
 export type FlowAiScope = { kind: "widget" } | { kind: "step" | "flow"; stepId: string };
@@ -8,7 +9,7 @@ export type FlowAiReferences = {
 };
 type Authoring = {
   flowAiContext: (experience: Experience, definition: ExperienceDefinition, revision: number,
-    scope: FlowAiScope, references: FlowAiReferences) => unknown;
+    scope: FlowAiScope, references: FlowAiReferences, selection?: CanvasSelection) => unknown;
   applyFlowAiProposal: (definition: ExperienceDefinition, widgetType: Experience["widgetType"],
     scope: FlowAiScope, proposal: FlowAiProposal, references: FlowAiReferences) => ExperienceDefinition;
 };

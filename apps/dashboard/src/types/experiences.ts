@@ -19,7 +19,7 @@ export type OnsiteButtonAction = { id: string; type: "next_step" | "previous_ste
 export type OnsiteBlock =
   | { id: string; type: "heading"; html: string; level: 1 | 2 | 3 | 4; fontSize: number; weight: 400 | 500 | 600 | 700; color?: string; lineHeight?: number; align?: "left" | "center" | "right" }
   | { id: string; type: "text"; html: string; fontSize: number; weight: 400 | 500 | 600 | 700; color?: string; lineHeight?: number; align?: "left" | "center" | "right" }
-  | { id: string; type: "button"; label: string; action: OnsiteButtonAction; variant: "primary" | "secondary" | "outline"; radius: number; paddingX: number; paddingY: number; width: "hug" | "full"; align?: "left" | "center" | "right" }
+  | { id: string; type: "button"; label: string; action: OnsiteButtonAction; variant: "primary" | "secondary" | "outline"; background?: string; color?: string; radius: number; paddingX: number; paddingY: number; width: "hug" | "full"; align?: "left" | "center" | "right" }
   | { id: string; type: "image"; src: string; alt: string; fit: "contain" | "cover"; width: number; height?: number; radius: number; align?: "left" | "center" | "right" }
   | { id: string; type: "divider"; orientation: "horizontal" | "vertical"; thickness: number; color: string }
   | { id: string; type: "spacer"; size: number }

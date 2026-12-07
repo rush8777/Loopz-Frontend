@@ -31,7 +31,7 @@ type Props = {
   setEntireFlow: (value: boolean) => void;
   onClose: () => void;
   onPreview: (definition?: ExperienceDefinition) => void;
-  onApply: (proposal: FlowProposal) => string | null;
+  onApply: (proposal: FlowProposal) => Promise<string | null> | string | null;
   undo?: () => void;
   redo?: () => void;
   onRequest: (prompt: string, scope: FlowAiScope, conversationId: string | undefined, image: ThemeReference | undefined, signal: AbortSignal, onProgress: (detail: string) => void) =>
@@ -45,6 +45,7 @@ export function FlowGeo({ definition, revision, scope, scopeLabel, entireFlow, c
   const [history, setHistory] = useState<Turn[]>([]);
   const [proposal, setProposal] = useState<{ value: FlowProposal; scope: string }>();
   const [comparing, setComparing] = useState(false);
+  const [applying, setApplying] = useState(false);
   const [working, setWorking] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
@@ -136,10 +137,13 @@ export function FlowGeo({ definition, revision, scope, scopeLabel, entireFlow, c
               onPreview(comparing ? undefined : proposal.value.candidate);
               setComparing(!comparing);
             }}>{comparing ? "Show current" : "Preview"}</Button>
-            <Button size="sm" onClick={() => {
-              const failure = onApply(proposal.value);
-              setError(failure ?? "");
-              if (!failure) dismiss();
+            <Button size="sm" disabled={applying} onClick={async () => {
+              setApplying(true);
+              try {
+                const failure = await onApply(proposal.value);
+                setError(failure ?? "");
+                if (!failure) dismiss();
+              } finally { setApplying(false); }
             }}>Apply</Button>
           </>}
           <Button size="sm" variant="ghost" onClick={dismiss}>Reject</Button>

@@ -1,3 +1,4 @@
+import { canvasPart, installCanvasPart, type CanvasHandle, type CanvasPart, type CanvasSelection } from "./flow/manualCanvas";
 import { reportThemeInspection } from "../../api/themes";
 import { inspectFlowCandidate } from "./flow/FlowPreview";
 import { agentSkills, type SkillRegistration } from "../../api/agentSkills";
@@ -178,7 +179,16 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
   const reviewed = useRef<{ draftVersionId: string; revision: number } | null>(null);
   const dirty = useRef(false);
   const compositionPending = useRef(false);
-  const [geoHistory, setGeoHistory] = useState<{ undo: FlowProposal[]; redo: FlowProposal[] }>({ undo: [], redo: [] });
+  const manualHasPending = useRef(false);
+  const manualHandle = useRef<CanvasHandle | null>(null);
+  const manualSelection = useRef<{ stepId?: string; selection: CanvasSelection } | null>(null);
+  type DesignEdit = Pick<FlowProposal, "base" | "candidate"> & { group?: string; at: number; bytes: number };
+  const currentHistory = useRef<{ undo: DesignEdit[]; redo: DesignEdit[] }>({ undo: [], redo: [] });
+  const [designHistory, setDesignHistory] = useState(currentHistory.current);
+  const updateDesignHistory = useCallback((next: typeof currentHistory.current) => {
+    currentHistory.current = next;
+    setDesignHistory(next);
+  }, []);
   const widgetBuilder = useRef<GrapesWidgetBuilderHandle | null>(null);
   const checklistBuilderFlush = useRef<(() => void) | null>(null);
   const registerChecklistBuilderFlush = useCallback(
@@ -328,8 +338,16 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
           compositionPending.current = false;
           setExperience(item);
           if (flow && item.draftVersion) {
-            latest.current = item.draftVersion.definition;
-            setDefinition(item.draftVersion.definition);
+            const committed = item.draftVersion.definition;
+            const { undo, redo } = currentHistory.current;
+            if (undo.at(-1)?.candidate === draft || redo.at(-1)?.base === draft) {
+              updateDesignHistory({
+                undo: undo.map(entry => entry.candidate === draft ? { ...entry, candidate: committed } : entry),
+                redo: redo.map(entry => entry.base === draft ? { ...entry, base: committed } : entry),
+              });
+            }
+            latest.current = committed;
+            setDefinition(committed);
           }
           setStatus("Draft saved");
         }
@@ -368,7 +386,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
       void request.finally(() => { if (saveQueue.current === request) { saveQueue.current = null; pendingDraft.current = null; } }).catch(() => undefined);
       return request;
     },
-    [currentOrg, currentSite, experience],
+    [currentOrg, currentSite, experience, updateDesignHistory],
   );
   useEffect(() => {
     if (!definition || !experience || !dirty.current) return;
@@ -394,14 +412,14 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
     let active = true;
     let refreshing = false;
     const refresh = () => {
-      if (!active || refreshing || dirty.current || saveQueue.current || reviewed.current) return false;
+      if (!active || refreshing || manualHasPending.current || dirty.current || saveQueue.current || reviewed.current) return false;
       refreshing = true;
       const startingRevision = revision.current;
       const startingDraft = latest.current;
       void experiencesApi
         .getExperience(currentOrg.orgId, currentSite.id, experienceId)
         .then((item) => {
-          if (!active || dirty.current || saveQueue.current || reviewed.current || startingRevision !== revision.current || startingDraft !== latest.current) return;
+          if (!active || manualHasPending.current || dirty.current || saveQueue.current || reviewed.current || startingRevision !== revision.current || startingDraft !== latest.current) return;
           const previous = lastServer.current;
           if (previous?.id === item.id && previous.draftVersion?.id === item.draftVersion?.id &&
             previous.draftVersion?.revision === item.draftVersion?.revision && previous.guidedCapturePending === item.guidedCapturePending &&
@@ -436,6 +454,9 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
     };
   }, [currentOrg, currentSite, experienceId]);
   const flush = useCallback(async () => {
+    if (manualHandle.current && !await manualHandle.current.flush()) {
+      throw new Error("Finish the active design edit before continuing.");
+    }
     if (timer.current) {
       clearTimeout(timer.current);
       timer.current = null;
@@ -448,7 +469,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
     return lastServer.current;
   }, [save]);
   useEffect(() => {
-    const protect = (event: BeforeUnloadEvent) => { if (!dirty.current && !saveQueue.current) return; event.preventDefault(); event.returnValue = ""; };
+    const protect = (event: BeforeUnloadEvent) => { if (!manualHasPending.current && !dirty.current && !saveQueue.current) return; event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
   }, []);
@@ -667,6 +688,7 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
         currentOrg.orgId,
         currentSite.id,
         experience.id,
+        saved.draftVersion ? { revision: saved.draftVersion.revision, stepId: requestedStepId } : undefined,
       );
       const launch = new URL(session.launchUrl);
       const draft = saved.draftVersion?.definition;
@@ -836,7 +858,9 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
     const base = latest.current;
     const savedRevision = saved.draftVersion?.revision;
     if (!base || !savedRevision || dirty.current || revision.current !== savedRevision) throw new Error("Wait for the current draft to save, then ask Geo again.");
-    const context = authoring.flowAiContext(saved, base, savedRevision, scope, geoReferences);
+    const selected = manualSelection.current;
+    const element = selected && scope.kind !== "flow" && selected.stepId === (scope.kind === "step" ? scope.stepId : undefined) ? selected.selection : undefined;
+    const context = authoring.flowAiContext(saved, base, savedRevision, scope, geoReferences, element);
     const result = await experiencesApi.proposeFlowEdit(currentOrg.orgId, currentSite.id, experience.id, {
       revision: savedRevision, context, scope, prompt, conversationId, image,
     }, signal, async event => {
@@ -862,21 +886,56 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
       ...(candidate && result.proposal ? { proposal: { base, candidate, revision: result.revision, summary: result.proposal.summary, verification: result.verification } } : {}),
     };
   };
-  const applyFlowEdit = (proposal: FlowProposal) => {
+  const recordDesign = (base: ExperienceDefinition, candidate: ExperienceDefinition, group?: string) => {
+    if (base === candidate) return;
+    const at = performance.now();
+    const bytes = JSON.stringify(candidate).length;
+    const current = currentHistory.current;
+    const previous = current.undo.at(-1);
+    const coalesce = group && previous?.group === group && previous.candidate === base && at - previous.at < 650;
+    const connected = previous?.candidate === base ? current.undo : [];
+    const undo = [...(coalesce ? connected.slice(0, -1) : connected), { base: coalesce ? previous.base : base, candidate, group, at, bytes }];
+    let retained = 0;
+    let start = undo.length - 1;
+    for (; start > 0 && undo.length - start < 30; start--) {
+      retained += undo[start].bytes;
+      if (retained + undo[start - 1].bytes > 2_000_000) break;
+    }
+    updateDesignHistory({ undo: undo.slice(start), redo: [] });
+  };
+  const applyManualEdit = (stepId: string | undefined, part: CanvasPart, expected: string, typing: boolean) => {
+    const base = latest.current;
+    if (!base || JSON.stringify(canvasPart(base, stepId)) !== expected) return false;
+    const candidate = installCanvasPart(base, part, stepId);
+    if (!candidate) return false;
+    installComposition(candidate);
+    const selected = manualSelection.current?.selection;
+    recordDesign(base, candidate, typing ? `typing:${stepId ?? "widget"}:${selected?.kind === "block" ? selected.blockId : ""}` : undefined);
+    return true;
+  };
+  const applyFlowEdit = async (proposal: FlowProposal) => {
+    if (manualHandle.current && !await manualHandle.current.flush()) return "Finish the active design edit before applying Geo’s proposal.";
     if (latest.current !== proposal.base || revision.current !== proposal.revision || saveProblem === "conflict") {
       return "The draft changed. Ask Geo to update the current design.";
     }
     installComposition(proposal.candidate);
-    setGeoHistory(current => ({ undo: [...(current.undo.at(-1)?.candidate === proposal.base ? current.undo.slice(-29) : []), proposal], redo: [] }));
+    recordDesign(proposal.base, proposal.candidate);
     return null;
   };
-  const replayGeoEdit = (direction: "undo" | "redo") => {
-    const proposal = geoHistory[direction].at(-1);
-    if (!proposal || saveProblem === "conflict") return;
-    if (latest.current !== (direction === "undo" ? proposal.candidate : proposal.base)) return;
-    installComposition(direction === "undo" ? proposal.base : proposal.candidate);
+  const replayDesign = async (direction: "undo" | "redo") => {
+    if (manualHandle.current && !await manualHandle.current.flush()) return;
+    const current = currentHistory.current;
+    const entry = current[direction].at(-1);
+    if (!entry || saveProblem === "conflict" || latest.current !== (direction === "undo" ? entry.candidate : entry.base)) return;
+    const next = direction === "undo" ? entry.base : entry.candidate;
+    if (structuredSurvey) { dirty.current = true; latest.current = next; setDefinition(next); }
+    else installComposition(next);
     const opposite = direction === "undo" ? "redo" : "undo";
-    setGeoHistory({ ...geoHistory, [direction]: geoHistory[direction].slice(0, -1), [opposite]: [...geoHistory[opposite], proposal] });
+    updateDesignHistory({ ...current, [direction]: current[direction].slice(0, -1), [opposite]: [...current[opposite], entry] });
+  };
+  const history = {
+    undo: designHistory.undo.at(-1)?.candidate === definition ? () => void replayDesign("undo") : undefined,
+    redo: designHistory.redo.at(-1)?.base === definition ? () => void replayDesign("redo") : undefined,
   };
   const flowCanvas = (openSettings: () => void) => (
     <Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-muted-foreground" role="status">Loading flow…</div>}>
@@ -885,13 +944,16 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
         editable={currentOrg.role === "ADMIN" || currentOrg.role === "OWNER"}
         onOpenLive={stepId => void openLive(undefined, stepId)} onOpenSettings={openSettings}
         onSelectStep={stepId => { flowStepId.current = stepId; }}
+        manualHandle={manualHandle} onManualChange={applyManualEdit}
+        onManualPending={pending => { manualHasPending.current = pending; }}
+        onManualSelection={(stepId, selection) => { manualSelection.current = selection ? { stepId, selection } : null; }}
+        history={history}
         onSaveTemplate={canSaveTemplate ? stepId => void openTemplate(stepId) : undefined}
         geo={geoAvailable ? {
           revision: experience.draftVersion?.revision,
           onRequest: requestFlowEdit,
           onApply: applyFlowEdit,
-          undo: geoHistory.undo.at(-1)?.candidate === definition ? () => replayGeoEdit("undo") : undefined,
-          redo: geoHistory.redo.at(-1)?.base === definition ? () => replayGeoEdit("redo") : undefined,
+          ...history,
         } : undefined}
         onProposeSurvey={structuredSurvey ? async prompt => {
           const item = await flush();
@@ -899,16 +961,18 @@ function ExperienceEditor({ experienceId }: { experienceId?: string }) {
           const proposal = await experiencesApi.proposeSurvey(currentOrg.orgId, currentSite.id, experience.id, item.draftVersion.revision, prompt);
           return proposal.survey;
         } : undefined}
-        onChange={next => mutate(draft => {
-          if (isGuideDefinition(draft) && isGuideDefinition(next)) draft.steps = next.steps;
-          if (isWidgetDefinition(draft) && isWidgetDefinition(next) && next.survey) {
-            draft.survey = next.survey;
-            if (structuredSurvey) {
-              draft.visualTheme = next.visualTheme;
-              draft.behavior = next.behavior;
+        onChange={next => {
+          const before = latest.current;
+          mutate(draft => {
+            if (isGuideDefinition(draft) && isGuideDefinition(next)) draft.steps = next.steps;
+            if (isWidgetDefinition(draft) && isWidgetDefinition(next) && next.survey) {
+              draft.survey = next.survey;
+              if (structuredSurvey) { draft.visualTheme = next.visualTheme; draft.behavior = next.behavior; }
             }
-          }
-        })}
+          });
+          const after = latest.current;
+          if (before && after && before !== after) recordDesign(before, after);
+        }}
         onCreateGuideStep={pattern => {
           const next = createGuideStep(pattern);
           next.content.primaryAction = { label: "Next", type: "next_step" };
