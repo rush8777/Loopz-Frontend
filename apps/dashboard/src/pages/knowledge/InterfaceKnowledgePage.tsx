@@ -151,6 +151,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
   const [search, setSearch] = useState("");
   const [elementFilter, setElementFilter] = useState("all");
   const [selectedElements, setSelectedElements] = useState<string[]>([]);
+  const [uncertain, setUncertain] = useState<string[]>([]);
   const [params, setParams] = useSearchParams();
   const selectedTab = params.get("tab");
   const tab = selectedTab === "skills" || selectedTab === "details" ? selectedTab : "interface";
@@ -158,7 +159,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
   useEffect(() => {
     const controller = new AbortController();
     void api.load(pageId, controller.signal).then(value => {
-      if (!controller.signal.aborted) { setPage(value); setDraft(value.draft); }
+      if (!controller.signal.aborted) { setPage(value); setDraft(value.draft); setUncertain([]); }
     }).catch(failure => { if (!controller.signal.aborted) setIssue(message(failure)); });
     void agentSkills(orgId, siteId).list(controller.signal).then(({ skills: items }) => {
       if (!controller.signal.aborted) setSkills(items);
@@ -180,7 +181,10 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
   }
   function adopt(value: InterfacePageDetails) { setPage(value); setDraft(value.draft); setSelectedElements([]); }
   function changeElement(id: string, patch: Partial<InterfaceElement>) {
-    setDraft(value => value && ({ ...value, elements: value.elements.map(element => element.id === id ? { ...element, ...patch } : element) }));
+    setDraft(value => value && ({ ...value, elements: value.elements.map(element => element.id === id
+      ? { ...element, ...patch, ...(patch.description !== undefined && patch.description !== element.description && { semantic: undefined }) }
+      : element) }));
+    if (patch.description !== undefined) setUncertain(value => value.filter(candidate => candidate !== id));
   }
   const activeById = new Map(page?.active?.elements.map(element => [element.id, element]));
   const filtered = draft?.elements.filter(element => {
@@ -203,13 +207,16 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
     setSelectedElements([]);
   }
   const dirty = page && draft && JSON.stringify(page.draft) !== JSON.stringify(draft);
+  const eligible = page?.enrichmentCandidates ?? [];
+  const enrichmentIds = (selectedElements.length ? eligible.filter(id => selectedElements.includes(id)) : eligible)
+    .filter(id => !uncertain.includes(id)).slice(0, 8);
   useEffect(() => {
     if (!awaitingScan || dirty || pending) return;
     const controller = new AbortController();
     const refresh = () => {
       void api.load(pageId, controller.signal).then(value => {
         if (!controller.signal.aborted && value.version > (page?.version ?? 0)) {
-          setPage(value); setDraft(value.draft); setSelectedElements([]); setAwaitingScan(false); setLaunchUrl("");
+          setPage(value); setDraft(value.draft); setSelectedElements([]); setUncertain([]); setAwaitingScan(false); setLaunchUrl("");
           setNotice("Scan changes ready for review.");
         }
       }).catch(() => {});
@@ -332,12 +339,17 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Element actions" disabled={page.archived || pending}><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem disabled={!!dirty || !draft.elements.some(element => element.readable && !element.description)} onSelect={() => void apply(async () => {
-                  const ids = draft.elements.filter(element => element.readable && !element.description).slice(0, 8).map(element => element.id);
-                  const result = await api.enrich(pageId, ids);
-                  const suggestions = new Map(result.suggestions.map(item => [item.id, item.description]));
-                  setDraft({ ...draft, elements: draft.elements.map(element => suggestions.has(element.id) ? { ...element, description: suggestions.get(element.id)! } : element) });
-                  setNotice("Review the suggested descriptions before approving.");
+                <DropdownMenuItem disabled={!!dirty || !enrichmentIds.length} onSelect={() => void apply(async () => {
+                  const result = await api.enrich(pageId, page.version, enrichmentIds);
+                  if (result.version !== page.version) return;
+                  const suggestions = new Map(result.suggestions.map(item => [item.id, item]));
+                  setDraft(current => current && ({ ...current, elements: current.elements.map(element => {
+                    const suggestion = suggestions.get(element.id);
+                    return suggestion ? { ...element, description: suggestion.description, semantic: suggestion.semantic } : element;
+                  }) }));
+                  setUncertain(value => [...new Set([...value, ...result.uncertain])]);
+                  setNotice(result.suggestions.length ? "Review the suggested descriptions before approving."
+                    : "No supported descriptions were found for this batch.");
                 })}>Suggest descriptions</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem disabled={!filtered.length} onSelect={() => setSelectedElements(filtered.map(element => element.id))}>Select shown</DropdownMenuItem>
@@ -365,6 +377,16 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                 <div className="mt-2 grid gap-3 sm:grid-cols-2">
                   <Label className="grid gap-1">Approved static label<Input maxLength={100} value={element.label} onChange={event => changeElement(element.id, { label: event.target.value })} /></Label>
                   <Label className="grid gap-1 sm:col-span-2">About this element<Textarea maxLength={360} value={element.description} onChange={event => changeElement(element.id, { description: event.target.value })} /></Label>
+                  {uncertain.includes(element.id) && <p className="text-sm text-muted-foreground sm:col-span-2">
+                    Geo found no approved evidence for what this control does. Add a description after checking it.
+                  </p>}
+                  {element.semantic && <div className="text-xs text-muted-foreground sm:col-span-2">
+                    <p>{eligible.includes(element.id) && element.semantic.basis === page.draft.elements.find(item => item.id === element.id)?.semantic?.basis
+                      ? "Control changed since this description was generated."
+                      : `Supported by ${{ documentation: "product documentation", interface: "approved interface knowledge",
+                        destination: "a verified destination", walkthrough: "a published walkthrough" }[element.semantic.evidence.kind]}.`}</p>
+                    {!!element.semantic.goals.length && <p>Suggested search phrases · {element.semantic.goals.join(" · ")}</p>}
+                  </div>}
                   <Label className="flex items-center gap-2"><Switch  checked={element.readable} onCheckedChange={event => changeElement(element.id, { readable: event })} />Allow Geo to read</Label>
                   <span className="text-xs text-muted-foreground">{element.parentLabel ?? element.container ?? "Page"}{element.region ? ` · ${element.region}` : ""} · {scanned(element.lastObservedAt ?? null)}</span>
                   {(element.role === "link" || element.destination) && (() => {

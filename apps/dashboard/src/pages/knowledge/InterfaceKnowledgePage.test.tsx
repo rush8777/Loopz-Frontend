@@ -5,7 +5,9 @@ import { interfaceKnowledgeApi } from "@/api/interfaceKnowledge";
 import { useWorkspace } from "@/auth/WorkspaceContext";
 import { InterfaceKnowledgePage } from "./InterfaceKnowledgePage";
 
-vi.mock("@/api/interfaceKnowledge");
+vi.mock("@/api/interfaceKnowledge", async importOriginal => ({
+  ...await importOriginal<typeof import("@/api/interfaceKnowledge")>(), interfaceKnowledgeApi: vi.fn(),
+}));
 vi.mock("@/api/agentSkills", () => ({ agentSkills: () => ({ list: async () => ({ skills: [] }) }) }));
 vi.mock("@/auth/WorkspaceContext");
 
@@ -55,4 +57,42 @@ it("enables a disabled interface, saving and approving its draft first", async (
   await waitFor(() => expect(update).toHaveBeenLastCalledWith("p", { version: 3, enabled: true }));
   expect(await screen.findByText("Geo can use this page’s approved interface.")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Chat availability" })).toHaveAttribute("href", "/experiences/geo-agents/settings?tab=launcher");
+});
+
+it("reviews supported suggestions in the draft and marks controls without published evidence", async () => {
+  const controls = [
+    { id: "invite", label: "Invite member", description: "Button labeled Invite member." },
+    { id: "access", label: "Manage access", description: "" },
+  ].map(element => ({ ...element, role: "button", category: "Controls", readable: true, selectors: [] }));
+  const draft = { schemaVersion: 1, description: "", mode: "curated", liveEnabled: false, audience: "all", staleDays: 30,
+    skillIds: [], elements: controls };
+  const page = { id: "p", name: "Team", route: "/team", version: 3, enabled: true, archived: false, status: "ready",
+    active: draft, draft, enrichmentCandidates: ["invite", "access"] };
+  const semantic = { basis: "fixture", goals: ["Invite a colleague"], evidence: { kind: "documentation", id: "doc" } };
+  const enrich = vi.fn().mockResolvedValue({
+    version: 3, suggestions: [{ id: "invite", description: "Invite member opens the invitation form.", semantic }], uncertain: ["access"],
+  });
+  const update = vi.fn();
+  const approve = vi.fn();
+  vi.mocked(interfaceKnowledgeApi).mockReturnValue({ load: vi.fn().mockResolvedValue(page), list: vi.fn().mockResolvedValue([]),
+    enrich, update, approve } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
+  vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "ADMIN" }, currentSite: { id: "site" } } as never);
+  render(<MemoryRouter initialEntries={["/knowledge/interface/p"]}><Routes><Route path="/knowledge/interface/:pageId" element={<InterfaceKnowledgePage />} /></Routes></MemoryRouter>);
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Element actions" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Suggest descriptions" }));
+  expect(await screen.findByText("Review the suggested descriptions before approving.")).toBeInTheDocument();
+  expect(enrich).toHaveBeenCalledExactlyOnceWith("p", 3, ["invite", "access"]);
+  expect(update).not.toHaveBeenCalled();
+  expect(approve).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value: "Invite member" } });
+  fireEvent.click(screen.getByText("Invite member · button · Readable"));
+  const description = screen.getByLabelText("About this element");
+  expect(description).toHaveValue("Invite member opens the invitation form.");
+  expect(screen.getByText("Supported by product documentation.")).toBeInTheDocument();
+  fireEvent.change(description, { target: { value: "Opens the member invitation panel." } });
+  expect(screen.queryByText("Supported by product documentation.")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value: "Manage access" } });
+  fireEvent.click(screen.getByText("Manage access · button · Readable"));
+  expect(screen.getByText(/no approved evidence/)).toBeInTheDocument();
 });

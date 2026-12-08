@@ -4,10 +4,16 @@ export const elementCategories = ["Navigation", "Forms", "Controls", "Content", 
 export const elementRoles = ["link", "navigation", "tab", "button", "menu", "menuitem", "combobox", "textbox", "form",
   "checkbox", "radio", "switch", "dialog", "heading", "table", "note", "option"] as const;
 
+export type InterfaceSemantics = {
+  basis: string;
+  goals: string[];
+  evidence: { kind: "documentation" | "interface" | "destination" | "walkthrough"; id: string };
+};
 export type InterfaceElement = {
   id: string; role: typeof elementRoles[number]; category: typeof elementCategories[number];
   label: string; description: string; readable: boolean; selectors: string[];
   container?: string; lastObservedAt?: string; region?: string; parentLabel?: string; destination?: string;
+  semantic?: InterfaceSemantics;
 };
 export type InterfaceDefinition = {
   schemaVersion: 1; description: string; mode: "curated" | "live"; liveEnabled: boolean;
@@ -19,7 +25,7 @@ export type InterfacePage = {
   status: "draft" | "ready" | "outdated" | "disabled" | "archived"; mode: InterfaceDefinition["mode"];
   liveEnabled: boolean; elementCount: number; skillCount: number;
 };
-export type InterfacePageDetails = InterfacePage & { draft: InterfaceDefinition; active: InterfaceDefinition | null };
+export type InterfacePageDetails = InterfacePage & { draft: InterfaceDefinition; active: InterfaceDefinition | null; enrichmentCandidates?: string[] };
 export type TaggedInterfacePage = { id: string; name: string; sample: { url: string; route: string } | null };
 export function interfaceKnowledgeApi(orgId: string, siteId: string) {
   const scope = `/orgs/${encodeURIComponent(orgId)}/sites/${encodeURIComponent(siteId)}/knowledge/interface`;
@@ -42,8 +48,9 @@ export function interfaceKnowledgeApi(orgId: string, siteId: string) {
     },
     remove(id: string) { return apiRequest(path(id), { method: "DELETE" }); },
     scan(id: string) { return apiRequest<{ launchUrl: string }>(path(id) + "/scan", { method: "POST" }); },
-    enrich(id: string, ids: string[]) {
-      return apiRequest<{ suggestions: { id: string; description: string }[] }>(path(id) + "/enrich", { method: "POST", body: { ids } });
+    enrich(id: string, version: number, ids: string[]) {
+      return apiRequest<{ suggestions: { id: string; description: string; semantic: InterfaceSemantics }[]; uncertain: string[]; version: number }>(
+        path(id) + "/enrich", { method: "POST", body: { version, ids } });
     },
   };
 }
