@@ -70,10 +70,13 @@ export type GeoAgentPreviewContext = {
 export type GeoReasoningFlag =
   | "no_documents" | "no_eligible_skills" | "low_relevance" | "ambiguous_intent"
   | "invalid_provider_output" | "invalid_attribution" | "unsupported_claim" | "provider_failure"
+  | "invalid_action_proposal" | "guidance_decision_mismatch" | "corrected_decision" | "budget_exhausted"
   | "reasoning_timeout" | "embedding_failure" | "missing_context" | "grounded";
 
+export type GeoActionOutcome = "interactive" | "text_only" | "clarification" | "continuation" | "guidance_unavailable" | "fallback";
+
 export interface GeoAgentPreviewResult {
-  actionDecision?: { intent: string; resolution: "deterministic" | "model"; candidateCount: number;
+  actionDecision?: { intent: string; resolution: "deterministic" | "model"; candidateCount: number; outcome?: GeoActionOutcome;
     capability?: "highlight_element" | "start_guide" | "start_task"; candidate?: string; evidenceRef?: string; reason?: string };
   adaptiveTask?: { source: "route" | "document"; available: boolean; instruction?: string };
   highlight?: { available: true; label: string } | { available: false; reason: string };
@@ -99,6 +102,7 @@ export interface GeoAgentPreviewResult {
     inputTokens: number;
     outputTokens: number;
     firstDeltaMs: number | null;
+    firstActionMs?: number | null;
     totalMs: number;
   };
   permitted: boolean;

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Checkbox, Input, Label } from "@movcues/ui";
 import { agentSkills, skillStatus, type AgentSkill } from "@/api/agentSkills";
-import type { GeoAgentPreviewResult, GeoReasoningFlag } from "@/types/geoAgent";
+import type { GeoActionOutcome, GeoAgentPreviewResult, GeoReasoningFlag } from "@/types/geoAgent";
 
 export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: {
   orgId: string; siteId: string; selected: string[]; onChange(ids: string[]): void; editable: boolean;
@@ -57,6 +57,11 @@ const explanations: Record<string, string> = {
 };
 const decisions = { answer_only: "Answer only", clarify: "Clarification needed", insufficient_evidence: "Insufficient evidence" };
 
+const guidanceOutcomes: Record<GeoActionOutcome, string> = {
+  interactive: "Interactive guidance offered", text_only: "Text reply", clarification: "Clarification needed",
+  continuation: "Existing guidance", guidance_unavailable: "Guidance unavailable", fallback: "Fallback reply",
+};
+
 const reasoningFlags: Record<GeoReasoningFlag, string> = {
   no_documents: "No relevant documentation",
   no_eligible_skills: "No eligible skills",
@@ -64,6 +69,10 @@ const reasoningFlags: Record<GeoReasoningFlag, string> = {
   ambiguous_intent: "Multiple workflows match",
   invalid_provider_output: "Invalid provider response format",
   invalid_attribution: "Invalid evidence reference",
+  invalid_action_proposal: "Ineligible action discarded",
+  guidance_decision_mismatch: "Guidance decision failed validation",
+  corrected_decision: "Correction requested",
+  budget_exhausted: "Reasoning limit reached",
   unsupported_claim: "Unsupported claim discarded",
   provider_failure: "Answer provider unavailable",
   embedding_failure: "Vector search unavailable",
@@ -85,8 +94,8 @@ export function SkillPreviewDiagnostics({ result }: { result: GeoAgentPreviewRes
       {recommendation && <p>{recommendation.reason}</p>}
       {result.actionDecision && <section className="grid gap-1" aria-label="Action decision">
         <h3 className="font-medium">Action decision</h3>
-        <p>{result.actionDecision.intent.replaceAll("_", " ")} · {result.actionDecision.resolution}</p>
-        <p>{result.actionDecision.capability?.replaceAll("_", " ") ?? "Answer only"} · {result.actionDecision.candidateCount} candidates</p>
+        <p>{result.actionDecision.outcome ? guidanceOutcomes[result.actionDecision.outcome] : result.actionDecision.intent.replaceAll("_", " ")}</p>
+        <p>{result.actionDecision.capability?.replaceAll("_", " ") ?? "No new action"}</p>
         {result.actionDecision.candidate && <p>Candidate {result.actionDecision.candidate}</p>}
         {result.actionDecision.evidenceRef && <p>Supporting evidence {result.actionDecision.evidenceRef}</p>}
         {result.actionDecision.reason && <p>{result.actionDecision.reason.replaceAll("_", " ")}</p>}
@@ -97,9 +106,10 @@ export function SkillPreviewDiagnostics({ result }: { result: GeoAgentPreviewRes
       {result.reasoning && <>
         {result.reasoning.path && <p>Reasoning path {result.reasoning.path} · Retrieval rounds {result.reasoning.retrievalRounds ?? 0}</p>}
         {result.reasoning.firstDeltaMs !== null && <p>First grounded response {result.reasoning.firstDeltaMs} ms</p>}
+        {result.reasoning.firstActionMs != null && <p>First validated action {result.reasoning.firstActionMs} ms</p>}
         {result.reasoning.fallbackReason && <p>Fallback {result.reasoning.fallbackReason.replaceAll("_", " ")}</p>}
         <ul className="grid gap-1" aria-label="Reasoning results">
-          {result.reasoning.flags.map(flag => <li key={flag}>{reasoningFlags[flag]}</li>)}
+          {result.reasoning.flags.map(flag => <li key={flag}>{reasoningFlags[flag] ?? flag.replaceAll("_", " ")}</li>)}
         </ul>
         <p>Answer calls {result.reasoning.providerCalls} · Embedding calls {result.reasoning.embeddingCalls} · {result.reasoning.totalMs} ms total</p>
         {!!result.reasoning.interfaceFacts && <p>Approved interface facts {result.reasoning.interfaceFacts}</p>}

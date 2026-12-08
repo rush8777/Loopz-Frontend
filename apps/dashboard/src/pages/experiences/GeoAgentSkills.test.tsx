@@ -32,6 +32,9 @@ it("displays the admin recommendation, evidence, and safe exclusion diagnostics"
   render(<SkillPreviewDiagnostics result={{
     message: "Create a customer invoice.", citations: [], permitted: true, retrievalMs: 13,
     decision: { decision: "recommend_skill", skillId: "invoice", reason: "Matches approved metadata." },
+    actionDecision: { outcome: "interactive", resolution: "model", intent: "guide_workflow", candidateCount: 1, capability: "start_guide" },
+    reasoning: { flags: ["corrected_decision"], providerCalls: 2, inputTokens: 20, outputTokens: 10, embeddingCalls: 0,
+      embeddingTokens: 0, firstDeltaMs: 220, firstActionMs: 219, totalMs: 220 },
     candidates: [
       { id: "invoice", name: "Create invoice", score: 0.95, eligible: true },
       { id: "edit", name: "Edit invoice", score: 0.62, eligible: false, reason: "audience_restricted" },
@@ -43,4 +46,7 @@ it("displays the admin recommendation, evidence, and safe exclusion diagnostics"
   expect(screen.getByText(/Excluded · Outside the guide audience/)).toBeInTheDocument();
   expect(screen.getByText("Retrieval 13 ms")).toBeInTheDocument();
   expect(screen.getByText("Open Billing.")).toBeInTheDocument();
+  expect(screen.getByText("Interactive guidance offered")).toBeInTheDocument();
+  expect(screen.getByText("First validated action 219 ms")).toBeInTheDocument();
+  expect(screen.getByText("Correction requested")).toBeInTheDocument();
 });
