@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { frameDocument } from "./FlowPreview";
+import { designHeight, designWidth, useDesignViewport, validCanvasBounds, type CanvasBounds } from "./designViewport";
 import { isCanvasPart, type CanvasHandle, type CanvasPart, type CanvasProperties, type CanvasSelection } from "./manualCanvas";
 
 const editorSource = (() => {
@@ -33,6 +34,8 @@ export function ManualCanvas(props: Props) {
   const [ready, setReady] = useState(false);
   const [problem, setProblem] = useState("");
   const [imageStatus, setImageStatus] = useState("");
+  const [measurement, setMeasurement] = useState<{ epoch: number; bounds: CanvasBounds }>();
+  const viewport = useDesignViewport(true, measurement?.epoch === epoch ? measurement.bounds : undefined);
   useLayoutEffect(() => {
     if (expected.current === partKey) return;
     expected.current = partKey;
@@ -113,11 +116,18 @@ export function ManualCanvas(props: Props) {
       }
     };
     const windowTarget = frame.current.contentWindow;
+    const receiveBounds = (event: MessageEvent) => {
+      if (event.source !== windowTarget || event.origin !== "null" || event.data?.type !== "movcues:theme-preview-rendered" ||
+        event.data.renderId !== epoch + 1 || !validCanvasBounds(event.data.bounds, designWidth, designHeight)) return;
+      setMeasurement({ epoch, bounds: event.data.bounds });
+    };
+    window.addEventListener("message", receiveBounds);
     // The SDK preview mounts the actual widget. The second message attaches
     // authoring to that same renderer using a transferred MessagePort.
     windowTarget.postMessage({ type: "movcues:theme-preview", canvas: true, renderId: epoch + 1, editing: true, sample, targetLabel }, "*");
     windowTarget.postMessage({ type: "movcues:manual-canvas-connect", sample, identity, selection: selection.current }, "*", [port2]);
     return () => {
+      window.removeEventListener("message", receiveBounds);
       window.clearTimeout(timeout);
       send({ type: "dispose" });
       port1.close();
@@ -129,9 +139,8 @@ export function ManualCanvas(props: Props) {
     };
   }, [epoch, loaded, experienceId, stepId, handle]);
 
-  return <div className="flow-manual-canvas nodrag nopan nowheel" data-editor-ready={ready}
-    onPointerDown={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-    <iframe key={epoch} ref={frame} sandbox="allow-scripts" title={`Edit ${label}`} srcDoc={documentSource}
+  return <div ref={viewport.stage} className="flow-design-stage flow-manual-canvas" data-editor-ready={ready}>
+    <iframe key={epoch} ref={frame} sandbox="allow-scripts" title={`Edit ${label}`} srcDoc={documentSource} style={viewport.style}
       onLoad={() => { setReady(false); setLoaded(epoch); }}/>
     {!ready && !problem && <span className="flow-preview-status" role="status">Loading design editor…</span>}
     {(problem || imageStatus) && <p className="flow-manual-status" role={problem ? "alert" : "status"}>{problem || imageStatus}</p>}

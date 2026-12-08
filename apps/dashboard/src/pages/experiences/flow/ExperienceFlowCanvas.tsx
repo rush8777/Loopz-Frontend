@@ -25,16 +25,13 @@ import "./experienceFlow.css";
 
 const nodeWidth = 292;
 const nodeHeight = 266;
-const editorWidth = 426;
-const editorHeight = 423;
 const column = nodeWidth + 152;
 const terminalWidth = 104;
 const terminalHeight = 42;
 
 type StepNode = Node<{
   step: FlowStep;
-  payload: string;
-  manual?: ComponentProps<typeof ManualCanvas>;
+  payload?: string;
   edit?: () => void;
   live?: () => void;
 }, "step">;
@@ -71,7 +68,7 @@ type Props = {
 function StepCard({ data, selected }: NodeProps<StepNode>) {
   const { step, payload } = data;
   return (
-    <article className="flow-card" data-selected={selected} data-editing={Boolean(data.manual)}>
+    <article className="flow-card" data-selected={selected}>
       {step.index !== undefined && <>
         <Handle type="target" position={Position.Left} isConnectable={false}/>
         <Handle type="source" position={Position.Right} isConnectable={false}/>
@@ -85,16 +82,14 @@ function StepCard({ data, selected }: NodeProps<StepNode>) {
           <span>{step.format}</span>
         </div>
       </header>
-      {data.manual ? <ManualCanvas {...data.manual}/> : <FlowPreview payload={payload} label={step.label}/>}
+      {payload && <FlowPreview payload={payload} label={step.label}/>}
       <footer className="flow-card-footer">
         {step.needsTarget ? <>
           <span className="flow-target" data-missing={!step.target}><span className="flow-dot"/>{step.target ? "Target set" : "Select target"}</span>
           {step.target?.targetContext?.pagePath && <span className="flow-path" title={step.target.targetContext.pagePath}>{step.target.targetContext.pagePath}</span>}
         </> : step.index === undefined ? <span className="flow-target"><span className="flow-dot"/>Standalone</span> : null}
         <div className="flow-card-actions nodrag nopan">
-          {data.edit && <button type="button" onClick={event => { event.stopPropagation(); data.edit?.(); }}>
-            {data.manual ? "Done editing" : "Edit design"}
-          </button>}
+          {data.edit && <button type="button" onClick={event => { event.stopPropagation(); data.edit?.(); }}>Edit design</button>}
           {data.live && <button type="button" onClick={event => { event.stopPropagation(); data.live?.(); }}>Live Editor</button>}
         </div>
       </footer>
@@ -163,13 +158,13 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
   const [focused, setFocused] = useState<string>();
   const [editing, setEditing] = useState<string>();
   const [properties, setProperties] = useState<CanvasProperties | null>(null);
-  const viewportBeforeEditing = useRef<ReturnType<ReturnType<typeof useReactFlow>["getViewport"]> | undefined>(undefined);
   const navigation = useRef(0);
   const [preview, setPreview] = useState<ExperienceDefinition>();
   const [arranging, setArranging] = useState(false);
   const arrangementTimer = useRef<number | undefined>(undefined);
   const panelRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
   const reactFlow = useReactFlow<CanvasNode, CanvasEdge>();
   const reduceMotion = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 230 : 0;
   const guide = isGuideDefinition(definition) ? definition : undefined;
@@ -182,6 +177,9 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
   const activeGuide = active?.stepId ? guide?.steps.find(step => step.id === active.stepId) : undefined;
   const count = graph.steps.length;
   const selectedStep = selection?.kind === "step" ? active : undefined;
+  const focusedStep = focused ? graph.steps.find(step => step.id === focused) : undefined;
+  const editingPart = focusedStep && editing && !preview ? canvasPart(definition, focusedStep.stepId) : undefined;
+  const focusedPayload = focusedStep ? JSON.stringify(previewPayload(experience, preview ?? definition, focusedStep)) : undefined;
   const flowScope: FlowAiScope | undefined = active?.stepId && selectedStep && !wholeFlow
     ? { kind: "step", stepId: active.stepId }
     : wholeFlow && graph.steps[0]?.stepId
@@ -199,9 +197,6 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
     setEditing(undefined);
     setProperties(null);
     onManualSelection?.(undefined, null);
-    const viewport = viewportBeforeEditing.current;
-    viewportBeforeEditing.current = undefined;
-    if (viewport) void reactFlow.setViewport(viewport, { duration: reduceMotion() });
   };
   const leaveEditor = async (next: () => void) => {
     const requested = ++navigation.current;
@@ -213,54 +208,33 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
     if (editing) closeEditor();
     next();
   };
-  const editDesign = (step: FlowStep) => {
-    if (!canEditDesign(step)) return;
-    if (editing === step.id) { void leaveEditor(() => {}); return; }
-    void leaveEditor(() => {
-      viewportBeforeEditing.current = reactFlow.getViewport();
-      setPreview(undefined);
-      setProblem("");
-      setWholeFlow(false);
-      setSelection({ kind: "step", id: step.id });
-      setEditing(step.id);
-      const node = reactFlow.getNode(step.id);
-      if (!node) return;
-      const zoom = (canvasRef.current?.clientWidth ?? 700) >= 800 ? 1.13 : 0.90;
-      const offset = (canvasRef.current?.clientWidth ?? 0) >= 690 ? 114 / zoom : 0;
-      void reactFlow.setCenter(node.position.x + editorWidth / 2 + offset, node.position.y + editorHeight / 2, { zoom, duration: reduceMotion() });
-    });
+  const focusWidget = (step: FlowStep) => {
+    setProblem("");
+    setWholeFlow(false);
+    setSelection({ kind: "step", id: step.id });
+    setFocused(step.id);
+    setEditing(canEditDesign(step) ? step.id : undefined);
+    if (geo) setGeoOpen(true);
   };
+  useEffect(() => { if (focused) backRef.current?.focus(); }, [focused]);
   const dragging = useRef(false);
   useEffect(() => { onSelectStep(active?.stepId); }, [active?.stepId, onSelectStep]);
 
   // Keep imperative node actions current without rebuilding the graph when
   // the editor reports a selection or typing transaction.
-  const actions = useRef({ editDesign, onOpenLive, onManualChange, onManualSelection, onManualPending, history });
-  useEffect(() => { actions.current = { editDesign, onOpenLive, onManualChange, onManualSelection, onManualPending, history }; });
+  const actions = useRef({ focusWidget, onOpenLive });
+  useEffect(() => { actions.current = { focusWidget, onOpenLive }; });
   const layout = useMemo((): CanvasNode[] => {
     const steps: CanvasNode[] = graph.steps.map((step, index) => {
-      const isEditing = editing === step.id && !preview && !!manualHandle;
-      const part = isEditing ? canvasPart(definition, step.stepId) : undefined;
-      const payload = JSON.stringify(previewPayload(experience, displayDefinition, step));
+      const payload = focusedStep ? undefined : JSON.stringify(previewPayload(experience, displayDefinition, step));
       return {
-        id: step.id, type: "step", position: { x: index * column, y: 0 }, width: isEditing ? editorWidth : nodeWidth, height: isEditing ? editorHeight : nodeHeight,
-        dragHandle: ".flow-node-drag", draggable: !isEditing,
+        id: step.id, type: "step", position: { x: index * column, y: 0 }, width: nodeWidth, height: nodeHeight,
+        dragHandle: ".flow-node-drag",
         ariaLabel: step.index === undefined ? step.label : `Step ${step.index + 1}: ${step.label}`,
         data: {
           step, payload,
-          edit: canEditDesign(step) && !arranging ? () => actions.current.editDesign(step) : undefined,
+          edit: canEditDesign(step) && !arranging ? () => actions.current.focusWidget(step) : undefined,
           live: editable ? () => actions.current.onOpenLive(step.stepId) : undefined,
-          manual: part && manualHandle ? {
-            label: step.label, payload, part, experienceId: experience.id, stepId: step.stepId,
-            revision: experience.draftVersion?.revision ?? 1, handle: manualHandle,
-            onChange: (next, expected, typing) => actions.current.onManualChange?.(step.stepId, next, expected, typing) ?? false,
-            onSelection: properties => {
-              setProperties(properties);
-              actions.current.onManualSelection?.(step.stepId, properties?.selection ?? null);
-            },
-            onPending: pending => actions.current.onManualPending?.(pending),
-            onHistory: direction => actions.current.history?.[direction]?.(),
-          } : undefined,
         },
       };
     });
@@ -273,7 +247,7 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
       { id: END, type: "terminal", position: { x: (steps.length - 1) * column + nodeWidth + 146, y }, width: terminalWidth,
         height: terminalHeight, data: { label: graph.terminal, end: true }, draggable: false, selectable: false, focusable: false },
     ];
-  }, [graph, displayDefinition, experience, definition, editing, preview, manualHandle, allowManual, editable, arranging]);
+  }, [graph, displayDefinition, experience, definition, focusedStep, allowManual, editable, arranging]);
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(layout);
 
   useEffect(() => {
@@ -286,8 +260,6 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
   }, [layout, active?.id, setNodes]);
 
   const fit = () => {
-    if (editing) { void leaveEditor(() => setFocused(undefined)); return; }
-    setFocused(undefined);
     const bounds = reactFlow.getNodesBounds(reactFlow.getNodes());
     const maxLane = edges.reduce((max, edge) => Math.max(max, edge.data?.lane ?? -1), -1);
     void reactFlow.fitBounds({ ...bounds, height: bounds.height + (maxLane >= 0 ? 86 + maxLane * 37 : 0) }, { padding: 0.15, duration: reduceMotion() });
@@ -306,19 +278,9 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
   };
   useEffect(() => () => clearTimeout(arrangementTimer.current), []);
   const select = (next: Selection | null) => {
-    if (editing && (next?.kind !== "step" || next.id !== editing)) {
-      void leaveEditor(() => {
-        setSelection(next);
-        setFocused(undefined);
-        if (next?.kind === "step") setWholeFlow(false);
-        setProblem("");
-      });
-      return;
-    }
     setProblem("");
     setSelection(next);
     if (next?.kind === "step") setWholeFlow(false);
-    if (next?.kind !== "step" || next.id !== focused) setFocused(undefined);
   };
 
   const byId = new Map(layout.map(node => [node.id, node.position.x]));
@@ -432,48 +394,33 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
   const empty = count === 0;
   const pending = experience.guidedCapturePending;
   const activePath = guideStepPage(activeGuide) || active?.target?.targetContext?.pagePath;
-  const inspectorOpen = !!editing || !focused && (!!active || selection?.kind === "add");
+  const inspectorOpen = !focusedStep && (!!active || selection?.kind === "add");
   const resetFocus = () => {
     select(null);
     const node = active && canvasRef.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(active.id)}"]`);
     (node || canvasRef.current)?.focus({ preventScroll: true });
   };
 
-  const focusWidget = (id: string) => {
-    if (editing === id) {
-      setGeoOpen(true);
-      setFocused(id);
-      requestAnimationFrame(() => {
-        const node = reactFlow.getNode(id);
-        const width = canvasRef.current?.clientWidth ?? 700;
-        if (!node) return;
-        const zoom = width >= 850 ? 1.13 : 0.9;
-        const offset = width >= 690 ? 120 / zoom : 0;
-        void reactFlow.setCenter(node.position.x + editorWidth / 2 + offset, node.position.y + editorHeight / 2, { zoom, duration: reduceMotion() });
-      });
-      return;
-    }
-    setSelection({ kind: "step", id });
-    setWholeFlow(false);
-    setGeoOpen(true);
-    setFocused(id);
+  const backToFlow = () => void leaveEditor(() => {
+    setFocused(undefined);
+    setProblem("");
     requestAnimationFrame(() => {
-      const node = reactFlow.getNode(id);
-      if (!node) return;
-      const bounds = reactFlow.getNodesBounds([node]);
-      void reactFlow.setCenter(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, { zoom: 1.35, duration: reduceMotion() });
+      const node = focused && canvasRef.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(focused)}"]`);
+      (node || canvasRef.current)?.focus({ preventScroll: true });
     });
-  };
+  });
 
   return (
-    <div className="flow-workspace">
+    <div className="flow-workspace" data-focused={Boolean(focusedStep)}>
       {geo && count > 0 && <aside className="flow-geo-panel" aria-label="Geo" hidden={!geoOpen} style={{ width: geoWidth }}>
         <FlowGeo {...geo} definition={definition} scope={flowScope} entireFlow={wholeFlow}
           scopeLabel={flowScope?.kind === "flow" ? "Editing entire flow" : selectedStep?.label ?? (flowScope ? graph.steps[0].label : "Select a step")}
           canEditFlow={Boolean(graph.steps[0]?.stepId)} setEntireFlow={setWholeFlow}
           onClose={() => setGeoOpen(false)} onPreview={candidate => {
             if (candidate && manualHandle?.current) {
+              const requested = navigation.current;
               void manualHandle.current.flush().then(valid => {
+                if (requested !== navigation.current) return;
                 if (valid) setPreview(candidate);
                 else setProblem("Finish the active design edit before comparing a proposal.");
               });
@@ -483,8 +430,13 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
           aria-label="Geo panel width" onChange={event => setGeoWidth(Number(event.target.value))}/>
       </aside>}
     <section ref={canvasRef} tabIndex={-1} aria-label="Experience flow canvas" className="experience-flow" data-arranging={arranging} onKeyDown={event => {
-      if (event.key === "Escape" && selection) { event.stopPropagation(); resetFocus(); }
+      if (event.defaultPrevented || event.key !== "Escape" || !selection) return;
+      if (focusedStep && (event.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+      event.stopPropagation();
+      if (focusedStep) backToFlow();
+      else resetFocus();
     }}>
+      <div className="flow-overview" inert={Boolean(focusedStep)} aria-hidden={Boolean(focusedStep)}>
       <ReactFlow<CanvasNode, CanvasEdge>
         nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
         onNodesChange={onNodesChange} onNodeClick={(_, node) => {
@@ -496,7 +448,7 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
         onPaneClick={() => select(null)} nodesConnectable={false}
         panOnScroll zoomOnScroll={false} zoomOnDoubleClick={false} minZoom={0.12} maxZoom={1.65}
         deleteKeyCode={null} selectionKeyCode={null} multiSelectionKeyCode={null}
-        elevateEdgesOnSelect={false} onlyRenderVisibleElements={!editing} fitView fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
+        elevateEdgesOnSelect={false} onlyRenderVisibleElements fitView fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
         colorMode="light"
         onKeyDown={event => {
           const node = (event.target as HTMLElement).closest<HTMLElement>(".react-flow__node");
@@ -511,10 +463,6 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
       </ReactFlow>
       <div className="flow-canvas-top">
         {geo && count > 0 && !geoOpen && <Button size="sm" variant="outline" onClick={() => setGeoOpen(true)}><PanelLeftOpen/> Geo</Button>}
-        {focused && <div className="flex flex-wrap gap-1">
-          <Button size="sm" variant="outline" onClick={fit}>Back to flow</Button>
-          {onSaveTemplate && <Button size="sm" variant="outline" onClick={() => onSaveTemplate(active?.stepId)}>Save as template</Button>}
-        </div>}
         <div className="flow-canvas-info"><Route size={16}/><span>Flow</span>
           {!!count && <small>{guide ? `${count} ${count === 1 ? "step" : "steps"}` : survey ? `${count} ${count === 1 ? "slide" : "slides"}` : graph.steps[0].format}</small>}
         </div>
@@ -552,21 +500,14 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
           </div>
         ) : <>
           <div className="flow-step-actions">
-            {geo && selectedStep && <Button type="button" size="sm" variant="outline" onClick={() => focusWidget(selectedStep.id)}><Focus/> Focus design</Button>}
+            {selectedStep && (geo || canEditDesign(selectedStep)) && <Button type="button" size="sm" variant="outline" onClick={() => focusWidget(selectedStep)}><Focus/> Focus design</Button>}
             {onSaveTemplate && selectedStep && <Button type="button" size="sm" variant="outline" onClick={() => onSaveTemplate(selectedStep.stepId)}>Save as template</Button>}
             <Button type="button" size="sm" variant="outline" onClick={() => onOpenLive(active?.stepId)}><ExternalLink /> {structuredSurvey ? "Preview on site" : "Edit on site"}</Button>
             {active?.needsTarget && <Button type="button" size="sm" variant="ghost" onClick={() => onOpenLive(active.stepId)}><LocateFixed /> {active.target ? "Reselect target" : "Select target"}</Button>}
             {activePath && <span title={activePath} className="flow-inspector-path">{activePath}</span>}
             {active?.index === undefined && <Button type="button" size="sm" variant="ghost" onClick={onOpenSettings}>Launch settings</Button>}
           </div>
-          {editing && !connection && <>
-            <div className="flow-step-actions">
-              <Button size="sm" variant="ghost" disabled={!history?.undo} onClick={history?.undo}>Undo design</Button>
-              <Button size="sm" variant="ghost" disabled={!history?.redo} onClick={history?.redo}>Redo design</Button>
-            </div>
-            <CanvasDesignProperties properties={properties} send={(command, value) => manualHandle?.current?.command(command, value)}/>
-          </>}
-          {editable && !editing && active?.index !== undefined && !connection && <div className="flow-order">
+          {editable && active?.index !== undefined && !connection && <div className="flow-order">
             <Button type="button" size="icon" variant="ghost" aria-label="Move step earlier" disabled={!before} onClick={() => move(-1)}><ArrowLeft /></Button>
             <Button type="button" size="icon" variant="ghost" aria-label="Move step later" disabled={!after} onClick={() => move(1)}><ArrowRight /></Button>
             {guide && <Button type="button" size="icon" variant="ghost" aria-label="Duplicate step" disabled={count >= 20} onClick={duplicate}><Copy /></Button>}
@@ -577,13 +518,13 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
             key={`${activeGuide.id}:${JSON.stringify(activeGuide.advance)}`} step={activeGuide} pages={pages} events={events}
             onChange={advance => changeGuideStep({ ...activeGuide, advance })} onOpen={() => onOpenLive(activeGuide.id)}
           />}
-          {editable && !editing && activeGuide && !connection && <GuidePresentationSettings
+          {editable && activeGuide && !connection && <GuidePresentationSettings
             key={`${activeGuide.id}:${activeGuide.label}:${JSON.stringify(activeGuide.presentation)}`} step={activeGuide}
             onChange={(label, presentation, behavior) => changeGuideStep({ ...activeGuide, label, presentation, behavior })}
           />}
           {editable && structuredSurvey && survey && !connection && active?.index !== undefined &&
             <SurveyStepFields key={active.stepId} step={survey.steps[active.index]} onChange={changeSurveyStep} onProblem={setProblem}/>}
-          {editable && !editing && survey && widget && active?.index !== undefined && <SurveyBranchSettings
+          {editable && survey && widget && active?.index !== undefined && <SurveyBranchSettings
             key={`${active.stepId}:${connection?.id ?? "node"}:${JSON.stringify(survey.steps[active.index].branching)}`}
             survey={survey} index={active.index} focusedRule={connection?.kind === "rule" ? connection.order : undefined}
             onChange={branching => {
@@ -593,6 +534,46 @@ function Canvas({ experience, definition, events = [], pages = [], editable, onO
           />}
         </>}
       </aside>}
+      </div>
+      {focusedStep && focusedPayload && <section className="flow-design-workspace" aria-label="Focused design">
+        <header className="flow-design-header">
+          <Button ref={backRef} size="sm" variant="ghost" onClick={backToFlow}><ArrowLeft/> Back to flow</Button>
+          <div className="flow-design-title">
+            <span>{focusedStep.format}</span>
+            <h2>{focusedStep.label}</h2>
+          </div>
+          <div className="flow-design-actions">
+            {geo && !geoOpen && <Button size="sm" variant="outline" onClick={() => setGeoOpen(true)}><PanelLeftOpen/> Geo</Button>}
+            {!editing && canEditDesign(focusedStep) && <Button size="sm" variant="outline" onClick={() => setEditing(focusedStep.id)}>Edit design</Button>}
+            {onSaveTemplate && <Button size="sm" variant="outline" onClick={() => onSaveTemplate(focusedStep.stepId)}>Save as template</Button>}
+            {editable && <Button size="sm" variant="outline" onClick={() => onOpenLive(focusedStep.stepId)}><ExternalLink/> Live Editor</Button>}
+          </div>
+        </header>
+        {problem && <p className="flow-property-error flow-design-problem" role="alert">{problem}</p>}
+        <div className="flow-design-body">
+          {editingPart && manualHandle ? <ManualCanvas
+            key={focusedStep.id} label={focusedStep.label} payload={focusedPayload} part={editingPart} experienceId={experience.id}
+            stepId={focusedStep.stepId} revision={experience.draftVersion?.revision ?? 1} handle={manualHandle}
+            onChange={(next, expected, typing) => onManualChange?.(focusedStep.stepId, next, expected, typing) ?? false}
+            onSelection={next => {
+              setProperties(next);
+              onManualSelection?.(focusedStep.stepId, next?.selection ?? null);
+            }}
+            onPending={pending => onManualPending?.(pending)}
+            onHistory={direction => history?.[direction]?.()}
+          /> : <FlowPreview expanded payload={focusedPayload} label={focusedStep.label}/>}
+          {editing && <aside className="flow-design-inspector" aria-label="Step settings">
+            <h3>Design properties</h3>
+            {preview ? <p className="flow-design-note">Previewing Geo’s proposal.</p> : <>
+              <div className="flow-step-actions">
+                <Button size="sm" variant="ghost" disabled={!history?.undo} onClick={history?.undo}>Undo design</Button>
+                <Button size="sm" variant="ghost" disabled={!history?.redo} onClick={history?.redo}>Redo design</Button>
+              </div>
+              <CanvasDesignProperties properties={properties} send={(command, value) => manualHandle?.current?.command(command, value)}/>
+            </>}
+          </aside>}
+        </div>
+      </section>}
     </section>
     </div>
   );

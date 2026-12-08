@@ -4,6 +4,7 @@ import type { Experience, ExperienceDefinition } from "../../../types/experience
 import { isGuideDefinition, isWidgetDefinition } from "../../../types/experiences";
 import type { ThemeInspectionReport } from "../../../types/themes";
 import type { FlowStep } from "./flowGraph";
+import { designHeight, designWidth, useDesignViewport, validCanvasBounds, type CanvasBounds } from "./designViewport";
 
 const frameWidth = 1040;
 const frameHeight = 720;
@@ -16,14 +17,6 @@ html,body { margin:0; width:100%; height:100%; overflow:hidden; }
 body { color:#344563; font:13px system-ui,sans-serif; }
 #theme-preview-target { position:absolute; z-index:1; top:52%; left:46%; transform:translate(-50%,-50%); padding:8px 12px; border:1px solid #c6d2e5; border-radius:8px; background:white; color:inherit; font:inherit; max-width:36%; }
 </style></head><body><script src="${previewScript}"></script></body></html>`;
-
-type Bounds = { x: number; y: number; width: number; height: number };
-
-function validBounds(bounds: Bounds | undefined): bounds is Bounds {
-  return !!bounds && [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isFinite) &&
-    bounds.x >= 0 && bounds.y >= 0 && bounds.width > 0 && bounds.height > 0 &&
-    bounds.width + bounds.x <= frameWidth && bounds.height + bounds.y <= frameHeight;
-}
 
 export function previewPayload(experience: Experience, definition: ExperienceDefinition, node: Pick<FlowStep, "stepId" | "target">) {
   // Other steps only provide order and branch destinations. Keep their HTML out
@@ -115,13 +108,17 @@ export async function inspectFlowCandidate(
   return reports;
 }
 
-export function FlowPreview({ payload, label }: { payload: string; label: string }) {
+export function FlowPreview({ payload, label, expanded = false }: { payload: string; label: string; expanded?: boolean }) {
   const iframe = useRef<HTMLIFrameElement>(null);
   const generation = useRef(0);
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [bounds, setBounds] = useState<Bounds>({ x: 0, y: 0, width: frameWidth, height: frameHeight });
+  const width = expanded ? designWidth : frameWidth;
+  const height = expanded ? designHeight : frameHeight;
+  const [measurement, setBounds] = useState<CanvasBounds>();
+  const viewport = useDesignViewport(expanded, measurement);
+  const bounds = measurement ?? { x: 0, y: 0, width, height };
   useEffect(() => {
     if (!loaded) return;
     const renderId = ++generation.current;
@@ -131,9 +128,9 @@ export function FlowPreview({ payload, label }: { payload: string; label: string
     const retry = window.setTimeout(render, 800);
     const timeout = window.setTimeout(() => setUnavailable(true), 6000);
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== iframe.current?.contentWindow || event.data?.type !== "movcues:theme-preview-rendered") return;
+      if (event.source !== iframe.current?.contentWindow || event.origin !== "null" || event.data?.type !== "movcues:theme-preview-rendered") return;
       if (event.data.renderId !== undefined && event.data.renderId !== renderId) return;
-      if (validBounds(event.data.bounds)) setBounds(event.data.bounds);
+      if (validCanvasBounds(event.data.bounds, width, height)) setBounds(event.data.bounds);
       clearTimeout(retry);
       clearTimeout(timeout);
       setReady(true);
@@ -146,17 +143,17 @@ export function FlowPreview({ payload, label }: { payload: string; label: string
       clearTimeout(retry);
       clearTimeout(timeout);
     };
-  }, [loaded, payload]);
+  }, [loaded, payload, width, height]);
   const zoom = Math.min(0.96, previewWidth / bounds.width, previewHeight / bounds.height);
   return (
-    <div className="flow-preview" inert data-rendered={ready}>
+    <div ref={viewport.stage} className={expanded ? "flow-design-stage" : "flow-preview"} inert data-rendered={ready}>
       <iframe
         aria-hidden="true" tabIndex={-1} ref={iframe} title={`${label} preview`}
         sandbox="allow-scripts" srcDoc={frameDocument} onLoad={() => setLoaded(true)}
-        style={{
-          width: frameWidth, height: frameHeight, opacity: ready ? 1 : 0,
+        style={{ ...(expanded ? viewport.style : {
+          width: frameWidth, height: frameHeight,
           transform: `translate(${(previewWidth - bounds.width * zoom) / 2 - bounds.x * zoom}px, ${(previewHeight - bounds.height * zoom) / 2 - bounds.y * zoom}px) scale(${zoom})`,
-        }}
+        }), opacity: ready ? 1 : 0 }}
       />
       {(!ready || unavailable) && <span className="flow-preview-status">
         {unavailable ? "Preview unavailable" : "Loading preview…"}
