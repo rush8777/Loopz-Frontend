@@ -442,13 +442,13 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
             <div className="geo-agent-preview__header">
               {avatar && <img className="size-[26px] shrink-0 rounded-full object-cover" alt="" referrerPolicy="no-referrer" src={avatar} />}
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{appearance.name}</span>
-              <button type="button" className="geo-agent-preview__icon" aria-label="New preview chat" disabled={testing} onClick={() => {
+              <div className="geo-agent-preview__controls"><button type="button" className="geo-agent-preview__icon" aria-label="New preview chat" disabled={testing} onClick={() => {
                 setQuestion("");
                 setPreview(null);
                 setTestError("");
                 previewInput.current?.focus();
               }}><SquarePen size={16} aria-hidden="true" /></button>
-              {launcherVisible && <button type="button" className="geo-agent-preview__icon" aria-label="Collapse chat preview" onClick={() => togglePreview(false)}><Minus size={16} aria-hidden="true" /></button>}
+              {launcherVisible && <button type="button" className="geo-agent-preview__icon" aria-label="Collapse chat preview" onClick={() => togglePreview(false)}><Minus size={16} aria-hidden="true" /></button>}</div>
             </div>
             <div className="geo-agent-preview__messages">
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{appearance.welcome}</p>
@@ -469,7 +469,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
               </form>
               {testing && <p role="status" className="mt-1 text-xs">Preparing a response…</p>}
               {testError && <ErrorNotice>{testError}</ErrorNotice>}
-              <p className="geo-agent-preview__attribution">Powered by <a href="https://movcues.com/" target="_blank" rel="noopener noreferrer">Movcues</a></p>
+              <p className="geo-agent-preview__attribution">AI assistance powered by <a href="https://movcues.com/" target="_blank" rel="noopener noreferrer">Movcues</a>. Screen access may read approved page controls when you ask. Responses may be inaccurate.</p>
             </div>
           </div>
           {launcherVisible && <button ref={previewLauncher} type="button" className={isDashboardOverview ? "geo-agent-preview__launcher geo-agent-overview-launcher" : "geo-agent-preview__launcher"} aria-label={launcherText ? `${launcherText} · ${launcherName}` : launcherName}

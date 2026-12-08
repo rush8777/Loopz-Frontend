@@ -13,7 +13,7 @@ import { guideStepPage, END, moveStep, projectFlow, START, stepNodeId, surveyFlo
 import { SurveyStepFields } from "./SurveyStepFields";
 import { SurveyFlowTools } from "./SurveyFlowTools";
 import { FlowPreview, previewPayload } from "./FlowPreview";
-import { ManualCanvas } from "./ManualCanvas";
+import { ManualCanvas } from "./CanvasEditor";
 import { CanvasDesignProperties } from "./CanvasProperties";
 import { canvasPart, type CanvasHandle, type CanvasPart, type CanvasProperties, type CanvasSelection } from "./manualCanvas";
 import { FlowGeo } from "./FlowGeo";

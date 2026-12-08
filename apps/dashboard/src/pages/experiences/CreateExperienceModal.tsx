@@ -12,10 +12,7 @@ import { LayoutDashboard, MousePointer2, Palette, Sparkles } from "lucide-react"
 import { openLiveEditorPopup, trackLiveEditorPopup } from "./liveEditorPopup";
 
 const presets: Array<{ id: VisualPresetId; label: string; colors: [string, string, string] }> = [
-  { id: "minimal", label: "Editorial", colors: ["#fcf8f3", "#30212a", "#7a3549"] },
   { id: "modern", label: "Glacier", colors: ["#f6faff", "#132246", "#154ccf"] },
-  { id: "soft", label: "Botanical", colors: ["#f0f6e9", "#1e382b", "#2b634b"] },
-  { id: "dark", label: "Midnight", colors: ["#171b23", "#f8f1e6", "#f5bd68"] },
 ];
 
 export function CreateExperienceModal({ kind, widgetType: fixedExperienceWidgetType, singularLabel = kind, open, onOpenChange, onCreated }: { kind: ExperienceKind; widgetType?: ExperienceWidgetType; singularLabel?: string; open: boolean; onOpenChange: (open: boolean) => void; onCreated?: () => void }) {

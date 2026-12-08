@@ -229,7 +229,7 @@ function Studio({ orgId, siteId, siteName, domain, storageKey, canManage, openSi
       {data && tokens && <>
         <select aria-label="Theme" className="h-8 max-w-40 rounded-md border bg-background px-2 text-sm" value={selectionValue} disabled={busy || !!draft?.dirty} onChange={event => choose(event.target.value)}>
           <option value="active">Site default snapshot</option>
-          <optgroup label="Built-in">{Object.entries(builtInNames).map(([id, name]) => <option key={id} value={`preset:${id}`}>{name}</option>)}</optgroup>
+          <optgroup label="Built-in"><option value="preset:modern">Glacier</option></optgroup>
           {!!saved.length && <optgroup label="Saved themes">{saved.map(theme => <option key={theme.id} value={`saved:${theme.id}`}>{theme.name}</option>)}</optgroup>}
         </select>
         {draft && <Input aria-label="Theme name" className="h-8 max-w-40" maxLength={80} value={draft.name} disabled={busy} onChange={event => {

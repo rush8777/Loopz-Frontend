@@ -198,7 +198,7 @@ export function ThemePreviewGallery({ orgId, siteId, tokens, focus, setFocus, mo
       {localReady && <div className="grid items-start"
         style={{ gridTemplateColumns: `repeat(auto-fit,minmax(min(100%,${Math.round(240 * zoom)}px),1fr))`, gap: Math.max(8, 22 * zoom) }}
         onClick={event => { if (event.target === event.currentTarget) setFocus([]); }}>
-        {result?.map(sample => {
+        {result?.filter(sample => sample.id !== "guide").map(sample => {
           const selected = focus.includes(sample.id);
           const enlarged = selected && focus.length === 1;
           function choose(extend: boolean) {
