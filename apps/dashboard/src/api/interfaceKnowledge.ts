@@ -14,6 +14,7 @@ export type InterfaceElement = {
   label: string; description: string; readable: boolean; selectors: string[];
   container?: string; lastObservedAt?: string; region?: string; parentLabel?: string; destination?: string;
   semantic?: InterfaceSemantics;
+  descriptionEdited?: true;
 };
 export type InterfaceDefinition = {
   schemaVersion: 1; description: string; mode: "curated" | "live"; liveEnabled: boolean;

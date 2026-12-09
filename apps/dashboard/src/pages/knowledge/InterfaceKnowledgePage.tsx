@@ -281,14 +281,13 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
           {!page.archived && (!page.enabled || !page.active || dirty || JSON.stringify(page.active) !== JSON.stringify(page.draft)) &&
             <Button disabled={pending || draft.elements.some(element => !element.label.trim())}
               onClick={() => void apply(publishInterface)}>{page.active && page.enabled ? "Approve changes" : "Enable interface for Geo"}</Button>}
-          {!page.archived && !page.lastScannedAt && <Button variant="outline" disabled={pending || !!dirty} onClick={() => void openScanner()}>
-            <ScanLine />Scan page
+          {!page.archived && <Button variant="outline" disabled={pending || !!dirty} onClick={() => void openScanner()}>
+            <ScanLine />{page.lastScannedAt ? "Open interface scanner" : "Scan page"}
           </Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button type="button" variant="outline" size="icon" aria-label="Page actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {!page.archived && <>
-                {!!page.lastScannedAt && <DropdownMenuItem disabled={pending || !!dirty} onSelect={() => void openScanner()}>Rescan page</DropdownMenuItem>}
                 {!!dirty && <DropdownMenuItem disabled={pending || draft.elements.some(element => !element.label.trim())} onSelect={() => void apply(async () => {
                   adopt(await api.update(pageId, { version: page.version, draft }));
                   setNotice("Draft saved.");
@@ -306,7 +305,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
         </div>
       </div>
       {awaitingScan && <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border p-3">
-        <p role="status" className="flex-1 text-sm text-muted-foreground">Finish the scan on your site, then return here to review the changes.</p>
+        <p role="status" className="flex-1 text-sm text-muted-foreground">Scan and edit descriptions on your site, then approve the draft here.</p>
         {launchUrl && <a className="inline-flex items-center gap-2 text-sm font-medium underline" href={launchUrl} target="_blank"
           rel="noopener noreferrer">Open scanner<ExternalLink className="size-4" /></a>}
         <Button variant="ghost" size="sm" disabled={pending || !!dirty} onClick={refreshReview}>Refresh review</Button>
