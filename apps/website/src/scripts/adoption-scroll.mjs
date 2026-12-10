@@ -10,6 +10,10 @@ export function activeSceneIndex(rects, anchor) {
   return selected;
 }
 
+export function shouldPlayScene({inViewport,documentHidden,enhanced,active,index,reducedMotion}){
+  return inViewport&&!documentHidden&&(!enhanced||active===index)&&!reducedMotion;
+}
+
 export function mountAdoptionScroll(section, win=window) {
   if(section.dataset.adoptionMounted)return;
   section.dataset.adoptionMounted="true";
@@ -18,18 +22,42 @@ export function mountAdoptionScroll(section, win=window) {
   const visuals=Array.from(section.querySelectorAll("[data-adoption-visual]"));
   if(!copies.length||copies.length!==visuals.length||copies.length!==tracks.length||!win.matchMedia)return;
   const media=win.matchMedia(ADOPTION_DESKTOP_QUERY);
+  const reduced=win.matchMedia("(prefers-reduced-motion: reduce)");
+  const videos=visuals.map(el=>el.querySelector?.("[data-adoption-video]")||null);
+  videos.forEach(video=>{if(video){video.muted=true;video.controls=reduced.matches;}});
   let enabled=false,nearby=true,frame=0,readyFrame=0,active=-1;
   const setActive=(el,on)=>{
     el.dataset.active=String(on);
     el.inert=!on;
     if(on)el.removeAttribute("aria-hidden");else el.setAttribute("aria-hidden","true");
   };
+  const pauseVideos=()=>videos.forEach(video=>{if(video&&!video.paused)video.pause();});
+  const syncVideos=()=>{
+    videos.forEach((video,index)=>{
+      if(!video)return;
+      const rect=visuals[index].getBoundingClientRect();
+      const overlap=Math.min(rect.bottom,win.innerHeight)-Math.max(rect.top,0);
+      const inViewport=nearby&&overlap>=Math.min(rect.height*.2,80)&&overlap>0;
+      const documentHidden=!!win.document?.hidden;
+      const shouldPlay=shouldPlayScene({inViewport,documentHidden,enhanced:enabled,active,index,reducedMotion:reduced.matches});
+      if(!inViewport||documentHidden||(enabled&&active!==index)){
+        if(!video.paused)video.pause();
+        return;
+      }
+      if(shouldPlay&&video.paused&&!video.controls){
+        Promise.resolve(video.play()).catch(error=>{
+          if(error?.name!=="AbortError")video.controls=true;
+        });
+      }
+    });
+  };
   const update=()=>{
     frame=0;
-    if(!enabled||!nearby)return;
+    if(!nearby){pauseVideos();return;}
+    if(!enabled){syncVideos();return;}
     const anchor=win.innerHeight*.52;
     const next=activeSceneIndex(tracks.map(el=>el.getBoundingClientRect()),anchor);
-    if(next===active)return;
+    if(next===active){syncVideos();return;}
     const previous=active;
     section.dataset.scrollDirection=previous>=0&&next<previous?"up":"down";
     active=next;
@@ -38,9 +66,10 @@ export function mountAdoptionScroll(section, win=window) {
       setActive(el,i===active);
     });
     visuals.forEach((el,i)=>setActive(el,i===active));
+    syncVideos();
   };
   const requestUpdate=()=>{
-    if(enabled&&nearby&&!frame)frame=win.requestAnimationFrame(update);
+    if(nearby&&!frame)frame=win.requestAnimationFrame(update);
   };
   const sync=()=>{
     enabled=media.matches;
@@ -65,17 +94,26 @@ export function mountAdoptionScroll(section, win=window) {
         el.removeAttribute("aria-hidden");
         delete el.dataset.exiting;
       });
+      syncVideos();
     }
   };
   if("IntersectionObserver" in win){
     const observer=new win.IntersectionObserver(entries=>{
       nearby=entries.some(entry=>entry.isIntersecting);
-      if(nearby)requestUpdate();
+      if(nearby)requestUpdate();else pauseVideos();
     },{rootMargin:"100px 0px"});
     observer.observe(section);
   }
   win.addEventListener("scroll",requestUpdate,{passive:true});
   win.addEventListener("resize",requestUpdate,{passive:true});
   media.addEventListener("change",sync);
+  reduced.addEventListener("change",()=>{
+    pauseVideos();
+    videos.forEach(video=>{if(video)video.controls=reduced.matches;});
+    requestUpdate();
+  });
+  win.document?.addEventListener("visibilitychange",()=>{
+    if(win.document.hidden)pauseVideos();else requestUpdate();
+  });
   sync();
 }

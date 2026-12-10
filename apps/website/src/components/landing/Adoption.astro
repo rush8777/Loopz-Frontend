@@ -1,22 +1,28 @@
 ---
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { DASHBOARD_URLS } from "../../config/site";
 import {
   Activity,
-  ChartNoAxesCombined,
   ChartNoAxesColumnIncreasing,
   Compass,
   Crosshair,
-  Funnel,
   GitCompare,
   Goal,
   Lightbulb,
   Megaphone,
   Rocket,
   Sparkles,
-  TrendingUp,
   UsersRound,
 } from "lucide-astro";
 
+// Assets are served locally. Until both binary files are copied into the repo,
+// keep each scene's existing still as a safe deployment fallback.
+const hasVideo = (path: string) => {
+  const relative = path.replace(/^\//, "");
+  return existsSync(resolve(process.cwd(), "public", relative)) ||
+    existsSync(resolve(process.cwd(), "apps/website/public", relative));
+};
 const topics = [
   {
     kicker: "Adopt",
@@ -63,54 +69,8 @@ const topics = [
 
     visual: {
       src: "/images/livesdk_landing.png",
+      video: "/videos/adoption/geo-guided-journey.mp4",
       alt: "Movcues in-app onboarding and feature adoption experience",
-    },
-  },
-
-  {
-    kicker: "Analyze",
-    title: "See where users <br />struggle and succeed.",
-    description:
-      "All-in-one intelligence from Funnels to Dashboards. Inspect where users drop and Understand why they left with experiences ",
-
-    primaryAction: {
-      label: "Explore analytics",
-      href: DASHBOARD_URLS.signup,
-    },
-
-    secondaryAction: {
-      label: "See the product",
-      href: "#product",
-    },
-
-    benefits: [
-      {
-        label: "Behavioral insights",
-        icon: ChartNoAxesCombined,
-      },
-      {
-        label: "Funnel analysis",
-        icon: Funnel,
-      },
-      
-      
-      {
-        label: "Audience segments",
-        icon: UsersRound,
-      },
-      {
-        label: "Engagement trends",
-        icon: TrendingUp,
-      },
-      {
-        label: "",
-        icon: null,
-      },
-    ],
-
-    visual: {
-      src: "/images/analyze_landing.png",
-      alt: "Movcues behavioral analytics and product insights",
     },
   },
 
@@ -159,13 +119,14 @@ const topics = [
 
     visual: {
       src: "/images/hero-card-img.png",
+      video: "/videos/adoption/geo-widget-showcase.mp4",
       alt: "Movcues product insights used to guide product decisions",
     },
   },
 ];
 
 ---
-<section class="adoption-scroll" aria-label="Adopt, analyze and act with Movcues" data-adoption-scroll>
+<section class="adoption-scroll" aria-label="Adopt and act with Movcues" data-adoption-scroll>
   <div class="adoption-scenes">
     {topics.map((topic, index) => (
       <article class="adoption-scene" data-adoption-scene>
@@ -190,7 +151,14 @@ const topics = [
         </div>
         <figure class="adoption-visual" data-adoption-visual data-active={index===0?"true":"false"} aria-labelledby={index===0?"adoption-title":`adoption-title-${index+1}`}>
           <div class="adoption-media">
-            <img src={topic.visual.src} alt={topic.visual.alt} loading="lazy" decoding="async"/>
+            {hasVideo(topic.visual.video) ? (
+              <video src={topic.visual.video} aria-label={topic.visual.alt} data-adoption-video
+                width="720" height="720" preload="none" muted playsinline loop controls>
+                Your browser does not support embedded video.
+              </video>
+            ) : (
+              <img src={topic.visual.src} alt={topic.visual.alt} loading="lazy" decoding="async"/>
+            )}
           </div>
           <figcaption class="adoption-visual-caption">
             <span>{topic.kicker}</span>
@@ -264,10 +232,10 @@ const topics = [
     transition:none;
   }
   .adoption-media{
-    aspect-ratio:16/11;display:grid;place-items:center;
-    padding:clamp(.65rem,2vw,1.5rem);min-width:0;
+    aspect-ratio:1/1;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;
+    padding:0;min-width:0;overflow:hidden;background:#fff;
   }
-  .adoption-media img{width:100%;height:100%;min-height:0;object-fit:contain;display:block}
+  .adoption-media img,.adoption-media video{width:100%;height:100%;min-height:0;min-width:0;object-fit:contain;display:block}
   .adoption-visual-caption{
     display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
     gap:.6rem;padding:.7rem 1rem;background:#ffffffb8;
@@ -292,7 +260,7 @@ const topics = [
     }
     .adoption-scroll[data-scroll-enhanced] .adoption-scenes{
       grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);
-      grid-template-rows:repeat(3,auto);gap:0 clamp(2.5rem,5vw,5rem);
+      grid-template-rows:repeat(2,auto);gap:0 clamp(2.5rem,5vw,5rem);
       align-items:start;
     }
     .adoption-scroll[data-scroll-enhanced] .adoption-scene{display:contents}
@@ -301,7 +269,7 @@ const topics = [
       min-height:clamp(31rem,77svh,47rem);pointer-events:none;
     }
     .adoption-scroll[data-scroll-enhanced] .adoption-copy{
-      grid-column:1;grid-row:1 / 4;align-self:start;
+      grid-column:1;grid-row:1 / 3;align-self:start;
       position:sticky;top:var(--scene-top);
       display:flex;flex-direction:column;align-items:flex-start;
       padding-block:.5rem;
@@ -326,7 +294,7 @@ const topics = [
     .adoption-scroll[data-scroll-enhanced] .adoption-actions,
     .adoption-scroll[data-scroll-enhanced] .adoption-benefits{width:100%}
     .adoption-scroll[data-scroll-enhanced] .adoption-visual{
-      grid-column:2;grid-row:1 / 4;align-self:start;
+      grid-column:2;grid-row:1 / 3;align-self:start;
       position:sticky;top:var(--scene-top);
       opacity:0;visibility:hidden;pointer-events:none;
       transform:translateY(12px) scale(.985);
@@ -355,14 +323,12 @@ const topics = [
     .adoption-copy{max-width:38rem}
     .adoption-visual{max-width:44rem;margin-inline:auto}
     .adoption-copy h2{font-size:clamp(2.25rem,7vw,3.45rem)}
-    .adoption-media{aspect-ratio:16/10}
   }
   @media(max-width:480px){
     .adoption-scroll{padding-block:3.5rem}
     .adoption-copy h2{font-size:clamp(2.05rem,9vw,2.75rem)}
     .adoption-actions{flex-direction:column;align-items:flex-start}
     .adoption-benefits{gap:.65rem;grid-template-columns:1fr}
-    .adoption-media{padding:.5rem}
   }
   @media(prefers-reduced-motion:reduce){
     .adoption-visual,.adoption-copy{transition:none!important;transform:none!important}
