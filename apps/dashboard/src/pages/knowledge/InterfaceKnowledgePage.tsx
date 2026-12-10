@@ -104,7 +104,12 @@ function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded
     setSaving(true);
     setError("");
     try { onAdded(await api.create(state)); }
-    catch (failure) { setError(message(failure)); }
+    catch (failure) {
+      const url = URL.parse(state.url);
+      setError(failure instanceof Error && failure.message === "invalid_interface_page_url" && url && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+        ? "For a local URL, the connected site and the backend's INTERFACE_DEV_ORIGIN must use the same exact origin, including hostname and port. Use development mode and a URL without query parameters or fragments; any approved route must match its path."
+        : message(failure));
+    }
     finally { setSaving(false); }
   }
   return <Dialog open onOpenChange={value => { if (!value) close(); }}>
@@ -119,11 +124,11 @@ function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded
         </Label>}
         {tagError && <p role="status" className="text-sm text-muted-foreground">Couldn’t load tagged pages. You can still enter the page details.</p>}
         {!tagged && !tagError && <p role="status" className="text-sm text-muted-foreground">Loading tagged pages…</p>}
-        {selected && !selected.sample && <p role="status" className="text-sm text-muted-foreground">This tag has no matching URL that can be used for an interface page. Enter an example URL and route.</p>}
+        {selected && !selected.sample && <p role="status" className="text-sm text-muted-foreground">This tag has no matching URL that can be used for an interface page. Enter an example URL.</p>}
         <Label className="grid gap-1">Page name<Input required maxLength={100} value={state.name} onChange={event => setState({ ...state, name: event.target.value })} /></Label>
         <Label className="grid gap-1">Application URL<Input required type="url" value={state.url} onChange={event => setState({ ...state, url: event.target.value })} /></Label>
         <details className="rounded-md border p-3" open={!selected?.sample || undefined}><summary className="cursor-pointer text-sm font-medium">Advanced page settings</summary><div className="mt-3 grid gap-3">
-        <Label className="grid gap-1">Approved route<Input required placeholder="/projects/:projectId" value={state.route} onChange={event => setState({ ...state, route: event.target.value })} /></Label>
+        <div><Label className="grid gap-1">Approved route<Input placeholder="/projects/:projectId" value={state.route} onChange={event => setState({ ...state, route: event.target.value })} /></Label><p className="mt-1 text-xs text-muted-foreground">Optional. If blank, the exact URL path is used. Add parameters to match multiple pages.</p></div>
         <Label className="grid gap-1">Description<Textarea maxLength={360} value={state.description} onChange={event => setState({ ...state, description: event.target.value })} /></Label>
         <Label className="grid gap-1">Learning mode<select className={field} value={state.mode} onChange={event => setState({ ...state, mode: event.target.value as InterfaceDefinition["mode"] })}>
           <option value="curated">Scan and curate</option><option value="live">Read live</option>

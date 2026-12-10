@@ -11,6 +11,20 @@ vi.mock("@/api/interfaceKnowledge", async importOriginal => ({
 vi.mock("@/api/agentSkills", () => ({ agentSkills: () => ({ list: async () => ({ skills: [] }) }) }));
 vi.mock("@/auth/WorkspaceContext");
 
+it("allows a page to be submitted without an approved route", async () => {
+  const create = vi.fn().mockResolvedValue({ id: "interface-page" });
+  vi.mocked(interfaceKnowledgeApi).mockReturnValue({ list: vi.fn().mockResolvedValue([]), taggedPages: vi.fn().mockResolvedValue([]), create } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
+  vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "ADMIN" }, currentSite: { id: "site" } } as never);
+  render(<MemoryRouter><InterfaceKnowledgePage /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Scan page" }));
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("Page name"), { target: { value: "Project" } });
+  fireEvent.change(dialog.getByLabelText("Application URL"), { target: { value: "https://example.test/projects/example" } });
+  expect(dialog.getByLabelText("Approved route")).not.toBeRequired();
+  fireEvent.click(dialog.getByRole("button", { name: "Continue to scanner" }));
+  await waitFor(() => expect(create).toHaveBeenCalledWith({ name: "Project", url: "https://example.test/projects/example", route: "", description: "", mode: "curated" }));
+});
+
 it("prefills and submits the selected tagged page without typing a URL", async () => {
   const route = "/examples/plain-html/dashboard.html";
   const url = "http://127.0.0.1:8080" + route;
