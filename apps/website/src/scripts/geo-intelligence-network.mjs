@@ -24,8 +24,23 @@ export function mountNetwork(root,win=window) {
   if(root.dataset.mounted)return;
   root.dataset.mounted="true";
   const motion=win.matchMedia("(prefers-reduced-motion: reduce)");
-  let visible=false;
-  const sync=()=>{root.dataset.running=String(visible&&!motion.matches&&!win.document.hidden);};
+  let visible=false,avatarFailed=false;
+  const avatar=root.querySelector?.("[data-network-avatar]");
+  const setAvatar=running=>{
+    if(!avatar)return;
+    const src=running&&!avatarFailed?avatar.dataset.idleSrc:avatar.dataset.staticSrc;
+    if(src&&avatar.getAttribute("src")!==src)avatar.setAttribute("src",src);
+  };
+  avatar?.addEventListener("error",()=>{
+    if(avatar.getAttribute("src")!==avatar.dataset.idleSrc)return;
+    avatarFailed=true;
+    setAvatar(false);
+  });
+  const sync=()=>{
+    const running=visible&&!motion.matches&&!win.document.hidden;
+    root.dataset.running=String(running);
+    setAvatar(running);
+  };
   if("IntersectionObserver" in win){
     const observer=new win.IntersectionObserver(entries=>{
       visible=entries.some(entry=>entry.isIntersecting);

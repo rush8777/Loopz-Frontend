@@ -11,15 +11,20 @@ test("all nine unique knowledge and guidance nodes map to the intended hub endpo
 });
 test("pulse playback follows viewport, document visibility and reduced motion",()=>{
   let intersect,change,visibility;
-  const root={dataset:{},addEventListener(){}};
+  let src="/static.webp",writes=0,onError;
+  const avatar={dataset:{staticSrc:"/static.webp",idleSrc:"/idle.webp"},getAttribute:()=>src,setAttribute:(_,value)=>{src=value;writes++},addEventListener:(_,cb)=>{onError=cb}};
+  const root={dataset:{},addEventListener(){},querySelector:()=>avatar};
   const motion={matches:false,addEventListener(_,cb){change=cb}};
   const win={matchMedia:()=>motion,document:{hidden:false,addEventListener(_,cb){visibility=cb}},IntersectionObserver:class{constructor(cb){intersect=cb}observe(){}}};
   mountNetwork(root,win);
-  assert.equal(root.dataset.running,"false");
-  intersect([{isIntersecting:true}]);assert.equal(root.dataset.running,"true");assert.equal(root.dataset.entered,"true");
-  win.document.hidden=true;visibility();assert.equal(root.dataset.running,"false");
-  win.document.hidden=false;visibility();assert.equal(root.dataset.running,"true");
-  motion.matches=true;change();assert.equal(root.dataset.running,"false");
-  motion.matches=false;change();assert.equal(root.dataset.running,"true");
-  intersect([{isIntersecting:false}]);assert.equal(root.dataset.running,"false");
+  assert.equal(root.dataset.running,"false");assert.equal(src,"/static.webp");assert.equal(writes,0);
+  intersect([{isIntersecting:true}]);assert.equal(root.dataset.running,"true");assert.equal(root.dataset.entered,"true");assert.equal(src,"/idle.webp");
+  intersect([{isIntersecting:true}]);assert.equal(writes,1);
+  win.document.hidden=true;visibility();assert.equal(root.dataset.running,"false");assert.equal(src,"/static.webp");
+  win.document.hidden=false;visibility();assert.equal(root.dataset.running,"true");assert.equal(src,"/idle.webp");
+  motion.matches=true;change();assert.equal(root.dataset.running,"false");assert.equal(src,"/static.webp");
+  motion.matches=false;change();assert.equal(root.dataset.running,"true");assert.equal(src,"/idle.webp");
+  intersect([{isIntersecting:false}]);assert.equal(root.dataset.running,"false");assert.equal(src,"/static.webp");
+  intersect([{isIntersecting:true}]);assert.equal(src,"/idle.webp");onError();assert.equal(src,"/static.webp");
+  intersect([{isIntersecting:true}]);assert.equal(src,"/static.webp");
 });
