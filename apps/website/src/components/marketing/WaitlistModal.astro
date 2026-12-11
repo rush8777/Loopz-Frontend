@@ -1,4 +1,6 @@
-<dialog class="waitlist-modal waitlist-dialog" id="waitlist-dialog" data-waitlist-modal aria-labelledby="waitlist-title" aria-describedby="waitlist-description">
+<div class="waitlist-modal" data-waitlist-modal hidden>
+  <div class="waitlist-backdrop" data-waitlist-close></div>
+  <section class="waitlist-dialog" role="dialog" aria-modal="true" aria-labelledby="waitlist-title" aria-describedby="waitlist-description" tabindex="-1">
     <button class="waitlist-close" type="button" aria-label="Close waitlist form" data-waitlist-close>×</button>
     <p class="waitlist-eyebrow">Early access</p>
     <h2 id="waitlist-title">Join the Movcues waitlist</h2>
@@ -15,99 +17,125 @@
       <div class="waitlist-honeypot" aria-hidden="true">
         <label>Website <input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
       </div>
-      <p class="waitlist-status" id="waitlist-status" aria-live="polite"></p>
+      <p class="waitlist-status" id="waitlist-status" role="status" aria-live="polite" aria-atomic="true"></p>
       <button class="waitlist-submit" type="submit">Join waitlist</button>
     </form>
-</dialog>
+  </section>
+</div>
 
 <script is:inline>
 (() => {
-  const dialog = document.querySelector("[data-waitlist-modal]");
-  if (!dialog || dialog.dataset.waitlistReady) return;
-  const form = dialog.querySelector("[data-waitlist-form]");
-  const email = form?.elements.namedItem("email");
-  const status = dialog.querySelector("[data-waitlist-status]");
-  const submit = form?.querySelector("[type=submit]");
-  if (!form || !email || !status || !submit) return;
-  let opener = null, openedAt = 0, generation = 0, pending = false;
-  const reset = () => {
-    form.reset();
-    status.textContent = "";
-    submit.disabled = false;
-    submit.textContent = "Join waitlist";
-    pending = false;
-  };
-  const open = (trigger) => {
-    if (dialog.open) return;
+  const modal = document.querySelector("[data-waitlist-modal]");
+  if (!modal || modal.dataset.waitlistReady) return;
+  const form = modal.querySelector("[data-waitlist-form]");
+  const dialog = modal.querySelector("[role=dialog]");
+  const name = form?.querySelector('input[name="name"]');
+  const email = form?.querySelector('input[name="email"]');
+  const website = form?.querySelector('input[name="website"]');
+  const status = modal.querySelector("[data-waitlist-status]");
+  const button = modal.querySelector(".waitlist-submit");
+  if (!form || !dialog || !name || !email || !website || !status || !button) {
+    if (status) status.textContent = "The waitlist form could not initialize. Refresh and try again.";
+    console.error("Waitlist form initialization failed");
+    return;
+  }
+  let opener = null, openedAt = 0, generation = 0, pending = false, completed = false;
+  let controller = null;
+  const message = (text, state) => { status.textContent = text; status.dataset.state = state; };
+  const open = trigger => {
+    if (!modal.hidden) return;
     generation++;
     opener = trigger;
     openedAt = Date.now();
-    reset();
-    dialog.showModal();
+    form.reset();
+    pending = false; completed = false;
+    button.disabled = false;
+    button.textContent = "Join waitlist";
+    message("", "");
+    modal.hidden = false;
     document.body.classList.add("waitlist-open");
     email.focus();
   };
-  const close = () => { if (dialog.open) dialog.close(); };
-  dialog.addEventListener("close", () => {
-    // Ignore a queued close event if a new session has already opened.
-    if (dialog.open) return;
+  const close = () => {
+    if (modal.hidden) return;
     generation++;
+    controller?.abort();
+    controller = null;
     pending = false;
+    modal.hidden = true;
     document.body.classList.remove("waitlist-open");
     if (opener?.getClientRects().length) opener.focus();
     else document.querySelector("[data-menu-button]")?.focus();
-  });
-  // Delegate at capture phase; works for dynamically inserted controls and nested icons.
+  };
   document.addEventListener("click", event => {
     const trigger = event.target?.closest?.("[data-waitlist-open]");
     if (!trigger || trigger.disabled) return;
     event.preventDefault();
     open(trigger);
   }, true);
-  dialog.addEventListener("click", event => {
-    if (event.target?.closest?.("[data-waitlist-close]")) { close(); return; }
-    if (event.target !== dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) close();
-  });
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (pending || submit.disabled) return;
-    const emailValue = email.value.trim();
-    if (!emailValue || !email.validity.valid) {
-      status.textContent = "Enter a valid email address.";
-      email.focus();
-      return;
+  modal.querySelectorAll("[data-waitlist-close]").forEach(el=>el.addEventListener("click",close));
+  document.addEventListener("keydown",event=>{
+    if (modal.hidden) return;
+    if (event.key==="Escape") { event.preventDefault(); close(); }
+    if (event.key==="Tab") {
+      const focusable = Array.from(dialog.querySelectorAll('button:not([disabled]), input:not([disabled]):not([tabindex="-1"])'));
+      const first=focusable[0], last=focusable.at(-1);
+      if (document.activeElement===dialog || !dialog.contains(document.activeElement)) {event.preventDefault(); (event.shiftKey?last:first)?.focus();}
+      else if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
     }
-    const requestGeneration = generation;
-    const data = new FormData(form);
-    pending = true;
-    submit.disabled = true;
-    submit.textContent = "Joining…";
-    status.textContent = "";
+  });
+  async function send(event) {
+    event.preventDefault();
+    if (modal.hidden || pending || completed) return;
+    const current = generation;
+    let timeout;
     try {
+      const value = email.value.trim();
+      email.value = value;
+      if (!value || !email.validity.valid) {
+        message("Enter a valid email address.", "error");
+        email.focus();
+        return;
+      }
+      pending = true;
+      button.disabled = true;
+      button.textContent = "Joining…";
+      message("Submitting your details…", "pending");
+      controller = new AbortController();
+      timeout = setTimeout(()=>controller?.abort(),15000);
+      // Read actual field values; no dependency on FormData or a second submit event.
       const response = await fetch("/api/waitlist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: data.get("name"), email: emailValue, website: data.get("website"), elapsedMs: Date.now() - openedAt }),
-        credentials: "same-origin"
+        method:"POST",
+        headers:{"Content-Type":"application/json","Accept":"application/json"},
+        credentials:"same-origin",
+        cache:"no-store",
+        signal:controller.signal,
+        body:JSON.stringify({name:name.value.trim(), email:value, website:website.value, elapsedMs:Date.now()-openedAt})
       });
-      const result = await response.json().catch(() => null);
-      if (requestGeneration !== generation || !dialog.open) return;
-      if (!response.ok || typeof result?.message !== "string") throw new Error(result?.message || "Waitlist is unavailable. Please try again.");
-      status.textContent = result.message;
+      const result = await response.json().catch(()=>null);
+      if (current !== generation || modal.hidden) return;
+      if (!response.ok) throw new Error(result?.message || "Waitlist request failed (HTTP "+response.status+"). Please try again.");
+      if (typeof result?.message !== "string") throw new Error("The waitlist API did not return JSON. Check the deployed Cloudflare Worker.");
+      message(result.message,"success");
+      completed = true;
       form.reset();
-      submit.textContent = "You’re on the list";
+      button.textContent = "You’re on the list";
       dialog.focus();
     } catch (error) {
-      if (requestGeneration !== generation || !dialog.open) return;
-      status.textContent = error instanceof Error ? error.message : "We couldn’t join you right now. Please try again.";
-      submit.disabled = false;
-      submit.textContent = "Join waitlist";
+      if (current !== generation || modal.hidden) return;
+      message(error?.name==="AbortError"?"The request timed out. Please try again.":(error?.message || "Could not submit. Please try again."),"error");
+      button.disabled = false;
+      button.textContent = "Join waitlist";
     } finally {
-      if (requestGeneration === generation) pending = false;
+      clearTimeout(timeout);
+      if(current===generation){pending=false;controller=null;}
     }
-  });
-  dialog.dataset.waitlistReady = "true";
+  }
+  // A pointer click invokes submission directly; keyboard Enter uses the form event.
+  // Both paths cancel the default action and share the same in-flight guard.
+  button.addEventListener("click",send);
+  form.addEventListener("submit",send);
+  modal.dataset.waitlistReady = "true";
 })();
 </script>
