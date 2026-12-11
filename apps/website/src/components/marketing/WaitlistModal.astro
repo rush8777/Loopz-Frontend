@@ -1,44 +1,54 @@
-<div class="waitlist-modal" data-waitlist-modal hidden>
+<div class="waitlist-modal" id="movcues-waitlist" data-waitlist-modal hidden>
   <div class="waitlist-backdrop" data-waitlist-close></div>
-  <section class="waitlist-dialog" role="dialog" aria-modal="true" aria-labelledby="waitlist-title" aria-describedby="waitlist-description" tabindex="-1">
+  <section class="waitlist-dialog" id="movcues-waitlist-dialog" role="dialog" aria-modal="true" aria-labelledby="waitlist-title" aria-describedby="waitlist-description" tabindex="-1">
     <button class="waitlist-close" type="button" aria-label="Close waitlist form" data-waitlist-close>×</button>
     <p class="waitlist-eyebrow">Early access</p>
     <h2 id="waitlist-title">Join the Movcues waitlist</h2>
     <p id="waitlist-description">Be among the first to hear when we open up.</p>
-    <form class="waitlist-form" data-waitlist-form method="post" action="/api/waitlist" novalidate>
+    <form class="waitlist-form" id="movcues-waitlist-form" data-waitlist-form method="post" action="/api/waitlist" novalidate>
       <label>
         <span>Name <em>(optional)</em></span>
-        <input name="name" type="text" autocomplete="name" maxlength="100" />
+        <input id="movcues-waitlist-name" name="name" type="text" autocomplete="name" maxlength="100" />
       </label>
       <label>
         <span>Email</span>
-        <input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required aria-describedby="waitlist-status" />
+        <input id="movcues-waitlist-email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required aria-describedby="waitlist-status" />
       </label>
       <div class="waitlist-honeypot" aria-hidden="true">
-        <label>Website <input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
+        <label>Website <input id="movcues-waitlist-website" name="website" type="text" tabindex="-1" autocomplete="off" /></label>
       </div>
       <p class="waitlist-status" id="waitlist-status" role="status" aria-live="polite" aria-atomic="true"></p>
-      <button class="waitlist-submit" type="submit">Join waitlist</button>
+      <button class="waitlist-submit" id="movcues-waitlist-submit" type="submit">Join waitlist</button>
     </form>
   </section>
 </div>
 
 <script is:inline>
 (() => {
-  const modal = document.querySelector("[data-waitlist-modal]");
+  function initWaitlist() {
+  const modal = document.getElementById("movcues-waitlist");
   if (!modal || modal.dataset.waitlistReady) return;
-  const form = modal.querySelector("[data-waitlist-form]");
-  const dialog = modal.querySelector("[role=dialog]");
-  const name = form?.querySelector('input[name="name"]');
-  const email = form?.querySelector('input[name="email"]');
-  const website = form?.querySelector('input[name="website"]');
-  const status = modal.querySelector("[data-waitlist-status]");
-  const button = modal.querySelector(".waitlist-submit");
-  if (!form || !dialog || !name || !email || !website || !status || !button) {
-    if (status) status.textContent = "The waitlist form could not initialize. Refresh and try again.";
-    console.error("Waitlist form initialization failed");
+  // Resolve elements by unique IDs, independent of the HTML parser's form nesting.
+  const form = document.getElementById("movcues-waitlist-form");
+  const dialog = document.getElementById("movcues-waitlist-dialog");
+  const name = document.getElementById("movcues-waitlist-name");
+  const email = document.getElementById("movcues-waitlist-email");
+  const website = document.getElementById("movcues-waitlist-website");
+  const status = document.getElementById("waitlist-status");
+  const button = document.getElementById("movcues-waitlist-submit");
+  const required = {dialog,email,status,button};
+  const missing = Object.entries(required).filter(([,element])=>!element || !modal.contains(element)).map(([key])=>key);
+  if (missing.length) {
+    if (status) status.textContent = "Waitlist initialization failed. Please refresh.";
+    console.error("Waitlist form initialization failed; missing:", missing.join(", "));
     return;
   }
+  if (!form) console.warn("Waitlist form wrapper missing; direct submission enabled.");
+  const resetFields = () => {
+    if (name) name.value = "";
+    email.value = "";
+    if (website) website.value = "";
+  };
   let opener = null, openedAt = 0, generation = 0, pending = false, completed = false;
   let controller = null;
   const message = (text, state) => { status.textContent = text; status.dataset.state = state; };
@@ -47,7 +57,7 @@
     generation++;
     opener = trigger;
     openedAt = Date.now();
-    form.reset();
+    resetFields();
     pending = false; completed = false;
     button.disabled = false;
     button.textContent = "Join waitlist";
@@ -103,7 +113,8 @@
       button.textContent = "Joining…";
       message("Submitting your details…", "pending");
       controller = new AbortController();
-      timeout = setTimeout(()=>controller?.abort(),15000);
+      const activeController = controller;
+      timeout = setTimeout(()=>activeController.abort(),15000);
       // Read actual field values; no dependency on FormData or a second submit event.
       const response = await fetch("/api/waitlist", {
         method:"POST",
@@ -111,7 +122,7 @@
         credentials:"same-origin",
         cache:"no-store",
         signal:controller.signal,
-        body:JSON.stringify({name:name.value.trim(), email:value, website:website.value, elapsedMs:Date.now()-openedAt})
+        body:JSON.stringify({name:name?.value.trim() || "", email:value, website:website?.value || "", elapsedMs:Date.now()-openedAt})
       });
       const result = await response.json().catch(()=>null);
       if (current !== generation || modal.hidden) return;
@@ -119,7 +130,7 @@
       if (typeof result?.message !== "string") throw new Error("The waitlist API did not return JSON. Check the deployed Cloudflare Worker.");
       message(result.message,"success");
       completed = true;
-      form.reset();
+      resetFields();
       button.textContent = "You’re on the list";
       dialog.focus();
     } catch (error) {
@@ -135,7 +146,20 @@
   // A pointer click invokes submission directly; keyboard Enter uses the form event.
   // Both paths cancel the default action and share the same in-flight guard.
   button.addEventListener("click",send);
-  form.addEventListener("submit",send);
+  form?.addEventListener("submit",send);
+  if (!form) {
+    // If the parser discards the form tag, direct click and Enter still work.
+    button.type = "button";
+    for (const input of [name,email]) input?.addEventListener("keydown",event=>{
+      if(event.key==="Enter") void send(event);
+    });
+  }
   modal.dataset.waitlistReady = "true";
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initWaitlist, {once:true});
+  } else {
+    initWaitlist();
+  }
 })();
 </script>
