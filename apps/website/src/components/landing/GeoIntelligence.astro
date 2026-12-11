@@ -1,0 +1,142 @@
+---
+import { inputs, outputs, networkPaths } from "../../scripts/geo-intelligence-network.mjs";
+import documentationIcon from "./icons/geo-network/documentation.svg?raw";
+import interfaceIcon from "./icons/geo-network/interface.svg?raw";
+import navigationIcon from "./icons/geo-network/navigation.svg?raw";
+import walkthroughIcon from "./icons/geo-network/walkthrough.svg?raw";
+import screenIcon from "./icons/geo-network/screen.svg?raw";
+import answersIcon from "./icons/geo-network/answers.svg?raw";
+import highlightIcon from "./icons/geo-network/highlight.svg?raw";
+import journeysIcon from "./icons/geo-network/journeys.svg?raw";
+import guidanceIcon from "./icons/geo-network/guidance.svg?raw";
+import geoIcon from "./icons/geo-network/geo.svg?raw";
+const icons: Record<string,string> = {documentation:documentationIcon,interface:interfaceIcon,navigation:navigationIcon,walkthrough:walkthroughIcon,screen:screenIcon,answers:answersIcon,highlight:highlightIcon,journeys:journeysIcon,guidance:guidanceIcon};
+const paths = [...networkPaths(inputs,"in"),...networkPaths(outputs,"out")];
+const steps = [
+  {title:"Teach Geo",description:"Connect approved product knowledge and map your interface."},
+  {title:"Understand intent",description:"Users ask for help in their own words."},
+  {title:"Guide in context",description:"Geo shows users where to go, one step at a time."}
+];
+---
+<section class="geo-intelligence" id="journey" aria-labelledby="geo-intelligence-title" data-geo-network>
+  <div class="geo-network-intro">
+    <p class="geo-network-kicker">The intelligence behind Geo</p>
+    <h2 id="geo-intelligence-title">Your product knowledge, <em>brought to life.</em></h2>
+    <p>Geo understands your product and turns that understanding into real-time, in-app guidance.</p>
+  </div>
+  <div class="geo-network-stage">
+    <div class="network-dot-field" aria-hidden="true"></div>
+    <svg class="network-wires" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      {paths.map(path=>(
+        <g data-network-wire={path.id}>
+          <path class="network-wire" d={path.d} pathLength="100" vector-effect="non-scaling-stroke"/>
+          <path class="network-beam-halo" d={path.d} pathLength="100" vector-effect="non-scaling-stroke" style={`--beam-delay:${path.delay}s`}/>
+          <path class="network-beam" d={path.d} pathLength="100" vector-effect="non-scaling-stroke" style={`--beam-delay:${path.delay}s`}/>
+        </g>
+      ))}
+    </svg>
+    <ul class="network-nodes network-inputs" aria-label="Geo knowledge sources">
+      {inputs.map((item,index)=>(
+        <li class="network-node" data-network-node={item.id} style={`--node-delay:${index*70}ms`}>
+          <span class="node-icon" aria-hidden="true" set:html={icons[item.id]} />
+          <div><strong>{item.title}</strong><small>{item.description}</small></div>
+        </li>
+      ))}
+    </ul>
+    <div class="network-core">
+      <span class="core-orbit" aria-hidden="true"></span>
+      <span class="core-art" aria-hidden="true" set:html={geoIcon}/>
+      <strong>Geo AI</strong>
+      <small>Product intelligence</small>
+    </div>
+    <ul class="network-nodes network-outputs" aria-label="Geo guidance capabilities">
+      {outputs.map((item,index)=>(
+        <li class="network-node" data-network-node={item.id} style={`--node-delay:${420+index*75}ms`}>
+          <span class="node-icon" aria-hidden="true" set:html={icons[item.id]} />
+          <div><strong>{item.title}</strong><small>{item.description}</small></div>
+        </li>
+      ))}
+    </ul>
+  </div>
+  <ol class="network-steps">
+    {steps.map((step,index)=>(
+      <li><span class="network-step-number">Step {index+1}</span><h3>{step.title}</h3><p>{step.description}</p></li>
+    ))}
+  </ol>
+</section>
+<script>
+  import { mountNetwork } from "../../scripts/geo-intelligence-network.mjs";
+  document.querySelectorAll<HTMLElement>("[data-geo-network]").forEach(root=>mountNetwork(root));
+</script>
+<style>
+  .geo-intelligence{width:min(1240px,calc(100% - var(--site-gutter)*2));margin-inline:auto;padding-block:clamp(4.5rem,9vw,8rem);color:var(--foreground)}
+  .geo-network-intro{max-width:780px;margin:0 auto 2.5rem;text-align:center}
+  .geo-network-kicker{font-size:.75rem;font-weight:650;letter-spacing:.09em;text-transform:uppercase;color:var(--text-secondary);margin:0 0 .85rem}
+  .geo-network-intro h2{font-family:var(--font-ui);font-weight:500;font-size:clamp(2rem,4vw,3.65rem);letter-spacing:-.055em;line-height:1.08;margin:0;text-wrap:balance}
+  .geo-network-intro h2 em{font-style:normal;color:#5678d6}
+  .geo-network-intro>p:last-child{color:var(--text-secondary);font-size:clamp(.95rem,1.3vw,1.08rem);max-width:38rem;margin:1rem auto 0;line-height:1.65;text-wrap:pretty}
+  .geo-network-stage{position:relative;isolation:isolate;width:min(100%,1120px);height:clamp(350px,35vw,420px);margin:0 auto 3rem;display:grid;grid-template-columns:25.2% 49.6% 25.2%;align-items:center}
+  .network-dot-field{position:absolute;inset:-2rem -1rem;z-index:-2;background-image:radial-gradient(circle,#afbed7 1px,transparent 1.5px);background-size:17px 17px;opacity:.29;mask-image:radial-gradient(ellipse at center,#000 22%,transparent 75%);pointer-events:none}
+  .network-wires{position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none}
+  .network-wire,.network-beam,.network-beam-halo{fill:none;stroke-linecap:round}
+  .network-wire{stroke:#d4dce9;stroke-width:1.1;transition:stroke .2s,opacity .2s}
+  .network-beam,.network-beam-halo{stroke:#6e9eff;stroke-width:2;stroke-dasharray:7 93;stroke-dashoffset:107;opacity:0;animation:geo-beam 3.8s linear infinite;animation-delay:var(--beam-delay);animation-play-state:paused}
+  .network-beam-halo{stroke:#a4c7ff;stroke-width:5;stroke-dasharray:10 90;animation-name:geo-beam-halo}
+  [data-running="true"] .network-beam,[data-running="true"] .network-beam-halo{animation-play-state:running}
+  @keyframes geo-beam{0%{stroke-dashoffset:107;opacity:0}10%{opacity:1}62%{stroke-dashoffset:0;opacity:1}66%,100%{stroke-dashoffset:0;opacity:0}}
+  @keyframes geo-beam-halo{0%{stroke-dashoffset:110;opacity:0}10%{opacity:.36}62%{stroke-dashoffset:0;opacity:.36}66%,100%{stroke-dashoffset:0;opacity:0}}
+  .network-nodes{height:100%;display:grid;gap:0;list-style:none;padding:0;margin:0;align-items:center;min-width:0}
+  .network-inputs{grid-template-rows:repeat(5,minmax(0,1fr))}
+  .network-outputs{grid-template-rows:repeat(4,minmax(0,1fr))}
+  .network-node{position:relative;min-width:0;display:flex;gap:.7rem;align-items:center;padding:.65rem .75rem;border:1px solid #dfe5ee;border-radius:12px;background:#fff;box-shadow:0 3px 14px #294b7c07;transition:border-color .2s,box-shadow .2s}
+  .network-inputs .network-node{flex-direction:row-reverse;text-align:right}
+  .network-node>div{min-width:0}
+  .network-node strong{display:block;font-size:clamp(.76rem,1.2vw,.94rem);font-weight:600;letter-spacing:-.015em;line-height:1.3}
+  .network-node small{display:block;color:var(--text-secondary);font-size:clamp(.65rem,1vw,.75rem);line-height:1.3;margin-top:3px}
+  .node-icon{display:grid;place-items:center;width:36px;height:36px;flex:none}
+  .node-icon :global(svg){display:block;width:100%;height:100%}
+  .network-core{position:relative;justify-self:center;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.3rem;width:34%;min-width:108px;aspect-ratio:1/1;border-radius:28px;border:1px solid #dce7fb;background:linear-gradient(145deg,#fff,#f1f6ff);box-shadow:0 12px 38px #6286c51f}
+  .core-art{display:grid;place-items:center;width:clamp(48px,6vw,76px);aspect-ratio:1;margin-bottom:.25rem}
+  .core-art :global(svg){width:100%;height:100%}
+  .network-core strong{font-size:1rem;font-weight:650;line-height:1.1}
+  .network-core small{font-size:.67rem;color:var(--text-secondary);line-height:1.25}
+  .core-orbit{position:absolute;inset:-12px;z-index:-1;border:1px solid #b7cdfb;border-radius:35px;opacity:0;animation:geo-core-pulse 3.8s ease-out infinite;animation-delay:1.1s;animation-play-state:paused;pointer-events:none}
+  [data-running="true"] .core-orbit{animation-play-state:running}
+  @keyframes geo-core-pulse{0%,28%{transform:scale(.98);opacity:0}40%{opacity:.65}65%,100%{transform:scale(1.13);opacity:0}}
+  [data-entered="true"] .network-node{animation:geo-node-enter .58s cubic-bezier(.22,1,.36,1) var(--node-delay) both}
+  @keyframes geo-node-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .network-node:hover{border-color:#91b1ee;box-shadow:0 5px 18px #567ed31a}
+  [data-highlight="documentation"] [data-network-wire="documentation"] .network-wire{stroke:#759cea;stroke-width:1.8}
+  [data-highlight="interface"] [data-network-wire="interface"] .network-wire{stroke:#759cea;stroke-width:1.8}
+  [data-highlight="navigation"] [data-network-wire="navigation"] .network-wire{stroke:#759cea;stroke-width:1.8}
+  [data-highlight="walkthrough"] [data-network-wire="walkthrough"] .network-wire{stroke:#759cea;stroke-width:1.8}
+  [data-highlight="screen"] [data-network-wire="screen"] .network-wire{stroke:#759cea;stroke-width:1.8}
+  [data-highlight="answers"] [data-network-wire="answers"] .network-wire{stroke:#759cea;stroke-width:1.8}
+  [data-highlight="highlight"] [data-network-wire="highlight"] .network-wire{stroke:#759cea;stroke-width:1.8}
+  [data-highlight="journeys"] [data-network-wire="journeys"] .network-wire{stroke:#759cea;stroke-width:1.8}
+  [data-highlight="guidance"] [data-network-wire="guidance"] .network-wire{stroke:#759cea;stroke-width:1.8}
+  .network-steps{position:relative;width:min(100%,1120px);margin:0 auto;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(1rem,3vw,3rem);text-align:center}
+  .network-steps::before{content:"";position:absolute;top:15px;left:0;right:0;height:1px;background:#dce3ee;z-index:-1}
+  .network-step-number{display:inline-block;padding:.25rem .65rem;background:#fff;border:1px solid #dbe3f0;border-radius:7px;font-size:.72rem;color:#566680;font-weight:550}
+  .network-steps h3{font-size:clamp(1.12rem,1.8vw,1.5rem);font-weight:550;letter-spacing:-.035em;margin:1rem 0 .3rem}
+  .network-steps p{max-width:17rem;margin:auto;font-size:.875rem;color:var(--text-secondary);line-height:1.6}
+  @media(max-width:760px){
+    .geo-network-stage{height:auto;grid-template-columns:1fr;gap:1.5rem;margin-bottom:2.5rem}
+    .network-wires{display:none}
+    .network-nodes{height:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;gap:.6rem}
+    .network-inputs .network-node{flex-direction:row;text-align:left}
+    .network-node{padding:.65rem .5rem;gap:.4rem}
+    .network-node strong{font-size:.78rem}
+    .network-node small{font-size:.68rem}
+    .node-icon{width:30px;height:30px}
+    .network-core{width:126px;min-width:0;position:relative}
+    .network-core::before,.network-core::after{content:"";height:1.5rem;width:1px;position:absolute;left:50%;background:#b8cbed}
+    .network-core::before{bottom:100%}
+    .network-core::after{top:100%}
+    .network-steps{grid-template-columns:1fr;gap:1.5rem}
+    .network-steps::before{display:none}
+    .network-steps h3{margin:.6rem 0 .2rem}
+  }
+  @media(max-width:360px){.network-nodes{grid-template-columns:1fr}}
+  @media(prefers-reduced-motion:reduce){.network-node,.network-beam,.network-beam-halo,.core-orbit{animation:none!important;transition:none!important}.network-beam,.network-beam-halo,.core-orbit{display:none}}
+</style>

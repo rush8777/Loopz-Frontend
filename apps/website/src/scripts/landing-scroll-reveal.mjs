@@ -6,6 +6,7 @@ export const TEXT_SELECTOR = [
   ".capabilities-intro h2", ".capabilities-intro > p:not(.section-kicker)",
   ".capability-copy h3", ".capability-description",
   ".story-introduction h2", ".story-introduction-bottom > p",
+  ".geo-network-intro h2", ".geo-network-intro > p:last-child", ".network-steps h3", ".network-steps p",
   ".platform-heading h2", ".platform-heading > p",
   ".platform-group-copy h3", ".platform-group-copy > p",
   ".cta-content h2", ".cta-content > p:not(.final-kicker)"
@@ -14,7 +15,7 @@ export const BLOCK_SELECTOR = [
   ".hero-actions",
   ".advice-kicker",
   ".capabilities-intro .section-kicker", ".capability-step", ".capability-points", ".capability-link", ".capability-figure",
-  ".story-kicker", ".story-link", ".story-step",
+  ".story-kicker", ".story-link", ".story-step", ".geo-network-kicker", ".network-step-number",
   ".platform-kicker", ".experience-mockup", ".platform-group-copy > a",
   ".final-kicker", ".cta-content .cta-button",
   ".site-footer .footer-brand", ".site-footer .footer-column", ".site-footer .footer-bottom"
