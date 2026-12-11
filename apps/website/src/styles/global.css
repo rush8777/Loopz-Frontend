@@ -1979,10 +1979,10 @@ button:focus-visible {
 
 /* Restored early-access modal. */
 .waitlist-trigger { cursor: pointer; font-family: inherit; }
-.waitlist-modal[hidden] { display: none; }
-.waitlist-modal { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 1rem; }
-.waitlist-backdrop { position: absolute; inset: 0; background: rgba(22, 22, 24, .5); backdrop-filter: blur(4px); }
-.waitlist-dialog { position: relative; width: min(100%, 27rem); max-height: calc(100vh - 2rem); overflow: auto; padding: clamp(1.5rem, 4vw, 2.25rem); border: 1px solid rgba(32, 32, 32, .13); border-radius: 1rem; background: #fcfcfc; box-shadow: 0 24px 70px rgba(20, 20, 24, .24); }
+.waitlist-modal:not([open]) { display: none; }
+.waitlist-modal[open] { position: fixed; inset: 0; margin: auto; display: block; }
+.waitlist-modal::backdrop { background: rgba(22, 22, 24, .5); backdrop-filter: blur(4px); }
+.waitlist-dialog { box-sizing: border-box; color: var(--foreground); width: min(calc(100% - 2rem), 27rem); max-height: calc(100dvh - 2rem); overflow: auto; padding: clamp(1.5rem, 4vw, 2.25rem); border: 1px solid rgba(32, 32, 32, .13); border-radius: 1rem; background: #fcfcfc; box-shadow: 0 24px 70px rgba(20, 20, 24, .24); }
 .waitlist-close { position: absolute; top: .75rem; right: .75rem; width: 2rem; height: 2rem; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 1.6rem; line-height: 1; }
 .waitlist-close:hover { background: var(--surface-hover); color: var(--foreground); }
 .waitlist-eyebrow { margin: 0; color: var(--primary); font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
