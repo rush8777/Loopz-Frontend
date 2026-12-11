@@ -3,9 +3,8 @@ import { ArrowUpRight, Database, House, Users, Check, MessageSquare, Plus, X, La
 import AutonomousGuidanceIcon from "./icons/AutonomousGuidanceIcon.astro";
 import TaskAssistanceIcon from "./icons/TaskAssistanceIcon.astro";
 import ContextualFeedbackIcon from "./icons/ContextualFeedbackIcon.astro";
-// Illustrative stock portrait, not a real Movcues employee or endorsement.
-// Photo: Christina Morillo, https://www.pexels.com/photo/woman-smiling-at-the-camera-1181686/
-const geoAvatar = "https://images.pexels.com/photos/1181686/pexels-photo-1181686.jpeg?auto=compress&cs=tinysrgb&fit=crop&crop=faces&w=96&h=96";
+// Reuse the local static blob and a distinct thinking variation for the guided demo.
+const geoAvatar = "/images/geo-blob/static.webp";
 const tabs = [
   { id:"connect", label:"Autonomous Guidance", description:"Guide users in real time", Icon:AutonomousGuidanceIcon },
   { id:"invite", label:"AI Task Assistance", description:"Help users get things done", Icon:TaskAssistanceIcon },
@@ -79,25 +78,25 @@ const pages = [
       </section>
     </div>
     <aside class="geo-chip" data-geo-chip aria-label="Geo guidance status">
-      <span class="chip-avatar demo-avatar" aria-hidden="true"><span>G</span><img src={geoAvatar} alt="" width="22" height="22" decoding="async" referrerpolicy="no-referrer" data-geo-avatar/></span><span class="chip-light" aria-hidden="true"></span>
+      <span class="chip-avatar demo-avatar" aria-hidden="true"><span>G</span><img src={geoAvatar} alt="" width="22" height="22" decoding="async" data-geo-avatar/></span><span class="chip-light" aria-hidden="true"></span>
       <span data-chip-message role="status">Geo is ready</span>
       <button type="button" data-chip-guide data-action="guide" aria-label="Start Geo guidance">Guide me <ArrowUpRight size={12} aria-hidden="true"/></button>
       <span class="chip-sr" data-chip-instruction aria-live="polite"></span>
     </aside>
     <aside class="geo-panel" data-chat-panel aria-label="Geo guidance" hidden>
-      <div class="agent-head"><span class="agent-logo demo-avatar" aria-hidden="true"><span>G</span><img src={geoAvatar} alt="" width="27" height="27" decoding="async" referrerpolicy="no-referrer" data-geo-avatar/></span><b>Geo</b><span class="agent-status"><i></i> Demo</span></div>
+      <div class="agent-head"><span class="agent-logo demo-avatar" aria-hidden="true"><span>G</span><img src={geoAvatar} alt="" width="27" height="27" decoding="async" data-geo-avatar/></span><b>Geo</b><span class="agent-status"><i></i> Demo</span></div>
       <div class="agent-chat"><p class="visitor-message" data-question>How do I connect my first data source?</p><p class="agent-message" data-answer aria-live="polite">Of course. I’ll show you where to go.</p><button type="button" class="guide-button" data-guide data-action="guide">Guide me <ArrowUpRight size={14} aria-hidden="true"/></button><span data-finished class="completion" hidden><Check size={14} aria-hidden="true"/> Complete</span></div>
       <div class="agent-progress"><div class="step-dots" aria-hidden="true"><i data-step-dot></i><i data-step-dot></i><i data-step-dot></i></div><small data-progress>Ready to guide</small></div>
     </aside>
     <div class="agent-pointer" data-agent hidden aria-hidden="true">
       <svg class="agent-cursor" viewBox="0 0 24 26"><path d="M2 2 22 12 12 15 8 24Z" fill="currentColor" stroke="white" stroke-width="1.3" stroke-linejoin="round"/></svg>
       <div class="agent-callout" data-agent-callout>
-        <div class="callout-header"><span class="callout-logo demo-avatar"><span>G</span><img src={geoAvatar} alt="" width="24" height="24" decoding="async" referrerpolicy="no-referrer" data-geo-avatar/></span><strong>Geo</strong></div>
+        <div class="callout-header"><span class="callout-logo demo-avatar"><span>G</span><img src={geoAvatar} alt="" width="24" height="24" decoding="async" data-geo-avatar/></span><strong>Geo</strong></div>
         <p data-agent-message>Open Data sources.</p>
       </div>
     </div>
     <div class="visitor-pointer" data-visitor hidden aria-hidden="true"><svg viewBox="0 0 24 26"><path d="M1 1 21 11 11 14 7 24Z" fill="currentColor" stroke="white" stroke-width="1.3" stroke-linejoin="round"/></svg><b>You</b></div>
-    <span class="demo-note">AI demo · Sample data · Illustrative avatar</span>
+    <span class="demo-note">AI demo · Sample data</span>
   </div>
   <noscript><p class="no-js-note">Enable JavaScript to explore the sample workspace.</p></noscript>
 </section>
@@ -319,5 +318,16 @@ const pages = [
     .mission-bar button{min-height:56px;padding:4px 3px;gap:2px}
     .feature-art{width:26px;height:26px}
     .feature-title{font-size:10px;line-height:1.2}
+  }
+
+  /* Preserve the transparent character silhouette instead of a cropped portrait. */
+  .demo-avatar,.agent-callout .demo-avatar{background:transparent;border-radius:0;overflow:visible}
+  .demo-avatar img{object-fit:contain;object-position:center;border-radius:0}
+  .chip-avatar{width:32px;height:32px}
+  .agent-logo.demo-avatar{width:36px;height:36px}
+  .agent-callout .callout-logo.demo-avatar{width:34px;height:34px;background:transparent}
+  @container geo-demo (max-width:650px){
+    .chip-avatar{width:29px;height:29px}
+    .agent-callout .callout-logo.demo-avatar{width:30px;height:30px}
   }
 </style>

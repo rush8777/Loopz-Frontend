@@ -136,6 +136,13 @@ export function guidedState(s){
   return {...s,guide:true};
 }
 
+export const GEO_STATIC_AVATAR="/images/geo-blob/static.webp";
+export const GEO_THINKING_AVATAR="/images/geo-blob/thinking.webp";
+export function heroAvatarSource({visible,documentHidden,reducedMotion,guiding,done,failed=false}){
+  return visible&&!documentHidden&&!reducedMotion&&guiding&&!done&&!failed
+    ?GEO_THINKING_AVATAR:GEO_STATIC_AVATAR;
+}
+
 export function mount(root,missionData){
   let s=guidedState(initial()), timer=0, raf=0, visible=false;
   const cardAnimations=new Set();
@@ -143,12 +150,26 @@ export function mount(root,missionData){
   const desktop=window.matchMedia("(min-width: 800px) and (hover: hover) and (pointer: fine)");
   const $=q=>root.querySelector(q), $$=q=>Array.from(root.querySelectorAll(q));
   const stage=$("[data-stage]"), cursor=$("[data-visitor]"), geo=$("[data-agent]");
-  // A failed third-party portrait never leaves a broken-image icon on the canvas.
-  $$("[data-geo-avatar]").forEach(img=>{
-    const sync=()=>{if(img.naturalWidth>0)img.dataset.loaded="true";else delete img.dataset.loaded;};
-    img.addEventListener("load",sync);
-    img.addEventListener("error",sync);
-    if(img.complete)sync();
+  // One shared cached animated asset; keep the static fallback for inactive states.
+  const avatars=$$("[data-geo-avatar]");
+  let animationFailed=false;
+  function syncAvatars(){
+    const src=heroAvatarSource({visible,documentHidden:document.hidden,reducedMotion:reduced.matches,guiding:s.guide,done:s.done,failed:animationFailed});
+    avatars.forEach(img=>{
+      const desired=img.closest("[hidden]")?GEO_STATIC_AVATAR:src;
+      if(img.getAttribute("src")!==desired)img.setAttribute("src",desired);
+    });
+  }
+  avatars.forEach(img=>{
+    const loaded=()=>{if(img.naturalWidth>0)img.dataset.loaded="true";};
+    const error=()=>{
+      if(img.getAttribute("src")===GEO_THINKING_AVATAR){
+        animationFailed=true;syncAvatars();
+      }else delete img.dataset.loaded;
+    };
+    img.addEventListener("load",loaded);
+    img.addEventListener("error",error);
+    if(img.complete){if(img.naturalWidth>0)loaded();else error();}
   });
   function visibleCards(){return $$("[data-page]:not([hidden]) [data-card-index]");}
   function cancelCards(){for(const animation of cardAnimations)animation.cancel();cardAnimations.clear();}
@@ -181,16 +202,17 @@ export function mount(root,missionData){
   function position(){
     const selector=target(s,missionData);
     $$("[data-highlight]").forEach(el=>el.removeAttribute("data-highlight"));
-    if(!selector){geo.hidden=true;return;}
+    if(!selector){geo.hidden=true;syncAvatars();return;}
     const el=$$("[data-action]").find(el=>el.dataset.action===selector&&!el.closest("[hidden]"));
-    if(!el){geo.hidden=true;return;}
+    if(!el){geo.hidden=true;syncAvatars();return;}
     el.setAttribute("data-highlight","");
-    if(!visible||document.hidden){geo.hidden=true;return;}
+    if(!visible||document.hidden){geo.hidden=true;syncAvatars();return;}
     const r=el.getBoundingClientRect(), b=stage.getBoundingClientRect();
     const bubble=$("[data-agent-callout]");
     write("[data-agent-message]",instructionFor(s,missionData));
     geo.style.setProperty("--stage-width",b.width+"px");
     geo.hidden=false;
+    syncAvatars();
     const panel=$(s.mission==="connect"?"[data-geo-chip]":"[data-chat-panel]");
     const obstacles=panel&&!panel.hidden?[localRect(panel.getBoundingClientRect(),b)]:[];
     const p=calloutPlacement(localRect(r,b),b.width,b.height,bubble.offsetWidth,bubble.offsetHeight,obstacles,geo.offsetWidth,geo.offsetHeight);

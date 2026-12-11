@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initial, missions, transition, target, visitorPlacement, calloutPlacement, instructionFor, cardOrder, shouldShuffle, nextDemoAction, demoDelay, DEMO_REPLAY_DELAY, guidedState } from "../src/components/landing/geo-hero-demo.mjs";
+import { initial, missions, transition, target, visitorPlacement, calloutPlacement, instructionFor, cardOrder, shouldShuffle, nextDemoAction, demoDelay, DEMO_REPLAY_DELAY, guidedState, heroAvatarSource, GEO_STATIC_AVATAR, GEO_THINKING_AVATAR } from "../src/components/landing/geo-hero-demo.mjs";
 
 for (const [key, mission] of Object.entries(missions)) {
   test(key + " guided mission completes and resets", () => {
@@ -152,5 +152,13 @@ test("all guided steps wait for user clicks and only completion can schedule a r
     assert.equal(nextDemoAction(replay),null);
     assert.equal(demoDelay(replay),null);
     assert.equal(shouldShuffle(s,replay,"reset"),false);
+  }
+});
+
+test("hero uses thinking blob only during visible guidance",()=>{
+  const state={visible:true,documentHidden:false,reducedMotion:false,guiding:true,done:false};
+  assert.equal(heroAvatarSource(state),GEO_THINKING_AVATAR);
+  for(const override of [{visible:false},{documentHidden:true},{reducedMotion:true},{guiding:false},{done:true},{failed:true}]){
+    assert.equal(heroAvatarSource({...state,...override}),GEO_STATIC_AVATAR);
   }
 });
