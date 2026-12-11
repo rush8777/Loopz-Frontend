@@ -69,7 +69,23 @@ const tasks = ["Connect your data","Create your first project","Complete your fi
   document.querySelectorAll<HTMLElement>("[data-capability-grid]").forEach(section=>mountCapabilityCards(section));
 </script>
 <style>
-  .key-capabilities{padding-block:clamp(4rem,8vw,7.5rem);background:#fcfcfc;color:#171c29}
+  .key-capabilities{
+    position:relative;isolation:isolate;
+    padding-block:clamp(4rem,8vw,7.5rem);
+    color:#171c29;
+    background:
+      linear-gradient(180deg,#fcfcfc 0%,rgba(252,252,252,.83) 12%,rgba(252,252,252,.14) 33%,rgba(252,252,252,.07) 79%,#fcfcfc 100%),
+      radial-gradient(ellipse at 13% 81%,#d6f4ff 0%,#80d0ed 26%,transparent 57%),
+      radial-gradient(ellipse at 87% 48%,#83dcf2 0%,#6ba5f4 30%,transparent 60%),
+      radial-gradient(ellipse at 42% 16%,#a9c9ff 0%,#6c92ef 37%,transparent 68%),
+      linear-gradient(145deg,#e9f2ff 0%,#557ee0 34%,#426bd5 69%,#c6e5ff 100%);
+  }
+  .key-capabilities::before{
+    content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:url("/images/textures/capabilities-grain.svg") repeat;
+    background-size:192px 192px;opacity:.38;mix-blend-mode:soft-light;
+    mask-image:linear-gradient(180deg,transparent 0%,#000 15%,#000 84%,transparent 100%);
+  }
   .key-capabilities .section-shell{width:min(1180px,calc(100% - var(--site-gutter)*2))}
   .capabilities-intro{text-align:center;max-width:820px;margin:0 auto clamp(2.3rem,5vw,3.6rem)}
   .capabilities-intro h2{margin:0;font-size:clamp(2rem,4vw,3.25rem);font-weight:560;line-height:1.12;letter-spacing:-.055em;text-wrap:balance}
