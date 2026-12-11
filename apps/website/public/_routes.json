@@ -1,5 +1,10 @@
 {
   "version": 1,
-  "include": ["/blog", "/blog/*", "/blog-sitemap.xml"],
+  "include": [
+    "/blog",
+    "/blog/*",
+    "/blog-sitemap.xml",
+    "/api/waitlist"
+  ],
   "exclude": []
 }

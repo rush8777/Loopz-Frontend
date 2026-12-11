@@ -1,5 +1,6 @@
 ---
 import SeoHead from "../components/layout/SeoHead.astro";
+import WaitlistModal from "../components/marketing/WaitlistModal.astro";
 import "../styles/global.css";
 
 interface Props {
@@ -28,6 +29,8 @@ interface Props {
       document.addEventListener('click', (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
+        const waitlist = target.closest('[data-waitlist-open]');
+        if (waitlist) { gtag('event', 'waitlist_open', { link_text: waitlist.textContent?.trim() }); return; }
         const link = target.closest('a');
         if (!link) return;
 
@@ -50,5 +53,6 @@ interface Props {
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <slot />
+    <WaitlistModal />
   </body>
 </html>

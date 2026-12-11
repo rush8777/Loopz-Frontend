@@ -1,5 +1,6 @@
 /// <reference types="@cloudflare/workers-types" />
 
+import { serveWaitlist } from "../waitlist/handler.mjs";
 import { BLOG_PATH, BLOG_SITEMAP_PATH, BLOG_TOPICS, blogListUrl, blogPageCount, isArticleSlug } from "./config.mjs";
 import { blogClient, feedArticles, getArticle, listArticles, listCategories, relatedArticles, sitemapArticles } from "./content.mjs";
 import { inPreview, startPreview, stopPreview } from "./preview.mjs";
@@ -148,6 +149,7 @@ async function serveBlog(request, env, context) {
 export default {
   fetch(request, env, context) {
     const { pathname } = new URL(request.url);
+    if (pathname === "/api/waitlist") return serveWaitlist(request, env);
     if (pathname === BLOG_PATH || pathname.startsWith(BLOG_PATH + "/") || pathname === BLOG_SITEMAP_PATH) {
       return serveBlog(request, env, context);
     }

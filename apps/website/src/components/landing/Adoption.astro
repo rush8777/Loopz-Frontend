@@ -1,7 +1,6 @@
 ---
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { DASHBOARD_URLS } from "../../config/site";
 import {
   Activity,
   ChartNoAxesColumnIncreasing,
@@ -29,11 +28,6 @@ const topics = [
     title: "Guide users <br /> through complex <br />setups",
     description:
       "Build in-app onboarding around real user behavior, then guide every person toward the features that make your product indispensable.",
-
-    primaryAction: {
-      label: "Explore adoption",
-      href: DASHBOARD_URLS.signup,
-    },
 
     secondaryAction: {
       label: "See the product",
@@ -79,11 +73,6 @@ const topics = [
     title: "Segment affected users and  <br /> Deploy ",
     description:
       "Create and deploy interactive experiences to capture valuable user behaviors which makes product decisions much easier and accurate",
-
-    primaryAction: {
-      label: "Explore insights",
-      href: DASHBOARD_URLS.signup,
-    },
 
     secondaryAction: {
       label: "See the product",
@@ -139,7 +128,7 @@ const topics = [
           <h2 id={index===0?"adoption-title":`adoption-title-${index+1}`} set:html={topic.title} />
           <p class="adoption-description">{topic.description}</p>
           <div class="adoption-actions">
-            <a href={topic.primaryAction.href} class="hero-primary adoption-primary-action">{topic.primaryAction.label}</a>
+            <button type="button" data-waitlist-open class="hero-primary adoption-primary-action waitlist-trigger">Join waitlist</button>
             <a href={topic.secondaryAction.href} class="hero-secondary adoption-secondary-action">{topic.secondaryAction.label}</a>
           </div>
           <ul class="adoption-benefits" aria-label={`${topic.kicker} capabilities`}>

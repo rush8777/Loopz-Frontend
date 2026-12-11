@@ -1,6 +1,4 @@
 ---
-import { DASHBOARD_URLS } from "../../config/site";
-import { LinkButton } from "../react/LinkButton";
 ---
 
 <section class="final-cta" data-reveal>
@@ -12,6 +10,6 @@ import { LinkButton } from "../react/LinkButton";
     </p>
     <h2>Turn insight into better<br /><em>product experiences.</em></h2>
     <p>See what users do, respond in context, and keep learning from every experience you ship.</p>
-    <LinkButton href={DASHBOARD_URLS.signup} label="Get started" size="lg" className="cta-button" />
+    <button class="cta-button waitlist-trigger" type="button" data-waitlist-open>Join waitlist</button>
   </div>
 </section>
