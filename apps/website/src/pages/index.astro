@@ -31,6 +31,18 @@ import SiteFooter from "../components/layout/SiteFooter.astro";
 </script>
 
 <style is:global>
+  /* Hide the landing page's viewport scrollbar without disabling scrolling. */
+  html:has(#main-content > .key-capabilities), body:has(#main-content > .key-capabilities) {
+    scrollbar-width: none;
+    scrollbar-gutter: auto;
+  }
+  html:has(#main-content > .key-capabilities)::-webkit-scrollbar,
+  body:has(#main-content > .key-capabilities)::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
   /* Scoped by JS to individual marketing elements only. */
   [data-scroll-reveal-pending] { opacity: 0; }
   .landing-reveal-word { display: inline-block; }
