@@ -456,6 +456,11 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                 onChange={event => setDraft({ ...draft, mode: event.target.value as InterfaceDefinition["mode"] })}>
                 <option value="curated">Scan and curate</option><option value="live">Read live</option>
               </select></Label>
+              {draft.mode === "live" && <div className="grid gap-1">
+                <Label className="flex items-center justify-between gap-3">Discover authorized controls<Switch checked={!!draft.discoverEnabled}
+                  onCheckedChange={value => setDraft({ ...draft, discoverEnabled: value })} /></Label>
+                <p className="text-xs text-muted-foreground">Allow temporary discovery of controls explicitly marked by your application. Page approval and visitor consent are required.</p>
+              </div>}
               <Label className="grid gap-1">Audience<select className={field} value={draft.audience}
                 onChange={event => setDraft({ ...draft, audience: event.target.value as InterfaceDefinition["audience"] })}>
                 <option value="all">Eligible visitors</option><option value="verified">Verified visitors</option>

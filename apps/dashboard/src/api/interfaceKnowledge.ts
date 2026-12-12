@@ -17,7 +17,7 @@ export type InterfaceElement = {
   descriptionEdited?: true;
 };
 export type InterfaceDefinition = {
-  schemaVersion: 1; description: string; mode: "curated" | "live"; liveEnabled: boolean;
+  schemaVersion: 1; description: string; mode: "curated" | "live"; liveEnabled: boolean; discoverEnabled?: boolean;
   audience: "all" | "verified"; staleDays: number; skillIds: string[]; elements: InterfaceElement[];
 };
 export type InterfacePage = {
