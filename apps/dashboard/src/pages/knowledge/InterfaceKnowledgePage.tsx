@@ -10,11 +10,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { ErrorNotice } from "@/components/PageSurface";
 import { KnowledgeTabs } from "./KnowledgeTabs";
-import { geoAgentPages } from "@/lib/geoAgentNavigation";
 
 const root = "/knowledge/interface";
 const labels = { ready: "Ready", draft: "Draft", outdated: "Rescan suggested", disabled: "Disabled", archived: "Archived" };
-const modeLabel = { curated: "Scan and curate", live: "Read live" };
 const field = "rounded-md border bg-background px-3 py-2 text-sm";
 const message = (error: unknown) => error instanceof Error && error.message === "interface_conflict" ? "This page was updated elsewhere. Reload before editing." :
   error instanceof Error && error.message === "invalid_interface_page_url" ? "Use a URL on this site without query parameters or fragments. Its path must match the route rule." :
@@ -68,12 +66,44 @@ function Overview({ api, embedded }: { api: Api; embedded: boolean }) {
           <div className="mb-4 grid h-16 place-items-center rounded-md bg-muted/60"><LayoutTemplate aria-hidden className="size-6 text-muted-foreground" /></div>
           <Link className="font-semibold hover:underline" to={`${root}/${page.id}`}>{page.name}</Link>
           <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{page.route}</p>
-          <p className="mt-3 text-sm">{labels[page.status]} · {modeLabel[page.mode]}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{page.elementCount} readable elements · {page.skillCount} skills · {scanned(page.lastScannedAt)}</p>
+          <p className="mt-3 text-sm text-muted-foreground">{labels[page.status]} · {page.elementCount} elements</p>
+          <LiveAccessControl api={api} page={page} />
         </article>)}
       </div>}
     {open && <AddPage api={api} close={() => setOpen(false)} onAdded={page => navigate(`${root}/${page.id}`)} />}
   </>;
+}
+
+function LiveAccessControl({ api, page }: { api: Api; page: InterfacePage }) {
+  const [details, setDetails] = useState<InterfacePageDetails | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    void api.load(page.id, controller.signal).then(value => { if (!controller.signal.aborted) setDetails(value); })
+      .catch(() => { if (!controller.signal.aborted) setError("Could not load screen access."); });
+    return () => controller.abort();
+  }, [api, page.id]);
+  async function change(value: boolean) {
+    if (!details) return;
+    setBusy(true); setError("");
+    try {
+      const clean = details.active && JSON.stringify(details.active) === JSON.stringify(details.draft);
+      const saved = await api.update(page.id, { version: details.version, draft: { ...details.draft, liveEnabled: value } });
+      setDetails(saved);
+      if (clean) setDetails(await api.approve(page.id, saved.version));
+    } catch (failure) { setError(message(failure)); }
+    finally { setBusy(false); }
+  }
+  return <div className="mt-4 border-t pt-3">
+    <Label className="flex items-center justify-between gap-3 text-sm">Live screen access
+      <Switch aria-label={`Offer live screen access for ${page.name}`} checked={details?.draft.liveEnabled ?? false}
+        disabled={!details || busy || page.archived} onCheckedChange={value => void change(value)} />
+    </Label>
+    {details && details.draft.liveEnabled !== (details.active?.liveEnabled ?? false) &&
+      <p className="mt-1 text-xs text-muted-foreground">Pending approval. <Link className="underline" to={`${root}/${page.id}`}>Review page</Link></p>}
+    {error && <p role="alert" className="mt-1 text-xs text-destructive">{error}</p>}
+  </div>;
 }
 
 function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded: (page: InterfacePage) => void }) {
@@ -113,9 +143,9 @@ function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded
     finally { setSaving(false); }
   }
   return <Dialog open onOpenChange={value => { if (!value) close(); }}>
-    <DialogContent>
-      <DialogHeader><DialogTitle>Scan a product page</DialogTitle><DialogDescription>Choose a tagged page or enter a sample URL. Review discovered controls before Geo can use them.</DialogDescription></DialogHeader>
-      <form className="grid gap-4" onSubmit={save}>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto p-0">
+      <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">Scan a product page</DialogTitle><DialogDescription className="text-[13px] leading-5">Choose a tagged page or enter a sample URL. Review discovered controls before Geo can use them.</DialogDescription></DialogHeader>
+      <form className="grid gap-4 p-5" onSubmit={save}>
         {!!tagged?.length && <Label className="grid gap-1">Tagged page
           <select className={field} disabled={saving} value={tagId} onChange={event => selectTag(event.target.value)}>
             <option value="">Enter details manually</option>
@@ -156,6 +186,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
   const [search, setSearch] = useState("");
   const [elementFilter, setElementFilter] = useState("all");
   const [selectedElements, setSelectedElements] = useState<string[]>([]);
+  const [editingElement, setEditingElement] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState<string[]>([]);
   const [params, setParams] = useSearchParams();
   const selectedTab = params.get("tab");
@@ -278,9 +309,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold">{page.name}</h2>
-          <p className="mt-1 break-all text-sm text-muted-foreground">{page.route} · {labels[page.status]}</p>
-          <Link className="mt-2 inline-block text-sm font-medium underline underline-offset-4"
-            to={geoAgentPages[1].path + "?tab=launcher"}>Chat availability</Link>
+          <p className="mt-1 break-all text-sm text-muted-foreground">{page.route}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {!page.archived && (!page.enabled || !page.active || dirty || JSON.stringify(page.active) !== JSON.stringify(page.draft)) &&
@@ -326,7 +355,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
       <fieldset disabled={pending || page.archived} className="min-w-0">
         {tab === "interface" && <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <div className="relative min-w-40 flex-1 sm:max-w-sm">
+            {!selectedElements.length && <><div className="relative min-w-40 flex-1 sm:max-w-sm">
               <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
               <Input className="pl-9" aria-label="Search elements" placeholder="Search elements" value={search}
                 onChange={event => { setSearch(event.target.value); setSelectedElements([]); }} />
@@ -337,9 +366,17 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
             </select>
             <Button variant="outline" disabled={draft.elements.length >= 160 || page.archived || pending} onClick={() => {
               setSearch(""); setElementFilter("all"); setSelectedElements([]);
+              const id = crypto.randomUUID();
+              setEditingElement(id);
               setDraft({ ...draft, elements: [...draft.elements,
-                { id: crypto.randomUUID(), role: "button", category: "Controls", description: "", label: "", selectors: [], readable: false }] });
-            }}><Plus />Add element</Button>
+                { id, role: "button", category: "Controls", description: "", label: "", selectors: [], readable: false }] });
+            }}><Plus />Add element</Button></>}
+            {!!selectedElements.length && <>
+              <span role="status" className="text-sm font-medium">{selectedElements.length} selected</span>
+              <Button variant="outline" size="sm" onClick={() => setBulkReadability(true)}>Allow selected</Button>
+              <Button variant="outline" size="sm" onClick={() => setBulkReadability(false)}>Exclude selected</Button>
+              <Button variant="ghost" size="sm" onClick={() => setSelectedElements([])}>Clear</Button>
+            </>}
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Element actions" disabled={page.archived || pending}><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -360,27 +397,24 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          {!!selectedElements.length && <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
-            <span role="status" className="mr-auto text-sm font-medium">{selectedElements.length} selected</span>
-            <Button variant="outline" size="sm" onClick={() => setBulkReadability(true)}>Allow selected</Button>
-            <Button variant="outline" size="sm" onClick={() => setBulkReadability(false)}>Exclude selected</Button>
-            <Button variant="ghost" size="sm" onClick={() => setSelectedElements([])}>Clear</Button>
-          </div>}
           {!!draft.elements.length && !filtered.length && <p className="text-sm text-muted-foreground">No matching elements.</p>}
           {!draft.elements.length && <p className="text-sm text-muted-foreground">Scan this page to discover controls, then review and approve them. You can also add a reviewed element manually.</p>}
           {elementCategories.map(category => {
             const elements = filtered.filter(element => element.category === category);
-            return elements.length > 0 && <details key={category} className="mb-4 rounded-lg border bg-card p-4" open={!!search || elementFilter !== "all" || undefined}>
-              <summary className="cursor-pointer text-sm font-semibold">{category} <span className="text-muted-foreground">{elements.length}</span></summary>
-              {elements.map(element => <div key={element.id} className="flex items-start gap-2 border-t py-2">
+            return elements.length > 0 && <details key={category} className="mb-4 overflow-hidden rounded-xl border bg-card" open={!!search || elementFilter !== "all" || undefined}>
+              <summary className="cursor-pointer px-5 py-4 text-sm font-semibold">{category} <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{elements.length}</span></summary>
+              {elements.map(element => <div key={element.id} className="flex items-start gap-3 border-t px-5 py-4">
                 <Checkbox  className="mt-1" aria-label={`Select ${element.label || "new element"}`}
                   checked={selectedElements.includes(element.id)} onCheckedChange={event => setSelectedElements(current =>
                     event ? [...current, element.id] : current.filter(id => id !== element.id))} />
-                <details className="min-w-0 flex-1" open={!element.label || undefined}>
-                <summary className="cursor-pointer text-sm">{element.label || "New element"} · {element.role} · {element.readable ? "Readable" : "Excluded"}</summary>
-                <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                  <Label className="grid gap-1">Approved static label<Input maxLength={100} value={element.label} onChange={event => changeElement(element.id, { label: event.target.value })} /></Label>
-                  <Label className="grid gap-1 sm:col-span-2">About this element<Textarea maxLength={360} value={element.description} onChange={event => changeElement(element.id, { description: event.target.value })} /></Label>
+                <div className="min-w-0 flex-1">
+                <button type="button" className="text-left text-sm font-medium hover:underline" onClick={() => setEditingElement(element.id)}>{element.label || "New element"} <span className="ml-2 font-normal text-muted-foreground">{element.role} · {element.readable ? "Readable" : "Excluded"}</span></button>
+                <Dialog open={editingElement === element.id} onOpenChange={open => { if (!open) setEditingElement(null); }}>
+                <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto p-0">
+                <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">{element.label || "New element"}</DialogTitle><DialogDescription className="text-[13px] leading-5">Review what Geo can use about this element.</DialogDescription></DialogHeader>
+                <div className="grid gap-4 p-5 sm:grid-cols-2">
+                  <Label className="grid gap-2 text-sm sm:col-span-2">Label<Input maxLength={100} value={element.label} onChange={event => changeElement(element.id, { label: event.target.value })} /></Label>
+                  <Label className="grid gap-2 text-sm sm:col-span-2">Description<Textarea maxLength={360} value={element.description} onChange={event => changeElement(element.id, { description: event.target.value })} /></Label>
                   {uncertain.includes(element.id) && <p className="text-sm text-muted-foreground sm:col-span-2">
                     Geo found no approved evidence for what this control does. Add a description after checking it.
                   </p>}
@@ -391,8 +425,8 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                         destination: "a verified destination", walkthrough: "a published walkthrough" }[element.semantic.evidence.kind]}.`}</p>
                     {!!element.semantic.goals.length && <p>Suggested search phrases · {element.semantic.goals.join(" · ")}</p>}
                   </div>}
-                  <Label className="flex items-center gap-2"><Switch  checked={element.readable} onCheckedChange={event => changeElement(element.id, { readable: event })} />Allow Geo to read</Label>
-                  <span className="text-xs text-muted-foreground">{element.parentLabel ?? element.container ?? "Page"}{element.region ? ` · ${element.region}` : ""} · {scanned(element.lastObservedAt ?? null)}</span>
+                  <Label className="flex items-center gap-3 text-sm"><Switch  checked={element.readable} onCheckedChange={event => changeElement(element.id, { readable: event })} />Allow Geo to read</Label>
+                  <span className="self-center text-xs text-muted-foreground sm:text-right">{element.parentLabel ?? element.container ?? "Page"}{element.region ? ` · ${element.region}` : ""} · {scanned(element.lastObservedAt ?? null)}</span>
                   {(element.role === "link" || element.destination) && (() => {
               const destination = destinations.find(item => item.route === element.destination && item.id !== pageId);
               const candidates = destinations.filter(item => item.id !== pageId && !item.route.includes(":") && item.enabled && !item.archived && item.revision);
@@ -400,8 +434,8 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
               const status = !element.destination ? "No destination" : !destinationsLoaded ? "Destination status unavailable"
                 : !destination ? "Destination is unregistered" : !destination.enabled || destination.archived || !destination.revision
                   ? "Destination is inactive" : approved && page.enabled && !page.archived ? "Verified for eligible visitors" : "Pending readability or revision approval";
-              return <div className="grid gap-1 rounded-md border p-2 sm:col-span-2">
-                <Label className="grid gap-1">Linked destination
+              return <div className="grid gap-2 border-t pt-4 sm:col-span-2">
+                <Label className="grid gap-2 text-sm">Linked destination
                   <select className={field} disabled={element.role !== "link" || !destinationsLoaded} value={element.destination ?? ""}
                     onChange={event => changeElement(element.id, { destination: event.target.value || undefined })}>
                     <option value="">No destination</option>
@@ -411,15 +445,15 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                   </select>
                 </Label>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span>{status}</span>
+                  {element.destination && <span>{status}</span>}
                   {destination && <Link className="underline" to={`${root}/${destination.id}`}>Open destination</Link>}
                   {element.destination && <Button type="button" variant="ghost" size="sm"
                     onClick={() => changeElement(element.id, { destination: undefined })}>Remove relationship</Button>}
                 </div>
               </div>;
                   })()}
-                  <details className="sm:col-span-2">
-                    <summary className="cursor-pointer text-sm">Advanced element settings · {element.selectors.length ? "Reviewed locator" : "Label and role"}</summary>
+                  <details className="border-t pt-4 sm:col-span-2">
+                    <summary className="cursor-pointer text-sm font-medium">Advanced settings</summary>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   <Label className="grid gap-1">Role<select className={field} value={element.role} onChange={event => changeElement(element.id, { role: event.target.value as InterfaceElement["role"] })}>{elementRoles.map(role => <option key={role}>{role}</option>)}</select></Label>
                   <Label className="grid gap-1">Category<select className={field} value={element.category} onChange={event => changeElement(element.id, { category: event.target.value as InterfaceElement["category"] })}>{elementCategories.map(name => <option key={name}>{name}</option>)}</select></Label>
@@ -431,9 +465,10 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                           changeElement(element.id, { selectors: next.filter(Boolean) });
                         }} /></Label>)}
                   </details>
-                  <Button className="w-fit" variant="ghost" onClick={() => setDraft({ ...draft, elements: draft.elements.filter(item => item.id !== element.id) })}>Remove from draft</Button>
+                  <Button className="w-fit" variant="ghost" onClick={() => { setEditingElement(null); setDraft({ ...draft, elements: draft.elements.filter(item => item.id !== element.id) }); }}>Remove from draft</Button>
                 </div>
-              </details></div>)}
+                </DialogContent></Dialog>
+              </div></div>)}
             </details>;
           })}
         </>}
@@ -446,9 +481,6 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
         </div>}
         {tab === "details" && <div className="grid max-w-xl gap-4 rounded-lg border bg-card p-4">
           <Label className="grid gap-1">Description<Textarea value={draft.description} maxLength={360} onChange={event => setDraft({ ...draft, description: event.target.value })} /></Label>
-          <Label className="flex items-center justify-between gap-3">Offer live screen access<Switch checked={draft.liveEnabled}
-            onCheckedChange={value => setDraft({ ...draft, liveEnabled: value })} /></Label>
-          <p className="text-xs text-muted-foreground">Visitors grant screen access in chat before Geo can read live states or highlight controls.</p>
           <details className="border-t pt-3">
             <summary className="cursor-pointer text-sm font-medium">Advanced interface settings</summary>
             <div className="mt-3 grid gap-3">

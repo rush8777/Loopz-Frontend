@@ -152,9 +152,9 @@ function SiteKnowledge({ orgId, siteId, agentSelection }: { orgId: string; siteI
       refresh(value => value + 1);
     }} />}
     {inspecting && <DocumentInspector source={inspecting} api={api} onClose={() => setInspecting(null)} />}
-    {removing && <Dialog open onOpenChange={open => { if (!open) setRemoving(null); }}><DialogContent>
-      <DialogHeader><DialogTitle>Delete {removing.name}?</DialogTitle><DialogDescription>Its documents will be removed from search and Geo Agent.</DialogDescription></DialogHeader>
-      <DialogFooter><Button variant="outline" onClick={() => setRemoving(null)}>Cancel</Button><Button variant="destructive" disabled={updating} onClick={() => void mutate(async () => { await api.delete(removing.id); setRemoving(null); })}>Delete source</Button></DialogFooter>
+    {removing && <Dialog open onOpenChange={open => { if (!open) setRemoving(null); }}><DialogContent className="max-w-lg overflow-hidden p-0">
+      <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">Delete {removing.name}?</DialogTitle><DialogDescription className="text-[13px] leading-5">Its documents will be removed from search and Geo Agent.</DialogDescription></DialogHeader>
+      <DialogFooter className="border-t px-5 py-3"><Button variant="ghost" onClick={() => setRemoving(null)}>Cancel</Button><Button variant="destructive" disabled={updating} onClick={() => void mutate(async () => { await api.delete(removing.id); setRemoving(null); })}>Delete source</Button></DialogFooter>
     </DialogContent></Dialog>}
   </>;
 }
@@ -199,9 +199,9 @@ function SourceEditor({ source, onClose, onSave }: {
     } catch (failure) { setError(explain(failure)); }
     finally { setSaving(false); }
   }
-  return <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><DialogContent className="max-h-[90dvh] overflow-y-auto">
-    <DialogHeader><DialogTitle>{source ? "Edit source" : "Add knowledge source"}</DialogTitle><DialogDescription>Choose which documents to index for this site.</DialogDescription></DialogHeader>
-    <form onSubmit={submit} className="grid gap-3">
+  return <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto p-0">
+    <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">{source ? "Edit source" : "Add knowledge source"}</DialogTitle><DialogDescription className="text-[13px] leading-5">Choose which documents to index for this site.</DialogDescription></DialogHeader>
+    <form onSubmit={submit} className="grid gap-3 p-5">
       {!source && <Label className="grid gap-1.5">Source type<select className={fieldClass} value={type} onChange={event => setType(event.target.value as KnowledgeSourceType)}>
         {Object.entries(names).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></Label>}
@@ -251,8 +251,9 @@ function DocumentInspector({ source, api, onClose }: { source: KnowledgeSource; 
     } catch (failure) { setError(explain(failure)); }
     finally { setBusy(false); }
   }
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="max-h-[90dvh] overflow-y-auto">
-    <DialogHeader><DialogTitle>{source.name}</DialogTitle><DialogDescription>Indexed documents and their availability in retrieval.</DialogDescription></DialogHeader>
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto p-0">
+    <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">{source.name}</DialogTitle><DialogDescription className="text-[13px] leading-5">Indexed documents and their availability in retrieval.</DialogDescription></DialogHeader>
+    <div className="p-5">
     {error && <ErrorNotice>{error}</ErrorNotice>}
     {!documents && !error && <p role="status">Loading documents…</p>}
     {documents?.length === 0 && <p className="text-sm text-muted-foreground">No indexed documents yet.</p>}
@@ -260,5 +261,6 @@ function DocumentInspector({ source, api, onClose }: { source: KnowledgeSource; 
       <div className="min-w-0 break-words text-sm">{document.title}{document.url && <div><a className="text-xs underline" href={document.url} target="_blank" rel="noreferrer">View source</a></div>}</div>
       <Button variant="outline" size="sm" disabled={busy} onClick={() => void exclude(document)}>{document.excluded ? "Include" : "Exclude"}</Button>
     </li>)}</ul>
+    </div>
   </DialogContent></Dialog>;
 }
