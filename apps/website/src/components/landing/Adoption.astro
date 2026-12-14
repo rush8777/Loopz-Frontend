@@ -154,17 +154,7 @@ const topics = [
     margin-inline:auto;
     padding-block:clamp(3rem,6vw,6rem);
     color:var(--foreground);
-    background:
-      radial-gradient(95% 80% at 50% 100%,rgba(79,174,229,.32) 0%,rgba(162,216,244,.2) 46%,transparent 76%),
-      linear-gradient(180deg,#ffffff 0%,#edf8fe 52%,#dff3ff 100%);
-  }
-  .adoption-scroll::before{
-    content:"";
-    position:absolute;
-    z-index:-1;
-    inset:0;
-    background:linear-gradient(180deg,rgba(255,255,255,.96) 0%,transparent 22%,transparent 78%,rgba(255,255,255,.55) 100%);
-    pointer-events:none;
+    background:#ffffff;
   }
   .adoption-scenes{position:relative;z-index:1;display:grid;gap:clamp(3.5rem,8vw,7rem)}
   .adoption-scene{
@@ -209,18 +199,7 @@ const topics = [
     position:relative;min-width:0;width:min(100%,840px);margin:0;
     justify-self:center;transition:none;
   }
-  .adoption-visual::before{
-    content:"";
-    position:absolute;
-    z-index:0;
-    inset:-10%;
-    background:#ffffff;
-    border-radius:44% 56% 48% 52% / 48% 44% 56% 52%;
-    box-shadow:0 0 2.5rem 1.25rem #ffffff;
-  }
   .adoption-media{
-    position:relative;
-    z-index:1;
     width:100%;aspect-ratio:1/1;display:grid;grid-template-rows:minmax(0,1fr);
     place-items:center;min-width:0;
   }
