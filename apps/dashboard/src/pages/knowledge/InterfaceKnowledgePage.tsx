@@ -492,6 +492,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                 <Label className="flex items-center justify-between gap-3">Discover authorized controls<Switch checked={!!draft.discoverEnabled}
                   onCheckedChange={value => setDraft({ ...draft, discoverEnabled: value })} /></Label>
                 <p className="text-xs text-muted-foreground">Allow temporary discovery of controls explicitly marked by your application. Page approval and visitor consent are required.</p>
+                {draft.discoverEnabled && <><Label className="flex items-center justify-between gap-3">Knowledge-grounded ordinary controls<Switch checked={!!draft.ordinaryDiscovery} onCheckedChange={value => setDraft({ ...draft, ordinaryDiscovery: value })} /></Label><p className="text-xs text-muted-foreground">Opt in to discovering unmarked controls whose labels and actions match approved product documentation. Approve this change before it takes effect. Private, ambiguous and unsupported controls remain excluded.</p></>}
               </div>}
               <Label className="grid gap-1">Audience<select className={field} value={draft.audience}
                 onChange={event => setDraft({ ...draft, audience: event.target.value as InterfaceDefinition["audience"] })}>
