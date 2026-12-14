@@ -29,11 +29,6 @@ const topics = [
     description:
       "Build in-app onboarding around real user behavior, then guide every person toward the features that make your product indispensable.",
 
-    secondaryAction: {
-      label: "See the product",
-      href: "#product",
-    },
-
     benefits: [
       {
         label: "Contextual onboarding",
@@ -73,11 +68,6 @@ const topics = [
     title: "Segment affected users and  <br /> Deploy ",
     description:
       "Create and deploy interactive experiences to capture valuable user behaviors which makes product decisions much easier and accurate",
-
-    secondaryAction: {
-      label: "See the product",
-      href: "#product",
-    },
 
     benefits: [
       {
@@ -127,10 +117,6 @@ const topics = [
           </p>
           <h2 id={index===0?"adoption-title":`adoption-title-${index+1}`} set:html={topic.title} />
           <p class="adoption-description">{topic.description}</p>
-          <div class="adoption-actions">
-            <button type="button" data-waitlist-open class="hero-primary adoption-primary-action waitlist-trigger">Join waitlist</button>
-            <a href={topic.secondaryAction.href} class="hero-secondary adoption-secondary-action">{topic.secondaryAction.label}</a>
-          </div>
           <ul class="adoption-benefits" aria-label={`${topic.kicker} capabilities`}>
             {topic.benefits.filter(benefit=>benefit.label).map(benefit=>{
               const BenefitIcon=benefit.icon;
@@ -200,7 +186,6 @@ const topics = [
     margin:1.15rem 0 0;max-width:30rem;
     color:var(--text-secondary);font-size:clamp(.96rem,1.15vw,1.075rem);line-height:1.65;
   }
-  .adoption-actions{margin-top:1.5rem;flex-wrap:wrap}
   .adoption-benefits{
     margin:1.5rem 0 0;padding:0;border:0;
     grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem 1rem;
@@ -265,7 +250,6 @@ const topics = [
     .adoption-scroll[data-scroll-enhanced] .adoption-copy h2{
       font-size:clamp(2.25rem,3.75vw,3.8rem);
     }
-    .adoption-scroll[data-scroll-enhanced] .adoption-actions,
     .adoption-scroll[data-scroll-enhanced] .adoption-benefits{width:100%}
     .adoption-scroll[data-scroll-enhanced] .adoption-visual{
       grid-column:2;grid-row:1 / 3;align-self:start;
@@ -288,7 +272,6 @@ const topics = [
     @media(max-height:760px){
       .adoption-scroll[data-scroll-enhanced] .adoption-copy h2{font-size:clamp(2rem,3.25vw,3rem);margin-top:.75rem}
       .adoption-scroll[data-scroll-enhanced] .adoption-description{margin-top:.8rem;line-height:1.5}
-      .adoption-scroll[data-scroll-enhanced] .adoption-actions,
       .adoption-scroll[data-scroll-enhanced] .adoption-benefits{margin-top:1rem}
       .adoption-scroll[data-scroll-enhanced] .adoption-benefits{gap:.5rem .8rem}
     }
@@ -302,7 +285,6 @@ const topics = [
   @media(max-width:480px){
     .adoption-scroll{padding-block:3.5rem}
     .adoption-copy h2{font-size:clamp(2.05rem,9vw,2.75rem)}
-    .adoption-actions{flex-direction:column;align-items:flex-start}
     .adoption-benefits{gap:.65rem;grid-template-columns:1fr}
   }
   @media(prefers-reduced-motion:reduce){
