@@ -154,24 +154,7 @@ const topics = [
     margin-inline:auto;
     padding-block:clamp(3rem,6vw,6rem);
     color:var(--foreground);
-    background:transparent;
-    --adoption-progress:0;
-  }
-  .adoption-scroll::before{
-    content:"";
-    position:absolute;
-    z-index:-1;
-    inset-block:0;
-    left:50%;
-    width:100vw;
-    transform:translateX(-50%);
-    opacity:var(--adoption-progress);
-    background:
-      linear-gradient(180deg,#ffffff 0%,rgba(255,255,255,.83) 12%,rgba(255,255,255,.14) 33%,rgba(255,255,255,.07) 79%,#ffffff 100%),
-      radial-gradient(ellipse at 13% 81%,#d6f4ff 0%,#80d0ed 26%,transparent 57%),
-      radial-gradient(ellipse at 87% 48%,#83dcf2 0%,#6ba5f4 30%,transparent 60%),
-      radial-gradient(ellipse at 42% 16%,#a9c9ff 0%,#6c92ef 37%,transparent 68%),
-      linear-gradient(145deg,#e9f2ff 0%,#557ee0 34%,#426bd5 69%,#c6e5ff 100%);
+    background:#ffffff;
   }
   .adoption-scenes{position:relative;z-index:1;display:grid;gap:clamp(3.5rem,8vw,7rem)}
   .adoption-scene{

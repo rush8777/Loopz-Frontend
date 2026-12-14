@@ -70,23 +70,6 @@ export function mountAdoptionScroll(section, win=window) {
       }
     });
   };
-  const syncBackground=()=>{
-    if(!enabled){
-      section.style?.removeProperty("--adoption-progress");
-      section.style?.removeProperty("--adoption-background");
-      return;
-    }
-    const secondTrack=tracks[1];
-    if(!secondTrack){
-      section.style?.setProperty("--adoption-progress","0");
-      return;
-    }
-    const rect=secondTrack.getBoundingClientRect();
-    const start=win.innerHeight*.48;
-    const end=win.innerHeight*.14;
-    const progress=Math.max(0,Math.min(1,(start-rect.top)/(start-end)));
-    section.style?.setProperty("--adoption-progress",progress.toFixed(4));
-  };
   const update=()=>{
     frame=0;
     if(!nearby){pauseVideos();return;}
@@ -94,7 +77,6 @@ export function mountAdoptionScroll(section, win=window) {
     const anchor=win.innerHeight*.52;
     const rects=tracks.map(el=>el.getBoundingClientRect());
     const next=delayedSceneIndex(rects,anchor,active);
-    syncBackground();
     if(next===active){syncVideos();return;}
     const previous=active;
     section.dataset.scrollDirection=previous>=0&&next<previous?"up":"down";
