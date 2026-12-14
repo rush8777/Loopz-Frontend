@@ -10,6 +10,25 @@ export function activeSceneIndex(rects, anchor) {
   return selected;
 }
 
+export function delayedSceneIndex(rects, anchor, previous) {
+  if(!rects.length)return 0;
+  if(previous<0)return activeSceneIndex(rects,anchor);
+  const nearest=activeSceneIndex(rects,anchor);
+  if(Math.abs(nearest-previous)>1)return nearest;
+  if(previous<rects.length-1){
+    const current=rects[previous];
+    const next=rects[previous+1];
+    const currentHeight=current.height??(current.bottom-current.top);
+    if(anchor>=next.top-currentHeight*.15)return previous+1;
+  }
+  if(previous>0){
+    const previousTrack=rects[previous-1];
+    const previousHeight=previousTrack.height??(previousTrack.bottom-previousTrack.top);
+    if(anchor<=previousTrack.bottom-previousHeight*.15)return previous-1;
+  }
+  return previous;
+}
+
 export function shouldPlayScene({inViewport,documentHidden,enhanced,active,index,reducedMotion}){
   return inViewport&&!documentHidden&&(!enhanced||active===index)&&!reducedMotion;
 }
@@ -51,12 +70,31 @@ export function mountAdoptionScroll(section, win=window) {
       }
     });
   };
+  const syncBackground=()=>{
+    if(!enabled){
+      section.style?.removeProperty("--adoption-progress");
+      section.style?.removeProperty("--adoption-background");
+      return;
+    }
+    const secondTrack=tracks[1];
+    if(!secondTrack){
+      section.style?.setProperty("--adoption-progress","0");
+      return;
+    }
+    const rect=secondTrack.getBoundingClientRect();
+    const start=win.innerHeight*.48;
+    const end=win.innerHeight*.14;
+    const progress=Math.max(0,Math.min(1,(start-rect.top)/(start-end)));
+    section.style?.setProperty("--adoption-progress",progress.toFixed(4));
+  };
   const update=()=>{
     frame=0;
     if(!nearby){pauseVideos();return;}
     if(!enabled){syncVideos();return;}
     const anchor=win.innerHeight*.52;
-    const next=activeSceneIndex(tracks.map(el=>el.getBoundingClientRect()),anchor);
+    const rects=tracks.map(el=>el.getBoundingClientRect());
+    const next=delayedSceneIndex(rects,anchor,active);
+    syncBackground();
     if(next===active){syncVideos();return;}
     const previous=active;
     section.dataset.scrollDirection=previous>=0&&next<previous?"up":"down";

@@ -1,9 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activeSceneIndex, mountAdoptionScroll, ADOPTION_DESKTOP_QUERY, shouldPlayScene } from "../src/scripts/adoption-scroll.mjs";
+import { activeSceneIndex, delayedSceneIndex, mountAdoptionScroll, ADOPTION_DESKTOP_QUERY, shouldPlayScene } from "../src/scripts/adoption-scroll.mjs";
 test("nearest scene follows scroll both ways",()=>{
   const rects=[{top:0,bottom:600},{top:600,bottom:1200},{top:1200,bottom:1800}];
   for(const [anchor,index] of [[-100,0],[300,0],[599,0],[601,1],[1000,1],[1250,2],[2200,2],[310,0]])assert.equal(activeSceneIndex(rects,anchor),index);
+});
+
+test("scene changes wait for a short scroll threshold",()=>{
+  const rects=[{top:0,bottom:600},{top:600,bottom:1200},{top:1200,bottom:1800}];
+  assert.equal(delayedSceneIndex(rects,510,0),1);
+  assert.equal(delayedSceneIndex(rects,509,0),0);
+  assert.equal(delayedSceneIndex(rects,800,1),1);
+  assert.equal(delayedSceneIndex(rects,510,1),0);
 });
 test("only the selected copy and image are active; scrolling backwards restores the previous pair",()=>{
   let scroll=0,change,serial=0;
