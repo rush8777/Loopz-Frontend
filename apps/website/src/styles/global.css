@@ -29,7 +29,7 @@ body {
   padding: 0 !important;
   min-width: 320px;
   overflow-x: clip;
-  background: #fcfcfc;
+  background: #ffffff;
   color: var(--foreground);
   font-size: 1rem;
   line-height: 1.6;
@@ -443,7 +443,7 @@ button:focus-visible {
   overflow: hidden;
   background:
     radial-gradient(95% 80% at 50% 0%, rgba(79, 174, 229, .32) 0%, rgba(162, 216, 244, .2) 46%, transparent 76%),
-    linear-gradient(180deg, #dff3ff 0%, #edf8fe 52%, #fcfcfc 100%);
+    linear-gradient(180deg, #dff3ff 0%, #edf8fe 52%, #ffffff 100%);
   text-align: center;
 }
 
@@ -608,7 +608,7 @@ button:focus-visible {
 .overview-content {
   min-width: 0;
   padding: clamp(1.25rem, 3vw, 2.25rem);
-  background: #fcfcfc;
+  background: #ffffff;
 }
 
 .overview-heading,
@@ -1036,11 +1036,11 @@ button:focus-visible {
   place-items: center;
   border: 1px solid var(--border-strong);
   border-radius: 50%;
-  background: #fcfcfc;
+  background: #ffffff;
   color: var(--primary);
   font-family: var(--font-data);
   font-size: 0.65rem;
-  box-shadow: 0 0 0 0.65rem #fcfcfc;
+  box-shadow: 0 0 0 0.65rem #ffffff;
 }
 
 .chapter-copy h2 {
@@ -1330,7 +1330,7 @@ button:focus-visible {
   flex-direction: column;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
-  background: #fcfcfc;
+  background: #ffffff;
 }
 
 .funnel-summary strong,
@@ -1364,7 +1364,7 @@ button:focus-visible {
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 0.65rem;
-  background: #fcfcfc;
+  background: #ffffff;
 }
 
 .condition-label {
@@ -1487,7 +1487,7 @@ button:focus-visible {
 .guide-card > div { margin-top: 1rem; display: flex; justify-content: flex-end; gap: 0.45rem; }
 .guide-card .guide-secondary { padding: 0.38rem 0.65rem; border: 1px solid var(--border); border-radius: 0.35rem; background: white; color: var(--text-secondary); font-size: 0.58rem; }
 .guide-pointer { position: absolute; right: 1.8rem; bottom: -0.45rem; width: 0.85rem; height: 0.85rem; border-right: 1px solid rgba(32,32,32,.12); border-bottom: 1px solid rgba(32,32,32,.12); background: white; transform: rotate(45deg); }
-.builder-panel { padding: 1.1rem; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: #fcfcfc; }
+.builder-panel { padding: 1.1rem; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: #ffffff; }
 .builder-panel > strong { margin: 0.4rem 0 1rem; font-size: 0.75rem; }
 .builder-panel label { margin-bottom: 0.8rem; color: var(--text-muted); font-size: 0.52rem; }
 .builder-panel label span { min-height: 2.2rem; margin-top: 0.3rem; padding: 0.5rem; display: block; border: 1px solid var(--border); border-radius: 0.35rem; background: white; color: var(--text-secondary); font-size: 0.55rem; }
@@ -1982,7 +1982,7 @@ button:focus-visible {
 .waitlist-modal[hidden] { display: none; }
 .waitlist-modal { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 1rem; }
 .waitlist-backdrop { position: absolute; inset: 0; background: rgba(22, 22, 24, .5); backdrop-filter: blur(4px); }
-.waitlist-dialog { position: relative; width: min(100%, 27rem); max-height: calc(100vh - 2rem); overflow: auto; padding: clamp(1.5rem, 4vw, 2.25rem); border: 1px solid rgba(32, 32, 32, .13); border-radius: 1rem; background: #fcfcfc; box-shadow: 0 24px 70px rgba(20, 20, 24, .24); }
+.waitlist-dialog { position: relative; width: min(100%, 27rem); max-height: calc(100vh - 2rem); overflow: auto; padding: clamp(1.5rem, 4vw, 2.25rem); border: 1px solid rgba(32, 32, 32, .13); border-radius: 1rem; background: #ffffff; box-shadow: 0 24px 70px rgba(20, 20, 24, .24); }
 .waitlist-close { position: absolute; top: .75rem; right: .75rem; width: 2rem; height: 2rem; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 1.6rem; line-height: 1; }
 .waitlist-close:hover { background: var(--surface-hover); color: var(--foreground); }
 .waitlist-eyebrow { margin: 0; color: var(--primary); font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }

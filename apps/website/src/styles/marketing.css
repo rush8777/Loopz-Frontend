@@ -107,7 +107,7 @@
   isolation: isolate;
   overflow: hidden;
   padding-block: clamp(3.25rem, 6vw, 5.5rem);
-  background: #fcfcfc;
+  background: #ffffff;
 }
 .customer-comments::before {
   position: absolute;
@@ -190,7 +190,7 @@
 .mv-body aside span { min-height: 2rem; padding: .4rem .55rem; display: flex; align-items: center; border-radius: .35rem; font-size: .63rem; }
 .mv-body aside b { background: var(--primary-dim); color: var(--primary); }
 .mv-body aside span { color: var(--text-muted); }
-.mv-canvas { min-width: 0; padding: clamp(1.2rem, 3vw, 2.4rem); background: #fcfcfc; }
+.mv-canvas { min-width: 0; padding: clamp(1.2rem, 3vw, 2.4rem); background: #ffffff; }
 .mv-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .mv-heading > div { display: grid; gap: .15rem; }
 .mv-heading small { color: var(--text-muted); font-size: .55rem; letter-spacing: .08em; text-transform: uppercase; }
@@ -303,11 +303,11 @@
 /* Product pages use the landing platform's dark surface and blue accent system. */
 .feature-split.is-product-card {
   padding-block: .8rem;
-  background: #fcfcfc;
+  background: #ffffff;
   color: white;
 }
 .feature-split.is-product-card.is-soft,
-.feature-split.is-product-card.is-dark { background: #fcfcfc; color: white; }
+.feature-split.is-product-card.is-dark { background: #ffffff; color: white; }
 .feature-split.is-product-card .feature-split-grid {
   min-height: clamp(20rem, 26vw, 27rem);
   padding: clamp(1.5rem, 3.5vw, 2.8rem);

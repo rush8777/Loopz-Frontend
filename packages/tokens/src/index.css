@@ -5,10 +5,10 @@
 
 /* Phase 1 compatibility tokens. Legacy names remain until page migrations finish. */
 :root {
-  --background: #fcfcfc; --background: lab(98.9676% -.0000298023 -.0000119209);
+  --background: #ffffff; --background: lab(100% 0 0);
   --foreground: #202020; --foreground: lab(12.246% 0 0);
   --card: #fff; --card-foreground: lab(12.246% 0 0);
-  --popover: #fcfcfc; --popover: lab(98.9676% -.0000298023 -.0000119209); --popover-foreground: lab(12.246% 0 0);
+  --popover: #ffffff; --popover: lab(100% 0 0); --popover-foreground: lab(12.246% 0 0);
   --primary: #3156c8; --primary: lab(41.0666% 24.2771 -84.0028);
   --primary-foreground: #f7faff; --primary-foreground: lab(97.8496% -1.9601 -5.59641);
   --secondary: #f8f8f8; --secondary: lab(97.9236% -.0000298023 .0000119209);
