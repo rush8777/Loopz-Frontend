@@ -84,7 +84,7 @@ it("reviews supported suggestions in the draft and marks controls without publis
     active: draft, draft, enrichmentCandidates: ["invite", "access"] };
   const semantic = { basis: "fixture", goals: ["Invite a colleague"], evidence: { kind: "documentation", id: "doc" } };
   const enrich = vi.fn().mockResolvedValue({
-    version: 3, suggestions: [{ id: "invite", description: "Invite member opens the invitation form.", semantic }], uncertain: ["access"],
+    version: 3, suggestions: [{ id: "invite", description: "Invite member opens the invitation form.", semantic }], uncertain: ["access"], diagnostics: [{ id: "access", reason: "ambiguous_control" }],
   });
   const update = vi.fn();
   const approve = vi.fn();
@@ -100,13 +100,14 @@ it("reviews supported suggestions in the draft and marks controls without publis
   expect(approve).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value: "Invite member" } });
-  fireEvent.click(screen.getByText("Invite member · button · Readable"));
-  const description = screen.getByLabelText("About this element");
+  fireEvent.click(screen.getByRole("button", { name: "Invite member button · Readable" }));
+  const description = within(screen.getByRole("dialog")).getByLabelText("Description");
   expect(description).toHaveValue("Invite member opens the invitation form.");
   expect(screen.getByText("Supported by product documentation.")).toBeInTheDocument();
   fireEvent.change(description, { target: { value: "Opens the member invitation panel." } });
   expect(screen.queryByText("Supported by product documentation.")).not.toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value: "Manage access" } });
-  fireEvent.click(screen.getByText("Manage access · button · Readable"));
-  expect(screen.getByText(/no approved evidence/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Manage access button · Readable" }));
+  expect(screen.getByText("Multiple controls match the evidence. Review the control context.")).toBeInTheDocument();
 });

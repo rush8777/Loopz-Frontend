@@ -188,6 +188,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
   const [selectedElements, setSelectedElements] = useState<string[]>([]);
   const [editingElement, setEditingElement] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState<string[]>([]);
+  const [diagnostics, setDiagnostics] = useState<Record<string, string>>({});
   const [params, setParams] = useSearchParams();
   const selectedTab = params.get("tab");
   const tab = selectedTab === "skills" || selectedTab === "details" ? selectedTab : "interface";
@@ -195,7 +196,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
   useEffect(() => {
     const controller = new AbortController();
     void api.load(pageId, controller.signal).then(value => {
-      if (!controller.signal.aborted) { setPage(value); setDraft(value.draft); setUncertain([]); }
+      if (!controller.signal.aborted) { setPage(value); setDraft(value.draft); setUncertain([]); setDiagnostics({}); }
     }).catch(failure => { if (!controller.signal.aborted) setIssue(message(failure)); });
     void agentSkills(orgId, siteId).list(controller.signal).then(({ skills: items }) => {
       if (!controller.signal.aborted) setSkills(items);
@@ -252,7 +253,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
     const refresh = () => {
       void api.load(pageId, controller.signal).then(value => {
         if (!controller.signal.aborted && value.version > (page?.version ?? 0)) {
-          setPage(value); setDraft(value.draft); setSelectedElements([]); setUncertain([]); setAwaitingScan(false); setLaunchUrl("");
+          setPage(value); setDraft(value.draft); setSelectedElements([]); setUncertain([]); setDiagnostics({}); setAwaitingScan(false); setLaunchUrl("");
           setNotice("Scan changes ready for review.");
         }
       }).catch(() => {});
@@ -389,6 +390,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                     return suggestion ? { ...element, description: suggestion.description, semantic: suggestion.semantic } : element;
                   }) }));
                   setUncertain(value => [...new Set([...value, ...result.uncertain])]);
+                  setDiagnostics(value => ({ ...value, ...Object.fromEntries((result.diagnostics ?? []).map(item => [item.id, item.reason])) }));
                   setNotice(result.suggestions.length ? "Review the suggested descriptions before approving."
                     : "No supported descriptions were found for this batch.");
                 })}>Suggest descriptions</DropdownMenuItem>
@@ -416,7 +418,14 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                   <Label className="grid gap-2 text-sm sm:col-span-2">Label<Input maxLength={100} value={element.label} onChange={event => changeElement(element.id, { label: event.target.value })} /></Label>
                   <Label className="grid gap-2 text-sm sm:col-span-2">Description<Textarea maxLength={360} value={element.description} onChange={event => changeElement(element.id, { description: event.target.value })} /></Label>
                   {uncertain.includes(element.id) && <p className="text-sm text-muted-foreground sm:col-span-2">
-                    Geo found no approved evidence for what this control does. Add a description after checking it.
+                    {({ no_relevant_knowledge: "No relevant product knowledge found. Add or sync public documentation.",
+                      insufficient_evidence: "Geo found documentation but could not confidently match it to this control.",
+                      ambiguous_control: "Multiple controls match the evidence. Review the control context.",
+                      conflicting_evidence: "Product documentation conflicts. Review the sources.",
+                      retrieval_unavailable: "Knowledge retrieval did not finish. Try again.",
+                      grounding_rejected: "The suggested description could not be verified against its source.",
+                      knowledge_not_indexed: "Public knowledge is not indexed. Sync it first.",
+                    } as Record<string, string>)[diagnostics[element.id]] ?? "Geo could not verify a description. Review or edit it manually."}
                   </p>}
                   {element.semantic && <div className="text-xs text-muted-foreground sm:col-span-2">
                     <p>{eligible.includes(element.id) && element.semantic.basis === page.draft.elements.find(item => item.id === element.id)?.semantic?.basis

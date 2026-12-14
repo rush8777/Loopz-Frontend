@@ -50,7 +50,7 @@ export function interfaceKnowledgeApi(orgId: string, siteId: string) {
     remove(id: string) { return apiRequest(path(id), { method: "DELETE" }); },
     scan(id: string) { return apiRequest<{ launchUrl: string }>(path(id) + "/scan", { method: "POST" }); },
     enrich(id: string, version: number, ids: string[]) {
-      return apiRequest<{ suggestions: { id: string; description: string; semantic: InterfaceSemantics }[]; uncertain: string[]; version: number }>(
+      return apiRequest<{ suggestions: { id: string; description: string; semantic: InterfaceSemantics }[]; uncertain: string[]; diagnostics?: { id: string; reason: string }[]; version: number }>(
         path(id) + "/enrich", { method: "POST", body: { version, ids } });
     },
   };
