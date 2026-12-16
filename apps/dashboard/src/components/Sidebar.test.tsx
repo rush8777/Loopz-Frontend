@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./Sidebar";
@@ -17,16 +17,17 @@ describe("Sidebar navigation", () => {
     expect(screen.queryByRole("link", { name: "Heatmaps" })).not.toBeInTheDocument();
   });
 
-  it("shows all experience types in the focused Experiences navigation", () => {
+  it("shows core experience links and hides additional types under Other", () => {
     render(<MemoryRouter><Sidebar onOpenSettings={vi.fn()} /></MemoryRouter>);
-    fireEvent.click(screen.getByRole("button", { name: "Experiences" }));
-    expect(screen.getByText("More experiences")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Anchored cards" })).toHaveAttribute("href", "/experiences/anchored-cards");
-    expect(screen.getByRole("link", { name: "Toasts" })).toHaveAttribute("href", "/experiences/toasts");
-    expect(screen.getByRole("link", { name: "Cursor followers" })).toHaveAttribute("href", "/experiences/cursor-followers");
-    expect(screen.getByRole("link", { name: "Modals" })).toHaveAttribute("href", "/experiences/modals");
-    expect(screen.getByRole("link", { name: "Slideouts" })).toHaveAttribute("href", "/experiences/slideouts");
-    expect(screen.getByRole("link", { name: "Hotspots" })).toHaveAttribute("href", "/experiences/hotspots");
+    fireEvent.click(screen.getByRole("button", { name: "Other" }));
+    expect(screen.getByRole("menu", { name: "Other experience types" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Surveys" })).toHaveAttribute("href", "/experiences/surveys");
+    expect(screen.getByRole("menuitem", { name: "Anchored cards" })).toHaveAttribute("href", "/experiences/anchored-cards");
+    expect(screen.getByRole("menuitem", { name: "Toasts" })).toHaveAttribute("href", "/experiences/toasts");
+    expect(screen.getByRole("menuitem", { name: "Cursor followers" })).toHaveAttribute("href", "/experiences/cursor-followers");
+    expect(screen.getByRole("menuitem", { name: "Modals" })).toHaveAttribute("href", "/experiences/modals");
+    expect(screen.getByRole("menuitem", { name: "Slideouts" })).toHaveAttribute("href", "/experiences/slideouts");
+    expect(screen.getByRole("menuitem", { name: "Hotspots" })).toHaveAttribute("href", "/experiences/hotspots");
   });
   it("links to the authenticated Geo workspace", () => {
     render(<MemoryRouter><Sidebar onOpenSettings={vi.fn()} /></MemoryRouter>);
@@ -36,10 +37,7 @@ describe("Sidebar navigation", () => {
     vi.mocked(workspace.useWorkspace).mockReturnValue({ currentSite: { name: "Site" }, currentOrg: { role: "ADMIN" } } as never);
     render(<MemoryRouter><Sidebar onOpenSettings={vi.fn()} /></MemoryRouter>);
     expect(screen.getByText("Workspace").parentElement).toHaveTextContent("OverviewDashboardsGeo");
-    const adoption = screen.getByText("AI Adoption").parentElement!;
-    const group = within(adoption);
-    expect(group.getByRole("button", { name: "Agent" })).toBeInTheDocument();
-    fireEvent.click(group.getByRole("button", { name: "Agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Agent" }));
     expect(screen.queryByText("Workspace")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Experiences" })).not.toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Agent navigation" })).toBeInTheDocument();
@@ -48,14 +46,14 @@ describe("Sidebar navigation", () => {
       ["Activity", "/experiences/geo-agents/activity"]]) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", path);
     }
-    fireEvent.click(screen.getByRole("button", { name: "All navigation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Platform" }));
     expect(screen.getByText("Workspace")).toBeInTheDocument();
   });
 
   it.each(["/experiences/surveys", "/experiences/guides", "/experiences/checklists", "/experiences/toasts"]) ("uses focused Experiences navigation for %s", path => {
     render(<MemoryRouter initialEntries={[path]}><Sidebar onOpenSettings={vi.fn()} /></MemoryRouter>);
-    expect(screen.getByRole("navigation", { name: "Experiences navigation" })).toBeInTheDocument();
-    expect(screen.queryByText("Workspace")).not.toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Platform navigation" })).toBeInTheDocument();
+    expect(screen.getByText("Workspace")).toBeInTheDocument();
   });
 
   it("uses focused Agent navigation and hides Knowledge from non-admins", () => {

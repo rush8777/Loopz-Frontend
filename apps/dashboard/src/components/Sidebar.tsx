@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, UserRoundPen, CheckSquare, ChevronDown, FileText, Gauge, LayoutTemplate, ListChecks, PanelLeftClose, PanelLeftOpen, Settings, Waypoints, X, GalleryVerticalEnd, CreditCard, MessageSquareText, Pointer, SquareMousePointer, PanelRight, MapPinned, Bot, Globe2, Compass, Workflow, Eye, UsersRound, ChartNoAxesCombined } from "lucide-react";
+import { BookOpen, UserRoundPen, CheckSquare, ChevronDown, Ellipsis, FileText, Gauge, ListChecks, PanelLeftClose, PanelLeftOpen, Settings, Waypoints, X, GalleryVerticalEnd, CreditCard, MessageSquareText, Pointer, SquareMousePointer, PanelRight, MapPinned, Bot, Globe2, Compass, Workflow, Eye, UsersRound, ChartNoAxesCombined } from "lucide-react";
 import { Fragment, type ComponentType } from "react";
 import { Link, matchPath, NavLink, useLocation } from "react-router-dom";
 import { useWorkspace } from "@/auth/WorkspaceContext";
@@ -13,6 +13,7 @@ interface NavItem { adminOnly?: boolean; label: string; path?: string; disabled?
 interface NavSection { label: string; items: NavItem[] }
 
 const OTHER_EXPERIENCE_ITEMS: NavItem[] = [
+  { label: "Surveys", path: "/experiences/surveys", icon: ListChecks },
   { label: "Banners", path: "/experiences/banners", icon: GalleryVerticalEnd },
   { label: "Anchored cards", path: "/experiences/anchored-cards", icon: CreditCard },
   { label: "Toasts", path: "/experiences/toasts", icon: MessageSquareText },
@@ -25,13 +26,12 @@ const OTHER_EXPERIENCE_ITEMS: NavItem[] = [
 const SECTIONS: NavSection[] = [
   { label: "Workspace", items: [{ label: "Overview", path: "/analytics", icon: Gauge }, { label: "Dashboards", path: "/dashboard", icon: ChartNoAxesCombined }, { label: "Geo", path: "/ai", icon: Globe2 }] },
   { label: "AI Adoption", items: [] },
-  { label: "Observe", items: [{ label: "Pages", path: "/observe/pages", icon: FileText }, { label: "Sessions", path: "/observe/sessions", icon: Eye }, { label: "Events", path: "/observe/events", icon: Waypoints }, { label: "Funnels", path: "/observe/funnels", icon: Workflow }] },
+  { label: "Observe", items: [{ label: "Sessions", path: "/observe/sessions", icon: Eye }, { label: "Events", path: "/observe/events", icon: Waypoints }, { label: "Funnels", path: "/observe/funnels", icon: Workflow }] },
   { label: "People", items: [ { label: "Segments", path: "/segments", icon: UserRoundPen },{ label: "Users", path: "/users", icon: UsersRound }] },
 ];
 
 const EXPERIENCE_ITEMS: NavItem[] = [
   { label: "Studio", path: "/experiences/themes", icon: Palette },
-  { label: "Surveys", path: "/experiences/surveys", icon: ListChecks },
   { label: "Guides", path: "/experiences/guides", icon: Compass },
   { label: "Checklists", path: "/experiences/checklists", icon: CheckSquare },
 ];
@@ -72,10 +72,10 @@ export function Sidebar({ onOpenSettings, collapsed = false, onCollapsedChange, 
   const experienceActive = [...EXPERIENCE_ITEMS, ...OTHER_EXPERIENCE_ITEMS].some(item => item.path && matchPath({ path: item.path, end: false }, pathname))
     || Boolean(matchPath("/experiences/:experienceId/edit", pathname) || matchPath("/experiences/:experienceId/results", pathname));
   const geoActive = Boolean(geoAgentSection(pathname));
-  const [focusedSection, setFocusedSection] = useState<"agent" | "experiences" | null>(() => geoActive ? "agent" : experienceActive ? "experiences" : null);
+  const [focusedSection, setFocusedSection] = useState<"agent" | "platform">(() => geoActive ? "agent" : "platform");
   useEffect(() => {
     if (geoActive) setFocusedSection("agent");
-    else if (experienceActive) setFocusedSection("experiences");
+    else if (experienceActive) setFocusedSection("platform");
   }, [pathname, experienceActive, geoActive]);
 
   const navItem = (item: NavItem, compact: boolean, onNavigate?: () => void, nested = false) => {
@@ -105,39 +105,31 @@ export function Sidebar({ onOpenSettings, collapsed = false, onCollapsedChange, 
       <div className="absolute inset-0 bg-white/35 backdrop-blur-2xl backdrop-saturate-150" />
 
       <div className={cn("relative flex h-11 items-center", compact ? "justify-center px-1" : "px-2")}>
-        {!compact && <button type="button" onClick={() => onOpenSettings("sites")} aria-label="Select site" className="flex min-w-0 items-center gap-1.5 text-left text-sm font-medium text-[#141414] transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20"><span className="truncate">{currentSite?.name ?? "Select site"}</span><ChevronDown className="size-3.5 shrink-0 text-[#474747]" /></button>}
+        {!compact && <button type="button" onClick={() => onOpenSettings("sites")} aria-label="Select site" className="flex min-w-0 flex-1 items-center gap-1 text-left text-sm font-medium text-[#141414] transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20"><span className="truncate">{currentSite?.name ?? "Select site"}</span><ChevronDown className="size-3.5 shrink-0 text-[#474747]" /></button>}
         {mobile ? <Button variant="ghost" size="icon" className="ml-auto lg:hidden" onClick={onMobileClose} aria-label="Close navigation"><X /></Button> : <Button variant="ghost" size="icon" className={cn("hidden text-[#474747] hover:bg-white/50 lg:inline-flex", compact ? "size-6" : "ml-auto size-8")} onClick={() => onCollapsedChange?.(!collapsed)} aria-label={compact ? "Expand navigation" : "Collapse navigation"}>{compact ? <PanelLeftOpen /> : <PanelLeftClose />}</Button>}
       </div>
-      <nav onScroll={handleScroll} className={cn("sidebar-scrollbar relative mt-5 flex-1 overflow-y-auto", compact ? "space-y-4" : "space-y-5", isScrolling && "is-scrolling")} aria-label={focusedSection ? `${focusedSection === "agent" ? "Agent" : "Experiences"} navigation` : "Main navigation"}>
-        {focusedSection ? <>
-          <button type="button" onClick={() => setFocusedSection(null)} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] font-medium text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")} aria-label={compact ? (focusedSection === "agent" ? "Agent" : "Experiences") : undefined} title={compact ? (focusedSection === "agent" ? "Agent" : "Experiences") : undefined}>
-            <ArrowLeft className="size-4" />{!compact && (focusedSection === "agent" ? "Agent" : "Experiences")}
-          </button>
-          <div className="space-y-0.5">
-            {focusedSection === "agent"
-              ? geoAgentPages.filter(item => item.id !== "knowledge" || isAdmin).map((item) => <Fragment key={item.id}>
-                {navItem({ label: item.label, path: item.path, icon: geoAgentIcons[item.id] }, compact, onMobileClose, true)}
-              </Fragment>)
-              : <>{EXPERIENCE_ITEMS.map(item => navItem(item, compact, onMobileClose))}{!compact && <div className="px-2 pt-4 text-[10px] font-semibold uppercase text-[#474747]/70">More experiences</div>}{OTHER_EXPERIENCE_ITEMS.map(item => navItem(item, compact, onMobileClose))}</>}
-          </div>
-        </> : SECTIONS.map((section) => (
-          <div key={section.label}>
+      <div className={cn("relative mt-1.5", compact ? "flex justify-center px-1" : "px-2")}>
+        <div role="group" aria-label="Navigation mode" className={cn("flex w-full rounded-lg bg-white/40 p-0.5", compact && "w-fit")}>
+          {([ ["agent", "Agent"], ["platform", "Platform"] ] as const).map(([mode, label]) => <button key={mode} type="button" onClick={() => setFocusedSection(mode)} aria-pressed={focusedSection === mode} aria-label={label} title={compact ? label : undefined} className={cn("flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", focusedSection === mode ? "bg-white text-[#1d4ed8] shadow-sm" : "text-[#474747] hover:bg-white/50")}>{label}</button>)}
+        </div>
+      </div>
+      <nav onScroll={handleScroll} className={cn("sidebar-scrollbar relative mt-4 flex-1 overflow-y-auto", compact ? "space-y-4" : "space-y-5", isScrolling && "is-scrolling")} aria-label={`${focusedSection === "agent" ? "Agent" : "Platform"} navigation`}>
+        {focusedSection === "agent" ? <div className="space-y-0.5">
+          {geoAgentPages.filter(item => item.id !== "knowledge" || isAdmin).map(item => <Fragment key={item.id}>{navItem({ label: item.label, path: item.path, icon: geoAgentIcons[item.id] }, compact, onMobileClose, true)}</Fragment>)}
+        </div> : <>
+          {SECTIONS.map(section => <div key={section.label}>
             {!compact && <div className="mb-1 px-2 text-[10px] font-semibold uppercase text-[#474747]/70">{section.label}</div>}
             <div className="space-y-0.5">
               {section.items.filter(item => !item.adminOnly || isAdmin).map(item => navItem(item, compact, onMobileClose))}
-              {section.label === "AI Adoption" && <div>
-                <button type="button" onClick={() => setFocusedSection("agent")} aria-label={compact ? "Agent" : undefined} title={compact ? "Agent" : undefined} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")}>
-                  <Bot className="size-4" />{!compact && <><span className="flex-1 text-left">Agent</span><ChevronDown className="size-3.5 -rotate-90" /></>}
-                </button>
-                <button type="button" onClick={() => setFocusedSection("experiences")} aria-label={compact ? "Experiences" : undefined} title={compact ? "Experiences" : undefined} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")}>
-                  <LayoutTemplate className="size-4" />{!compact && <><span className="flex-1 text-left">Experiences</span><ChevronDown className="size-3.5 -rotate-90" /></>}
-                </button>
-              </div>}
+              {section.label === "AI Adoption" && <>{EXPERIENCE_ITEMS.map(item => navItem(item, compact, onMobileClose))}<OtherExperiencesMenu compact={compact} onNavigate={onMobileClose} /></>}
             </div>
-          </div>
-        ))}
+          </div>)}
+        </>}
       </nav>
-      <Button type="button" variant="ghost" title={compact ? "Settings" : undefined} className={cn("relative w-full text-[#474747] hover:bg-white/50", compact ? "justify-center" : "justify-start")} onClick={() => onOpenSettings("workspace")}><Settings />{!compact && "Settings"}</Button>
+      <div className="relative z-10 shrink-0 space-y-0.5 pt-2">
+        {navItem({ label: "Pages", path: "/observe/pages", icon: FileText }, compact, onMobileClose)}
+        <Button type="button" variant="ghost" title={compact ? "Settings" : undefined} className={cn("relative h-8 w-full shrink-0 gap-2 text-[13px] text-[#474747] hover:bg-white/50", compact ? "justify-center px-0" : "justify-start px-2")} onClick={() => onOpenSettings("workspace")}><Settings className="size-4" />{!compact && "Settings"}</Button>
+      </div>
     </aside>
   );
 
@@ -152,4 +144,16 @@ export function Sidebar({ onOpenSettings, collapsed = false, onCollapsedChange, 
       )}
     </>
   );
+}
+
+function OtherExperiencesMenu({ compact, onNavigate }: { compact: boolean; onNavigate?: () => void }) {
+  const [open, setOpen] = useState(false);
+  return <div className="relative" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocusCapture={() => setOpen(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <button type="button" onClick={() => setOpen(value => !value)} onKeyDown={event => { if (event.key === "Escape") setOpen(false); }} aria-haspopup="menu" aria-expanded={open} aria-label={compact ? "Other experiences" : undefined} title={compact ? "Other experiences" : undefined} className={cn("flex h-8 w-full items-center rounded-lg text-[13px] text-[#474747] transition-colors hover:bg-white/50 hover:text-[#141414] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20", compact ? "justify-center" : "gap-2 px-2")}>
+      <Ellipsis className="size-4" />{!compact && "Other"}
+    </button>
+    {open && <div role="menu" aria-label="Other experience types" className={cn("z-20 rounded-lg border border-white/70 bg-white/95 p-1 shadow-lg backdrop-blur", compact ? "absolute left-full top-0 ml-2 w-44" : "absolute left-2 right-2 top-full mt-1")}>
+      {OTHER_EXPERIENCE_ITEMS.map(item => <NavLink key={item.path} to={item.path!} onClick={onNavigate} role="menuitem" className={({ isActive }) => cn("flex h-8 items-center gap-2 rounded-md px-2 text-xs text-[#474747] transition-colors hover:bg-[#eff6ff] hover:text-[#1d4ed8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20", isActive && "bg-[#eff6ff] font-medium text-[#1d4ed8]")}><item.icon className="size-3.5" />{item.label}</NavLink>)}
+    </div>}
+  </div>;
 }
