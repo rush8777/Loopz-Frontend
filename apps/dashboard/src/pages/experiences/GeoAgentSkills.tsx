@@ -11,6 +11,7 @@ export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: 
   const [skills, setSkills] = useState<AgentSkill[] | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState(false);
+  const [executionEnabled, setExecutionEnabled] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [editing, setEditing] = useState<AgentSkill | "new" | null>(null);
   const reload = () => { setSkills(null); setError(false); setRefresh(n => n + 1); };
@@ -18,7 +19,7 @@ export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: 
     if (!editable) return;
     const controller = new AbortController();
     void agentSkills(orgId, siteId).list(controller.signal).then(result => {
-      if (!controller.signal.aborted) setSkills(result.skills);
+      if (!controller.signal.aborted) { setSkills(result.skills); setExecutionEnabled(result.executionEnabled === true); }
     }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [orgId, siteId, editable, refresh]);
@@ -29,7 +30,7 @@ export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: 
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-base font-semibold">Skills</h2><p className="mt-1 text-sm text-muted-foreground">Select the published workflows and walkthroughs Geo can offer to eligible visitors.</p></div><Link className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted" to="/experiences/guides">Add or manage guides</Link></div>
     <div className="rounded-lg border bg-muted/30 p-3"><p className="text-sm font-medium">Adaptive guidance</p><p className="mt-1 text-xs text-muted-foreground">Geo can also guide visitors using supported numbered procedures in connected public knowledge. A separate recorded guide is not required for every task.</p></div>
     {editing && <GeoWorkflowSkillEditor key={editing === "new" ? "new" : editing.id}
-      orgId={orgId} siteId={siteId} skill={editing === "new" ? undefined : editing}
+      orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} skill={editing === "new" ? undefined : editing}
       onClose={() => setEditing(null)} onChanged={() => { setEditing(null); reload(); }} />}
     <div className="flex flex-wrap items-end gap-2">
       <Label className="grid grow gap-1.5">Search skills<Input value={search} onChange={event => setSearch(event.target.value)} /></Label>
