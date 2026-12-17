@@ -19,6 +19,7 @@ export interface WorkflowScope {
   targetId: string;
   operation: "click" | "type" | "select" | "navigate";
   allowedValues: string[];
+  reviewed?: true;
 }
 
 export interface WorkflowSkill {
@@ -55,7 +56,7 @@ export const agentSkills = (orgId: string, siteId: string) => {
   const base = `/orgs/${encodeURIComponent(orgId)}/sites/${encodeURIComponent(siteId)}/agent-skills`;
   const guide = (id: string) => `${base}/${encodeURIComponent(id)}`;
   return {
-    list: (signal?: AbortSignal) => apiRequest<{ skills: AgentSkill[] }>(base, { signal }),
+    list: (signal?: AbortSignal) => apiRequest<{ skills: AgentSkill[]; executionEnabled?: boolean }>(base, { signal }),
     createWorkflow: (draft: WorkflowSkill) =>
       apiRequest<{ id: string }>(`${base}/workflows`, { method: "POST", body: draft }),
     updateWorkflow: (id: string, draftRevision: string, action: "save" | "publish" | "disable" | "delete", draft?: WorkflowSkill) =>
