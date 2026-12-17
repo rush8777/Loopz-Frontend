@@ -1,4 +1,4 @@
-import { BookOpen, UserRoundPen, CheckSquare, ChevronDown, Ellipsis, FileText, Gauge, ListChecks, PanelLeftClose, PanelLeftOpen, Settings, Waypoints, X, GalleryVerticalEnd, CreditCard, MessageSquareText, Pointer, SquareMousePointer, PanelRight, MapPinned, Bot, Globe2, Compass, Workflow, Eye, UsersRound, ChartNoAxesCombined } from "lucide-react";
+import { BookOpen, UserRoundPen, CheckSquare, ChevronDown, Ellipsis, FileText, Gauge, ListChecks, PanelLeftClose, PanelLeftOpen, Settings, Waypoints, X, GalleryVerticalEnd, CreditCard, MessageSquareText, Pointer, SquareMousePointer, PanelRight, MapPinned, Globe2, Compass, Workflow, Eye, UsersRound, ChartNoAxesCombined } from "lucide-react";
 import { Fragment, type ComponentType } from "react";
 import { Link, matchPath, NavLink, useLocation } from "react-router-dom";
 import { useWorkspace } from "@/auth/WorkspaceContext";
