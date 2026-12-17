@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Button, Input, Label, Textarea } from "@movcues/ui";
+import { interfaceKnowledgeApi, type InterfaceElement, type InterfacePage } from "@/api/interfaceKnowledge";
+import { useEffect, useState } from "react";
+import { Button, Checkbox, Input, Label, Textarea } from "@movcues/ui";
 import { agentSkills, type AgentSkill, type WorkflowScope, type WorkflowSkill } from "@/api/agentSkills";
 
 const emptyWorkflow: WorkflowSkill = {
@@ -18,11 +19,57 @@ function LineList({ label, values, onChange }: { label: string; values: string[]
   }} /></Label>;
 }
 
-export function GeoWorkflowSkillEditor({ orgId, siteId, skill, onClose, onChanged }: {
-  orgId: string; siteId: string; skill?: AgentSkill; onClose(): void; onChanged(): void;
+function TargetPicker({ orgId, siteId, pages, entry, onChange }: {
+  orgId: string; siteId: string; pages: InterfacePage[]; entry: WorkflowScope; onChange(patch: Partial<WorkflowScope>): void;
+}) {
+  const [controls, setControls] = useState<InterfaceElement[]>([]);
+  const [search, setSearch] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
+  const pageId = pages.find(page => page.route === entry.page)?.id;
+  useEffect(() => {
+    setControls([]);
+    setUnavailable(false);
+    if (!pageId) return;
+    const controller = new AbortController();
+    void interfaceKnowledgeApi(orgId, siteId).load(pageId, controller.signal).then(page => {
+      if (!controller.signal.aborted) setControls(page.active?.elements.filter(target => target.readable && target.selectors.length) ?? []);
+    }).catch(() => { if (!controller.signal.aborted) setUnavailable(true); });
+    return () => controller.abort();
+  }, [orgId, siteId, pageId]);
+  const visible = controls.filter(control => control.id === entry.targetId ||
+    [control.label, control.role].some(text => text.toLowerCase().includes(search.trim().toLowerCase())));
+  return <>
+    <Label className={fieldClass}>Approved page<select className="rounded-md border bg-background p-2" value={entry.page}
+      onChange={event => { setSearch(""); onChange({ page: event.target.value, targetId: "", reviewed: undefined }); }}>
+      <option value="">Choose a page</option>
+      {pages.map(page => <option value={page.route} key={page.id}>{page.name} ({page.route})</option>)}
+    </select></Label>
+    <Label className={fieldClass}>Search approved targets<Input value={search} onChange={event => setSearch(event.target.value)} disabled={!pageId} /></Label>
+    <Label className={fieldClass}>Approved interface target<select className="rounded-md border bg-background p-2" value={entry.targetId}
+      disabled={!pageId || unavailable} onChange={event => onChange({ targetId: event.target.value, reviewed: undefined })}>
+      <option value="">Choose a target</option>
+      {visible.map(control => <option value={control.id} key={control.id}>{control.label} ({control.role})</option>)}
+    </select></Label>
+    {unavailable && <p role="alert" className="text-sm">Couldn’t load approved targets for this page.</p>}
+  </>;
+}
+
+export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, skill, onClose, onChanged }: {
+  orgId: string; siteId: string; executionEnabled: boolean; skill?: AgentSkill; onClose(): void; onChanged(): void;
 }) {
   const initial = skill?.draft ?? emptyWorkflow;
   const [draft, setDraft] = useState(initial);
+  const [pages, setPages] = useState<InterfacePage[]>([]);
+  const [pagesUnavailable, setPagesUnavailable] = useState(false);
+  useEffect(() => {
+    if (draft.mode !== "execute") return;
+    setPagesUnavailable(false);
+    const controller = new AbortController();
+    void interfaceKnowledgeApi(orgId, siteId).list(controller.signal).then(rows => {
+      if (!controller.signal.aborted) setPages(rows.filter(page => page.status === "ready" && page.liveEnabled && !page.route.includes(":")));
+    }).catch(() => { if (!controller.signal.aborted) setPagesUnavailable(true); });
+    return () => controller.abort();
+  }, [orgId, siteId, draft.mode]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
@@ -63,7 +110,7 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, skill, onClose, onChange
     <Label className={fieldClass}>Expected outcome<Input value={draft.expectedOutcome} maxLength={300} onChange={event => change("expectedOutcome", event.target.value)} /></Label>
     <Label className={fieldClass}>Mode<select className="rounded-md border bg-background p-2" value={draft.mode}
       onChange={event => change("mode", event.target.value === "execute" ? "execute" : "guide")}>
-      <option value="guide">Guide</option><option value="execute">Execute (draft only)</option>
+      <option value="guide">Guide</option><option value="execute">{executionEnabled ? "Execute" : "Execute (draft only)"}</option>
     </select></Label>
     <LineList label="Example requests (one per line)" values={draft.metadata.intentExamples} onChange={value => metadata("intentExamples", value)} />
     <LineList label="Applicable page paths (one per line)" values={draft.pages} onChange={value => change("pages", value)} />
@@ -73,16 +120,22 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, skill, onClose, onChange
     <LineList label="When to hand off to the visitor (one per line)" values={draft.handoffConditions} onChange={value => change("handoffConditions", value)} />
     {draft.mode === "execute" && <div className="grid gap-2 rounded-md border p-3">
       <h3 className="text-sm font-medium">Permitted interactions</h3>
-      <p className="text-xs text-muted-foreground">Execute drafts can be saved. Publishing Execute skills is unavailable.</p>
+      {pagesUnavailable && <p role="alert" className="text-sm">Couldn’t load approved interface pages.</p>}
+      <p className="text-xs text-muted-foreground">{executionEnabled ? "Review each interaction and approve only controls with non-consequential effects." : "Execution is unavailable for this site. You can save an Execute draft."}</p>
       {draft.scope.map((entry, index) => <div key={index} className="grid gap-2 rounded border p-2">
-        <Label className={fieldClass}>Page path<Input value={entry.page} onChange={event => updateScope(index, { page: event.target.value })} /></Label>
-        <Label className={fieldClass}>Approved interface target ID<Input value={entry.targetId} onChange={event => updateScope(index, { targetId: event.target.value })} /></Label>
+        <TargetPicker orgId={orgId} siteId={siteId} pages={pages} entry={entry} onChange={patch => updateScope(index, patch)} />
         <Label className={fieldClass}>Operation<select className="rounded-md border bg-background p-2" value={entry.operation}
-          onChange={event => updateScope(index, { operation: event.target.value as WorkflowScope["operation"], allowedValues: [] })}>
+          onChange={event => updateScope(index, { operation: event.target.value as WorkflowScope["operation"], allowedValues: [], reviewed: undefined })}>
           {(["click", "type", "select", "navigate"] as const).map(operation => <option key={operation}>{operation}</option>)}
         </select></Label>
         {(entry.operation === "type" || entry.operation === "select") &&
-          <LineList label="Allowed values (one per line)" values={entry.allowedValues} onChange={allowedValues => updateScope(index, { allowedValues })} />}
+          <Label className={fieldClass}>Approved value<Input maxLength={160} value={entry.allowedValues[0] ?? ""}
+            onChange={event => updateScope(index, { allowedValues: event.target.value ? [event.target.value] : [], reviewed: undefined })} /></Label>}
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={entry.reviewed === true} disabled={!entry.targetId}
+            onCheckedChange={checked => updateScope(index, { reviewed: checked === true ? true : undefined })} />
+          I verified this interaction has no consequential effects.
+        </label>
         <Button type="button" size="sm" variant="outline" onClick={() => change("scope", draft.scope.filter((_, position) => position !== index))}>Remove interaction</Button>
       </div>)}
       <Button type="button" size="sm" variant="outline" disabled={draft.scope.length >= 16}
@@ -91,7 +144,7 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, skill, onClose, onChange
     {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="button" size="sm" disabled={!dirty} onClick={() => void submit("save")}>Save skill draft</Button>
-      {skill && <Button type="button" size="sm" variant="outline" disabled={dirty || draft.mode === "execute"} onClick={() => void submit("publish")}>Publish saved draft</Button>}
+      {skill && <Button type="button" size="sm" variant="outline" disabled={dirty || draft.mode === "execute" && (!executionEnabled || !draft.scope.length || draft.scope.some(entry => !entry.reviewed || (entry.operation === "type" || entry.operation === "select") && entry.allowedValues.length !== 1))} onClick={() => void submit("publish")}>Publish saved draft</Button>}
       {skill?.enabled && <Button type="button" size="sm" variant="outline" onClick={() => void submit("disable")}>Disable published skill</Button>}
       {skill && <Button type="button" size="sm" variant="ghost" onClick={() => void submit("delete")}>Delete skill</Button>}
       <Button type="button" size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
