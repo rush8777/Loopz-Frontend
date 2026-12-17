@@ -14,18 +14,41 @@ export interface SkillRegistration {
   metadata?: SkillMetadata;
 }
 
+export interface WorkflowScope {
+  page: string;
+  targetId: string;
+  operation: "click" | "type" | "select" | "navigate";
+  allowedValues: string[];
+}
+
+export interface WorkflowSkill {
+  metadata: SkillMetadata;
+  instructions: string;
+  pages: string[];
+  mode: "guide" | "execute";
+  scope: WorkflowScope[];
+  requiredInputs: string[];
+  expectedOutcome: string;
+  completionEvents: string[];
+  handoffConditions: string[];
+}
+
 export interface AgentSkill {
   id: string;
   revision: string;
-  guideId: string;
-  guideVersionId: string;
+  type?: "guide" | "natural_language";
+  guideId: string | null;
+  guideVersionId: string | null;
+  draft?: WorkflowSkill | null;
+  draftRevision?: string | null;
+  workflow?: WorkflowSkill | null;
   metadata: SkillMetadata;
   enabled: boolean;
-  status: "pending" | "ready" | "failed" | "disabled" | "unavailable";
+  status: "pending" | "ready" | "failed" | "disabled" | "unavailable" | "draft";
 }
 
 export const skillStatus: Record<AgentSkill["status"], string> = {
-  pending: "Indexing pending", ready: "Ready", failed: "Indexing failed", disabled: "Disabled", unavailable: "Guide version unavailable",
+  draft: "Draft", pending: "Indexing pending", ready: "Ready", failed: "Indexing failed", disabled: "Disabled", unavailable: "Guide version unavailable",
 };
 
 export const agentSkills = (orgId: string, siteId: string) => {
@@ -33,6 +56,12 @@ export const agentSkills = (orgId: string, siteId: string) => {
   const guide = (id: string) => `${base}/${encodeURIComponent(id)}`;
   return {
     list: (signal?: AbortSignal) => apiRequest<{ skills: AgentSkill[] }>(base, { signal }),
+    createWorkflow: (draft: WorkflowSkill) =>
+      apiRequest<{ id: string }>(`${base}/workflows`, { method: "POST", body: draft }),
+    updateWorkflow: (id: string, draftRevision: string, action: "save" | "publish" | "disable" | "delete", draft?: WorkflowSkill) =>
+      apiRequest<{ id: string }>(`${base}/workflows/${encodeURIComponent(id)}`, {
+        method: "PUT", body: { action, draftRevision, ...(draft && { draft }) },
+      }),
     update: (id: string, guideVersionId: string, expectedRevision: string | null, skill: SkillRegistration) =>
       apiRequest<{ skill: AgentSkill }>(guide(id), { method: "PUT", body: { guideVersionId, expectedRevision, skill } }),
     suggest: (id: string, versionId: string, revision: number) =>
