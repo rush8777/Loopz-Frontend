@@ -1,15 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
 
-const { list } = vi.hoisted(() => ({ list: vi.fn() }));
+const { list, createWorkflow, updateWorkflow } = vi.hoisted(() => ({ list: vi.fn(), createWorkflow: vi.fn(), updateWorkflow: vi.fn() }));
 vi.mock("@/api/agentSkills", async importOriginal => ({
   ...await importOriginal<typeof import("@/api/agentSkills")>(),
-  agentSkills: () => ({ list }),
+  agentSkills: () => ({ list, createWorkflow, updateWorkflow }),
 }));
 
-beforeEach(() => list.mockReset());
+beforeEach(() => { list.mockReset(); createWorkflow.mockReset(); updateWorkflow.mockReset(); });
 
 it("loads and searches the site registry, exposes readiness, and selects explicitly", async () => {
   list.mockResolvedValue({ skills: [
@@ -49,4 +49,30 @@ it("displays the admin recommendation, evidence, and safe exclusion diagnostics"
   expect(screen.getByText("Interactive guidance offered")).toBeInTheDocument();
   expect(screen.getByText("First validated action 219 ms")).toBeInTheDocument();
   expect(screen.getByText("Correction requested")).toBeInTheDocument();
+});
+
+it("saves a standalone draft and requires a separate publish action", async () => {
+  const draft = {
+    metadata: { name: "Find invoices", description: "Find open invoices", intentExamples: ["Show my unpaid invoices"], keywords: [], preconditions: [] },
+    instructions: "Open Billing and filter by Outstanding.", pages: [], mode: "guide", scope: [],
+    requiredInputs: [], expectedOutcome: "Outstanding invoices appear.", completionEvents: [], handoffConditions: [],
+  };
+  list.mockResolvedValueOnce({ skills: [] }).mockResolvedValue({ skills: [{
+    id: "workflow", draft, draftRevision: "reviewed", metadata: draft.metadata, guideId: null, status: "draft", enabled: false,
+  }] });
+  createWorkflow.mockResolvedValue({ id: "workflow" });
+  updateWorkflow.mockResolvedValue({ id: "workflow" });
+  render(<MemoryRouter><GeoAgentSkills editable orgId="org" siteId="site" selected={[]} onChange={vi.fn()} /></MemoryRouter>);
+  await screen.findByText("Create a natural-language skill or enable Geo on a published guide.");
+  fireEvent.click(screen.getByRole("button", { name: "New natural-language skill" }));
+  for (const [label, value] of [
+    ["Name", draft.metadata.name], ["Description", draft.metadata.description], ["Instructions", draft.instructions],
+    ["Expected outcome", draft.expectedOutcome], ["Example requests (one per line)", draft.metadata.intentExamples[0]],
+  ]) fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Save skill draft" }));
+  await waitFor(() => expect(createWorkflow).toHaveBeenCalledWith(draft));
+  expect(updateWorkflow).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit skill" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publish saved draft" }));
+  await waitFor(() => expect(updateWorkflow).toHaveBeenCalledWith("workflow", "reviewed", "publish", undefined));
 });
