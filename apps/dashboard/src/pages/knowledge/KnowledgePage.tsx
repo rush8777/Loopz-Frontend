@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { KnowledgeTabs } from "./KnowledgeTabs";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Badge, Button, Switch, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
@@ -259,7 +260,10 @@ function DocumentInspector({ source, api, onClose }: { source: KnowledgeSource; 
     {documents?.length === 0 && <p className="text-sm text-muted-foreground">No indexed documents yet.</p>}
     <ul className="divide-y">{documents?.map(document => <li key={document.id} className="flex items-center justify-between gap-2 py-2">
       <div className="min-w-0 break-words text-sm">{document.title}{document.url && <div><a className="text-xs underline" href={document.url} target="_blank" rel="noreferrer">View source</a></div>}</div>
-      <Button variant="outline" size="sm" disabled={busy} onClick={() => void exclude(document)}>{document.excluded ? "Include" : "Exclude"}</Button>
+      <div className="flex shrink-0 items-center gap-2">
+        {!document.excluded && source.visibility === "public" && <Link className="text-xs font-medium underline" to={`/experiences/geo-agents/skills?article=${encodeURIComponent(document.id)}`}>Create Skill</Link>}
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => void exclude(document)}>{document.excluded ? "Include" : "Exclude"}</Button>
+      </div>
     </li>)}</ul>
     </div>
   </DialogContent></Dialog>;

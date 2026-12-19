@@ -1,7 +1,9 @@
+import { createEditorSession, createExperience } from "@/api/experiences";
+import { openLiveEditorPopup, trackLiveEditorPopup } from "./liveEditorPopup";
 import { interfaceKnowledgeApi, type InterfaceElement, type InterfacePage } from "@/api/interfaceKnowledge";
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Input, Label, Textarea } from "@movcues/ui";
-import { agentSkills, type AgentSkill, type WorkflowScope, type WorkflowSkill } from "@/api/agentSkills";
+import { agentSkills, type AgentSkill, type WorkflowScope, type WorkflowSkill, type SkillProposal } from "@/api/agentSkills";
 
 const emptyWorkflow: WorkflowSkill = {
   metadata: { name: "", description: "", intentExamples: [], keywords: [], preconditions: [] },
@@ -40,13 +42,13 @@ function TargetPicker({ orgId, siteId, pages, entry, onChange }: {
     [control.label, control.role].some(text => text.toLowerCase().includes(search.trim().toLowerCase())));
   return <>
     <Label className={fieldClass}>Approved page<select className="rounded-md border bg-background p-2" value={entry.page}
-      onChange={event => { setSearch(""); onChange({ page: event.target.value, targetId: "", reviewed: undefined }); }}>
+      onChange={event => { setSearch(""); onChange({ page: event.target.value, targetId: "", reviewed: undefined, interfaceRevision: undefined }); }}>
       <option value="">Choose a page</option>
       {pages.map(page => <option value={page.route} key={page.id}>{page.name} ({page.route})</option>)}
     </select></Label>
     <Label className={fieldClass}>Search approved targets<Input value={search} onChange={event => setSearch(event.target.value)} disabled={!pageId} /></Label>
     <Label className={fieldClass}>Approved interface target<select className="rounded-md border bg-background p-2" value={entry.targetId}
-      disabled={!pageId || unavailable} onChange={event => onChange({ targetId: event.target.value, reviewed: undefined })}>
+      disabled={!pageId || unavailable} onChange={event => onChange({ targetId: event.target.value, reviewed: undefined, interfaceRevision: undefined })}>
       <option value="">Choose a target</option>
       {visible.map(control => <option value={control.id} key={control.id}>{control.label} ({control.role})</option>)}
     </select></Label>
@@ -54,31 +56,102 @@ function TargetPicker({ orgId, siteId, pages, entry, onChange }: {
   </>;
 }
 
-export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, skill, onClose, onChanged }: {
-  orgId: string; siteId: string; executionEnabled: boolean; skill?: AgentSkill; onClose(): void; onChanged(): void;
+export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, recordingEnabled, documentId, skill, onClose, onChanged, onSelect }: {
+  orgId: string; siteId: string; executionEnabled: boolean; recordingEnabled?: boolean; documentId?: string; skill?: AgentSkill; onClose(): void; onChanged(): void; onSelect(id: string): void;
 }) {
-  const initial = skill?.draft ?? emptyWorkflow;
+  const [record, setRecord] = useState(skill);
+  const initial = record?.draft ?? emptyWorkflow;
   const [draft, setDraft] = useState(initial);
+  const [reviewing, setReviewing] = useState(!!skill);
+  const [objective, setObjective] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [question, setQuestion] = useState("");
+  const [captureId, setCaptureId] = useState<string>();
+  const [recordingSetup, setRecordingSetup] = useState(false);
+  const [launchPage, setLaunchPage] = useState("");
+  const [manualLaunchUrl, setManualLaunchUrl] = useState("");
+  const [proposals, setProposals] = useState<SkillProposal[]>([]);
+  const [status, setStatus] = useState("");
   const [pages, setPages] = useState<InterfacePage[]>([]);
   const [pagesUnavailable, setPagesUnavailable] = useState(false);
   useEffect(() => {
-    if (draft.mode !== "execute") return;
+    if (!recordingSetup && (draft.mode !== "execute" || !reviewing)) return;
     setPagesUnavailable(false);
     const controller = new AbortController();
     void interfaceKnowledgeApi(orgId, siteId).list(controller.signal).then(rows => {
       if (!controller.signal.aborted) setPages(rows.filter(page => page.status === "ready" && page.liveEnabled && !page.route.includes(":")));
     }).catch(() => { if (!controller.signal.aborted) setPagesUnavailable(true); });
     return () => controller.abort();
-  }, [orgId, siteId, draft.mode]);
+  }, [orgId, siteId, draft.mode, recordingSetup, reviewing]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const executeInvalid = draft.mode === "execute" && (!executionEnabled || !draft.scope.length ||
+    !!draft.requiredInputs.length || !!draft.metadata.preconditions.length || draft.scope.some(entry => {
+      const revision = pages.find(page => page.route === entry.page)?.revision;
+      return !entry.reviewed || !revision || entry.interfaceRevision !== revision ||
+        (entry.operation === "type" || entry.operation === "select") && entry.allowedValues.length !== 1;
+    }));
   const change = <K extends keyof WorkflowSkill>(key: K, value: WorkflowSkill[K]) =>
     setDraft(current => ({ ...current, [key]: value }));
   const metadata = <K extends keyof WorkflowSkill["metadata"]>(key: K, value: WorkflowSkill["metadata"][K]) =>
     setDraft(current => ({ ...current, metadata: { ...current.metadata, [key]: value } }));
   const updateScope = (index: number, patch: Partial<WorkflowScope>) =>
     change("scope", draft.scope.map((entry, position) => position === index ? { ...entry, ...patch } : entry));
+
+  async function startRecording() {
+    const buildUrl = pages.find(item => item.id === launchPage)?.launchUrl ?? manualLaunchUrl.trim();
+    if (busy) return;
+    if (!captureId && !/^https?:\/\//i.test(buildUrl)) {
+      setError("Enter a full page URL for the connected website.");
+      return;
+    }
+    const popup = openLiveEditorPopup();
+    if (!popup) { setError("Allow popups to open the Guided Capture recorder."); return; }
+    setBusy(true);
+    setError("");
+    try {
+      const capture = captureId ?? (await createExperience(orgId, siteId, {
+        kind: "guide", builderMode: "onsite", guideCreation: "guided_capture",
+        name: "Skill recording draft", buildUrl, template: "blank", useBuildPageAsTarget: false,
+      })).id;
+      setCaptureId(capture);
+      const session = await createEditorSession(orgId, siteId, capture);
+      popup.location.replace(session.launchUrl);
+      trackLiveEditorPopup(capture, popup);
+      popup.focus();
+      setRecordingSetup(false);
+    } catch (failure) {
+      popup.close();
+      setError(failure instanceof Error ? failure.message : "Couldn’t start recording.");
+    } finally { setBusy(false); }
+  }
+
+  async function generate(useRecording: boolean) {
+    if (!objective.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    setStatus("Preparing your Skill…");
+    const api = agentSkills(orgId, siteId);
+    try {
+      let evidence: { captureId?: string; captureRevision?: number } = {};
+      if (useRecording && captureId) {
+        const recording = await api.recording(captureId);
+        if (!recording.targets) { setError("Select at least one control in Guided Capture before generating."); return; }
+        evidence = { captureId, captureRevision: recording.revision };
+      }
+      const result = await api.generate({ objective, mode: draft.mode, ...evidence,
+        ...(documentId && { documentId }), ...(answer && { answer }) });
+      if (result.question) { setQuestion(result.question); return; }
+      if (!result.draft) throw new Error("Geo could not generate a Skill draft.");
+      setDraft(result.draft);
+      setProposals(result.proposals ?? []);
+      setQuestion("");
+      setReviewing(true);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Couldn’t generate the Skill.");
+    } finally { setBusy(false); setStatus(""); }
+  }
 
   async function submit(action: "save" | "publish" | "disable" | "delete") {
     if (busy) return;
@@ -87,13 +160,23 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, skill,
       setError("Enter a name, description, example request, instructions and expected outcome.");
       return;
     }
+    if (action === "save" && draft.scope.some(entry => (entry.operation === "type" || entry.operation === "select") && !entry.allowedValues.length)) {
+      setError("Enter an approved fixed value for each configured input, or remove the interaction to keep it manual.");
+      return;
+    }
     if (action === "delete" && !window.confirm("Delete this skill and remove it from Geo?")) return;
     setError("");
     setBusy(true);
     const api = agentSkills(orgId, siteId);
     try {
-      if (skill?.draftRevision) await api.updateWorkflow(skill.id, skill.draftRevision, action, action === "save" ? draft : undefined);
-      else await api.createWorkflow(draft);
+      const result = record?.draftRevision ? await api.updateWorkflow(record.id, record.draftRevision, action, action === "save" ? draft : undefined)
+        : await api.createWorkflow(draft);
+      if (action === "delete") { onChanged(); onClose(); return; }
+      const saved = (await api.list()).skills.find(item => item.id === result.id);
+      if (!saved) throw new Error("The Skill changed. Refresh the Skill list to reopen it.");
+      setRecord(saved);
+      if (saved.draft) setDraft(saved.draft);
+      setStatus(action === "publish" ? "Skill published." : action === "disable" ? "Published Skill disabled." : "Draft saved.");
       onChanged();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Couldn’t update the skill.");
@@ -102,27 +185,83 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, skill,
     }
   }
 
-  return <fieldset className="grid gap-3 rounded-lg border p-4" disabled={busy}>
-    <legend className="px-1 text-sm font-medium">{skill ? "Edit natural-language skill" : "New natural-language skill"}</legend>
-    <Label className={fieldClass}>Name<Input value={draft.metadata.name} maxLength={100} onChange={event => metadata("name", event.target.value)} /></Label>
-    <Label className={fieldClass}>Description<Textarea value={draft.metadata.description} maxLength={500} rows={2} onChange={event => metadata("description", event.target.value)} /></Label>
-    <Label className={fieldClass}>Instructions<Textarea value={draft.instructions} maxLength={2400} rows={5} onChange={event => change("instructions", event.target.value)} /></Label>
-    <Label className={fieldClass}>Expected outcome<Input value={draft.expectedOutcome} maxLength={300} onChange={event => change("expectedOutcome", event.target.value)} /></Label>
-    <Label className={fieldClass}>Mode<select className="rounded-md border bg-background p-2" value={draft.mode}
+  if (!reviewing) return <fieldset className="grid gap-3 rounded-lg border p-4" disabled={busy}>
+    <legend className="px-1 text-sm font-medium">Describe your Skill</legend>
+    <Label className={fieldClass}>What should Geo help users accomplish?
+      <Textarea rows={4} maxLength={1500} value={objective} onChange={event => { setObjective(event.target.value); setQuestion(""); }} />
+    </Label>
+    <Label className={fieldClass}>Mode<select className="w-fit rounded-md border bg-background p-2" value={draft.mode}
       onChange={event => change("mode", event.target.value === "execute" ? "execute" : "guide")}>
       <option value="guide">Guide</option><option value="execute">{executionEnabled ? "Execute" : "Execute (draft only)"}</option>
     </select></Label>
+    {documentId && <p className="text-sm text-muted-foreground">Geo will use the selected knowledge article.</p>}
+    {question && <Label className={fieldClass}>{question}<Input maxLength={500} value={answer} onChange={event => setAnswer(event.target.value)} /></Label>}
+    {recordingSetup && <div className="flex flex-wrap items-end gap-2">
+      <Label className={fieldClass}>Recording start page<select className="rounded-md border bg-background p-2" value={launchPage}
+        onChange={event => setLaunchPage(event.target.value)}>
+        <option value="">Enter a page URL</option>
+        {pages.map(page => <option key={page.id} value={page.id}>{page.name}</option>)}
+      </select></Label>
+      {!launchPage && <Label className={fieldClass}>Page URL<Input value={manualLaunchUrl} type="url" maxLength={500}
+        onChange={event => setManualLaunchUrl(event.target.value)} /></Label>}
+      <Button type="button" disabled={!launchPage && !manualLaunchUrl.trim()} onClick={() => void startRecording()}>Open Guided Capture</Button>
+      {pagesUnavailable && <p role="alert">Couldn’t load approved pages.</p>}
+    </div>}
+    {captureId && <p className="text-sm text-muted-foreground">Use Guided Capture to select controls and navigate between pages. Finish recording when you’re ready, then generate from the recording.</p>}
+    {status && <p role="status" className="text-sm">{status}</p>}
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <div className="flex flex-wrap gap-2">
+      {recordingEnabled && <Button type="button" variant="outline" onClick={() => captureId ? void startRecording() : setRecordingSetup(true)}>{captureId ? "Resume recording" : "Start recording"}</Button>}
+      {captureId && <Button type="button" disabled={!objective.trim() || !!question && !answer.trim()} onClick={() => void generate(true)}>Generate from recording</Button>}
+      <Button type="button" disabled={!objective.trim() || !!question && !answer.trim()} onClick={() => void generate(false)}>Generate from existing knowledge</Button>
+      <Button type="button" variant="ghost" onClick={() => setReviewing(true)}>Enter details manually</Button>
+      <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+    </div>
+  </fieldset>;
+
+  return <fieldset className="grid gap-3 rounded-lg border p-4" disabled={busy}>
+    <legend className="px-1 text-sm font-medium">{record ? "Edit natural-language skill" : "Review Skill"}</legend>
+    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,auto)]">
+      <Label className={fieldClass}>Name<Input value={draft.metadata.name} maxLength={100} onChange={event => metadata("name", event.target.value)} /></Label>
+      <Label className={fieldClass}>Mode<select className="rounded-md border bg-background p-2" value={draft.mode}
+        onChange={event => change("mode", event.target.value === "execute" ? "execute" : "guide")}>
+        <option value="guide">Guide</option><option value="execute">{executionEnabled ? "Execute" : "Execute (draft only)"}</option>
+      </select></Label>
+    </div>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Label className={fieldClass}>Description<Textarea value={draft.metadata.description} maxLength={500} rows={2} onChange={event => metadata("description", event.target.value)} /></Label>
+      <Label className={fieldClass}>Expected outcome<Textarea value={draft.expectedOutcome} maxLength={300} rows={2} onChange={event => change("expectedOutcome", event.target.value)} /></Label>
+    </div>
+    <Label className={fieldClass}>Instructions<Textarea value={draft.instructions} maxLength={2400} rows={3} onChange={event => change("instructions", event.target.value)} /></Label>
+    {proposals.length > 0 && <ul className="grid gap-2 rounded-md border p-3">
+      {proposals.map((item, index) => <li key={index} className="text-sm">
+        {item.operation && <span className="capitalize">{item.operation} </span>}{item.label} <span className="text-xs text-muted-foreground">· {item.page}</span>
+        {item.issue && <p className="text-xs text-muted-foreground">{item.issue}</p>}
+        {draft.mode === "execute" && item.targetId && (item.operation === "type" || item.operation === "select") &&
+          !draft.scope.some(entry => entry.targetId === item.targetId && entry.page === item.page) &&
+          <Button type="button" size="sm" variant="ghost" disabled={draft.scope.length >= 16} onClick={() =>
+            change("scope", [...draft.scope, { page: item.page, targetId: item.targetId!, operation: item.operation as "type" | "select", allowedValues: [] }])
+          }>Review a fixed value</Button>}
+      </li>)}
+    </ul>}
+    <LineList label="Required visitor inputs (one per line)" values={draft.requiredInputs} onChange={value => change("requiredInputs", value)} />
+    <LineList label="When to hand off to the visitor (one per line)" values={draft.handoffConditions} onChange={value => change("handoffConditions", value)} />
+    <details className="grid gap-2"><summary className="cursor-pointer text-sm font-medium">Advanced settings</summary>
     <LineList label="Example requests (one per line)" values={draft.metadata.intentExamples} onChange={value => metadata("intentExamples", value)} />
     <LineList label="Applicable page paths (one per line)" values={draft.pages} onChange={value => change("pages", value)} />
     <LineList label="Starting conditions (one per line)" values={draft.metadata.preconditions} onChange={value => metadata("preconditions", value)} />
-    <LineList label="Required visitor inputs (one per line)" values={draft.requiredInputs} onChange={value => change("requiredInputs", value)} />
     <LineList label="Completion events (one per line)" values={draft.completionEvents} onChange={value => change("completionEvents", value)} />
-    <LineList label="When to hand off to the visitor (one per line)" values={draft.handoffConditions} onChange={value => change("handoffConditions", value)} />
+    </details>
     {draft.mode === "execute" && <div className="grid gap-2 rounded-md border p-3">
       <h3 className="text-sm font-medium">Permitted interactions</h3>
+      {(draft.requiredInputs.length > 0 || draft.metadata.preconditions.length > 0) && <p className="text-xs text-muted-foreground">
+        Choose Guide mode for workflows that require visitor inputs or starting conditions.
+      </p>}
       {pagesUnavailable && <p role="alert" className="text-sm">Couldn’t load approved interface pages.</p>}
       <p className="text-xs text-muted-foreground">{executionEnabled ? "Review each interaction and approve only controls with non-consequential effects." : "Execution is unavailable for this site. You can save an Execute draft."}</p>
       {draft.scope.map((entry, index) => <div key={index} className="grid gap-2 rounded border p-2">
+        <p className="text-sm font-medium capitalize">{entry.operation} {proposals.find(item => item.targetId === entry.targetId && item.page === entry.page)?.label ?? "approved control"}</p>
+        <details><summary className="cursor-pointer text-sm">Edit interaction</summary>
         <TargetPicker orgId={orgId} siteId={siteId} pages={pages} entry={entry} onChange={patch => updateScope(index, patch)} />
         <Label className={fieldClass}>Operation<select className="rounded-md border bg-background p-2" value={entry.operation}
           onChange={event => updateScope(index, { operation: event.target.value as WorkflowScope["operation"], allowedValues: [], reviewed: undefined })}>
@@ -131,9 +270,10 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, skill,
         {(entry.operation === "type" || entry.operation === "select") &&
           <Label className={fieldClass}>Approved value<Input maxLength={160} value={entry.allowedValues[0] ?? ""}
             onChange={event => updateScope(index, { allowedValues: event.target.value ? [event.target.value] : [], reviewed: undefined })} /></Label>}
+        </details>
         <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={entry.reviewed === true} disabled={!entry.targetId}
-            onCheckedChange={checked => updateScope(index, { reviewed: checked === true ? true : undefined })} />
+          <Checkbox checked={entry.reviewed === true && entry.interfaceRevision === pages.find(page => page.route === entry.page)?.revision} disabled={!entry.targetId || !pages.find(page => page.route === entry.page)?.revision}
+            onCheckedChange={checked => updateScope(index, { reviewed: checked === true ? true : undefined, interfaceRevision: pages.find(page => page.route === entry.page)?.revision ?? undefined })} />
           I verified this interaction has no consequential effects.
         </label>
         <Button type="button" size="sm" variant="outline" onClick={() => change("scope", draft.scope.filter((_, position) => position !== index))}>Remove interaction</Button>
@@ -141,13 +281,16 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, skill,
       <Button type="button" size="sm" variant="outline" disabled={draft.scope.length >= 16}
         onClick={() => change("scope", [...draft.scope, { page: "", targetId: "", operation: "click", allowedValues: [] }])}>Add interaction</Button>
     </div>}
+    {status && <p role="status" className="text-sm">{status}</p>}
     {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="button" size="sm" disabled={!dirty} onClick={() => void submit("save")}>Save skill draft</Button>
-      {skill && <Button type="button" size="sm" variant="outline" disabled={dirty || draft.mode === "execute" && (!executionEnabled || !draft.scope.length || draft.scope.some(entry => !entry.reviewed || (entry.operation === "type" || entry.operation === "select") && entry.allowedValues.length !== 1))} onClick={() => void submit("publish")}>Publish saved draft</Button>}
-      {skill?.enabled && <Button type="button" size="sm" variant="outline" onClick={() => void submit("disable")}>Disable published skill</Button>}
-      {skill && <Button type="button" size="sm" variant="ghost" onClick={() => void submit("delete")}>Delete skill</Button>}
-      <Button type="button" size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
+      {record && <Button type="button" size="sm" variant="outline" disabled={dirty || executeInvalid} onClick={() => void submit("publish")}>Publish saved draft</Button>}
+      {record?.enabled && <Button type="button" size="sm" variant="outline" onClick={() => void submit("disable")}>Disable published skill</Button>}
+      {record && <Button type="button" size="sm" variant="ghost" onClick={() => void submit("delete")}>Delete skill</Button>}
+      {record?.enabled && <Button type="button" size="sm" variant="outline" onClick={() => { onSelect(record.id); setStatus("Added to the Geo Agent draft. Publish the agent configuration to make the Skill available."); }}>Add to Geo Agent</Button>}
+      {!skill && <Button type="button" size="sm" variant="ghost" onClick={() => setReviewing(false)}>Back to description</Button>}
+      <Button type="button" size="sm" variant="ghost" onClick={onClose}>Close</Button>
     </div>
   </fieldset>;
 }

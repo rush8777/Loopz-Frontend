@@ -20,6 +20,7 @@ export interface WorkflowScope {
   operation: "click" | "type" | "select" | "navigate";
   allowedValues: string[];
   reviewed?: true;
+  interfaceRevision?: string;
 }
 
 export interface WorkflowSkill {
@@ -52,11 +53,23 @@ export const skillStatus: Record<AgentSkill["status"], string> = {
   draft: "Draft", pending: "Indexing pending", ready: "Ready", failed: "Indexing failed", disabled: "Disabled", unavailable: "Guide version unavailable",
 };
 
+export interface SkillProposal {
+  label: string;
+  page: string;
+  operation?: string;
+  targetId?: string;
+  issue?: string;
+}
+
 export const agentSkills = (orgId: string, siteId: string) => {
   const base = `/orgs/${encodeURIComponent(orgId)}/sites/${encodeURIComponent(siteId)}/agent-skills`;
   const guide = (id: string) => `${base}/${encodeURIComponent(id)}`;
   return {
-    list: (signal?: AbortSignal) => apiRequest<{ skills: AgentSkill[]; executionEnabled?: boolean }>(base, { signal }),
+    list: (signal?: AbortSignal) => apiRequest<{ skills: AgentSkill[]; executionEnabled?: boolean; recordingEnabled?: boolean }>(base, { signal }),
+    recording: (id: string) => apiRequest<{ revision: number; targets: number }>(
+      `${base}/workflows/recordings/${encodeURIComponent(id)}`),
+    generate: (body: { objective: string; mode: WorkflowSkill["mode"]; captureId?: string; captureRevision?: number; documentId?: string; answer?: string }) =>
+      apiRequest<{ draft?: WorkflowSkill; question?: string; proposals?: SkillProposal[] }>(`${base}/workflows/generate`, { method: "POST", body }),
     createWorkflow: (draft: WorkflowSkill) =>
       apiRequest<{ id: string }>(`${base}/workflows`, { method: "POST", body: draft }),
     updateWorkflow: (id: string, draftRevision: string, action: "save" | "publish" | "disable" | "delete", draft?: WorkflowSkill) =>

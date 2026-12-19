@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button, Checkbox, Input, Label } from "@movcues/ui";
 import { agentSkills, skillStatus, type AgentSkill } from "@/api/agentSkills";
 import { GeoWorkflowSkillEditor } from "./GeoWorkflowSkillEditor";
@@ -13,13 +13,16 @@ export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: 
   const [error, setError] = useState(false);
   const [executionEnabled, setExecutionEnabled] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [editing, setEditing] = useState<AgentSkill | "new" | null>(null);
+  const [queryParams] = useSearchParams();
+  const article = queryParams.get("article") ?? undefined;
+  const [editing, setEditing] = useState<AgentSkill | "new" | null>(article ? "new" : null);
+  const [recordingEnabled, setRecordingEnabled] = useState(false);
   const reload = () => { setSkills(null); setError(false); setRefresh(n => n + 1); };
   useEffect(() => {
     if (!editable) return;
     const controller = new AbortController();
     void agentSkills(orgId, siteId).list(controller.signal).then(result => {
-      if (!controller.signal.aborted) { setSkills(result.skills); setExecutionEnabled(result.executionEnabled === true); }
+      if (!controller.signal.aborted) { setSkills(result.skills); setExecutionEnabled(result.executionEnabled === true); setRecordingEnabled(result.recordingEnabled === true); }
     }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [orgId, siteId, editable, refresh]);
@@ -30,8 +33,8 @@ export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: 
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-base font-semibold">Skills</h2><p className="mt-1 text-sm text-muted-foreground">Select the published workflows and walkthroughs Geo can offer to eligible visitors.</p></div><Link className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted" to="/experiences/guides">Add or manage guides</Link></div>
     <div className="rounded-lg border bg-muted/30 p-3"><p className="text-sm font-medium">Adaptive guidance</p><p className="mt-1 text-xs text-muted-foreground">Geo can also guide visitors using supported numbered procedures in connected public knowledge. A separate recorded guide is not required for every task.</p></div>
     {editing && <GeoWorkflowSkillEditor key={editing === "new" ? "new" : editing.id}
-      orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} skill={editing === "new" ? undefined : editing}
-      onClose={() => setEditing(null)} onChanged={() => { setEditing(null); reload(); }} />}
+      orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} recordingEnabled={recordingEnabled} documentId={editing === "new" ? article : undefined} skill={editing === "new" ? undefined : editing}
+      onClose={() => setEditing(null)} onChanged={reload} onSelect={id => onChange(selected.includes(id) || selected.length >= 500 ? selected : [...selected, id])} />}
     <div className="flex flex-wrap items-end gap-2">
       <Label className="grid grow gap-1.5">Search skills<Input value={search} onChange={event => setSearch(event.target.value)} /></Label>
       <Button type="button" variant="outline" size="sm" onClick={reload}>Refresh</Button>
