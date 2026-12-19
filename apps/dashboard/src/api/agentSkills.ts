@@ -59,6 +59,7 @@ export interface SkillProposal {
   operation?: string;
   targetId?: string;
   issue?: string;
+  status?: "proposed" | "semantic_review_required" | "unavailable";
 }
 
 export const agentSkills = (orgId: string, siteId: string) => {

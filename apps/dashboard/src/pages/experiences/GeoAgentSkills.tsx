@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button, Checkbox, Input, Label } from "@movcues/ui";
 import { agentSkills, skillStatus, type AgentSkill } from "@/api/agentSkills";
-import { GeoWorkflowSkillEditor } from "./GeoWorkflowSkillEditor";
+import { GeoWorkflowSkillEditor, composerStorageKey, loadComposer } from "./GeoWorkflowSkillEditor";
 import type { GeoActionOutcome, GeoAgentPreviewResult, GeoReasoningFlag } from "@/types/geoAgent";
 
-export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: {
-  orgId: string; siteId: string; selected: string[]; onChange(ids: string[]): void; editable: boolean;
+export function GeoAgentSkills({ orgId, siteId, administratorId, selected, onChange, editable }: {
+  orgId: string; siteId: string; administratorId?: string; selected: string[]; onChange(ids: string[]): void; editable: boolean;
 }) {
   const [skills, setSkills] = useState<AgentSkill[] | null>(null);
   const [search, setSearch] = useState("");
@@ -15,7 +15,8 @@ export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: 
   const [refresh, setRefresh] = useState(0);
   const [queryParams] = useSearchParams();
   const article = queryParams.get("article") ?? undefined;
-  const [editing, setEditing] = useState<AgentSkill | "new" | null>(article ? "new" : null);
+  const storageKey = administratorId ? composerStorageKey(administratorId, orgId, siteId, article) : undefined;
+  const [editing, setEditing] = useState<AgentSkill | "new" | null>(() => article || loadComposer(storageKey) ? "new" : null);
   const [recordingEnabled, setRecordingEnabled] = useState(false);
   const reload = () => { setSkills(null); setError(false); setRefresh(n => n + 1); };
   useEffect(() => {
@@ -33,7 +34,7 @@ export function GeoAgentSkills({ orgId, siteId, selected, onChange, editable }: 
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-base font-semibold">Skills</h2><p className="mt-1 text-sm text-muted-foreground">Select the published workflows and walkthroughs Geo can offer to eligible visitors.</p></div><Link className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted" to="/experiences/guides">Add or manage guides</Link></div>
     <div className="rounded-lg border bg-muted/30 p-3"><p className="text-sm font-medium">Adaptive guidance</p><p className="mt-1 text-xs text-muted-foreground">Geo can also guide visitors using supported numbered procedures in connected public knowledge. A separate recorded guide is not required for every task.</p></div>
     {editing && <GeoWorkflowSkillEditor key={editing === "new" ? "new" : editing.id}
-      orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} recordingEnabled={recordingEnabled} documentId={editing === "new" ? article : undefined} skill={editing === "new" ? undefined : editing}
+      orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} recordingEnabled={recordingEnabled} documentId={editing === "new" ? article : undefined} storageKey={editing === "new" ? storageKey : undefined} skill={editing === "new" ? undefined : editing}
       onClose={() => setEditing(null)} onChanged={reload} onSelect={id => onChange(selected.includes(id) || selected.length >= 500 ? selected : [...selected, id])} />}
     <div className="flex flex-wrap items-end gap-2">
       <Label className="grid grow gap-1.5">Search skills<Input value={search} onChange={event => setSearch(event.target.value)} /></Label>

@@ -6,6 +6,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Badge, Button, Checkbox, Switch, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
 import { MessageSquareMore, Minus, Pencil, SendHorizontal, SquarePen } from "lucide-react";
 import * as experiences from "@/api/experiences";
+import { useAuth } from "@/auth/AuthContext";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
 import { previewGeoAgent } from "@/api/geoAgent";
 import { knowledgeApi, type KnowledgeSource } from "@/api/knowledge";
@@ -74,6 +75,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
     segmentError: boolean;
   };
 }) {
+  const { user } = useAuth();
   const [saved, setSaved] = useState(experience);
   const [definition, setDefinition] = useState(initial);
   const [legacySection, setLegacySection] = useState<GeoAgentSection>("settings");
@@ -344,7 +346,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         <EditableText label="Suggested questions, one per line" value={appearance.suggestions.join("\n")} maxLength={605} rows={4} onChange={value => changeAppearance({ suggestions: value.split("\n").map(item => item.trim().slice(0, 120)).filter(Boolean).slice(0, 5) })} />
       </fieldset>}
       {section === "skills" && <fieldset disabled={!editable || busy} className="min-w-0 rounded-lg border bg-card p-4 sm:p-6">
-        <GeoAgentSkills orgId={orgId} siteId={siteId} selected={config.skillIds ?? []} onChange={skillIds => changeConfig({ skillIds })} editable={editable} />
+        <GeoAgentSkills orgId={orgId} siteId={siteId} administratorId={user?.id} selected={config.skillIds ?? []} onChange={skillIds => changeConfig({ skillIds })} editable={editable} />
         <div className="mt-5 grid gap-3 border-t pt-4">
           <label className="flex items-center gap-2 text-sm font-medium"><Switch checked={guidance.enabled}
             onCheckedChange={value => changeConfig({ guidance: { ...guidance, enabled: value === true } })} />Allow visitors to launch guides</label>

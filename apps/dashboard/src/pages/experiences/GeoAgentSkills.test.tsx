@@ -124,7 +124,8 @@ it("keeps the objective through clarification and opens generated drafts for rev
       requiredInputs: [], completionEvents: [], handoffConditions: [] },
     proposals: [{ label: "Invoice filter", page: "/billing", operation: "click" }],
   });
-  render(<MemoryRouter><GeoAgentSkills editable orgId="org" siteId="site" selected={[]} onChange={vi.fn()} /></MemoryRouter>);
+  const composer = <MemoryRouter><GeoAgentSkills editable orgId="org" siteId="site" administratorId="composer-recovery-test" selected={[]} onChange={vi.fn()} /></MemoryRouter>;
+  let mounted = render(composer);
   fireEvent.click(await screen.findByRole("button", { name: "New natural-language skill" }));
   expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
@@ -146,12 +147,18 @@ it("keeps the objective through clarification and opens generated drafts for rev
   const answer = await screen.findByLabelText("Which invoices?");
   expect(screen.getByRole("button", { name: "Continue with answer" })).toBeDisabled();
   fireEvent.change(answer, { target: { value: "Open invoices" } });
+  mounted.unmount();
+  mounted = render(composer);
+  expect(await screen.findByLabelText("Which invoices?")).toHaveValue("Open invoices");
   fireEvent.click(screen.getByRole("button", { name: "Continue with answer" }));
   await screen.findByText("Review Skill");
   expect(screen.getByLabelText("Name", { exact: true })).toHaveValue("Find invoices");
   expect(screen.getByText(/Invoice filter/)).toBeInTheDocument();
-  expect(generate).toHaveBeenLastCalledWith({ objective: objective + "\nExpected outcome: Outstanding invoices are visible.", mode: "guide", answer: "Open invoices" });
+  expect(generate).toHaveBeenLastCalledWith({ objective: objective + "\nExpected outcome: Outstanding invoices are visible.", mode: "guide", answer: "Which invoices? Open invoices" });
   fireEvent.change(screen.getByLabelText("Name", { exact: true }), { target: { value: "Review outstanding invoices" } });
+  mounted.unmount();
+  render(composer);
+  expect(await screen.findByLabelText("Name", { exact: true })).toHaveValue("Review outstanding invoices");
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   fireEvent.click(screen.getByRole("button", { name: "Return to review" }));
   expect(screen.getByLabelText("Name", { exact: true })).toHaveValue("Review outstanding invoices");

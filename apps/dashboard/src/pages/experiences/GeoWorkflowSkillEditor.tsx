@@ -1,4 +1,4 @@
-import { createEditorSession, createExperience } from "@/api/experiences";
+import { createEditorSession, createExperience, deleteExperience } from "@/api/experiences";
 import { openLiveEditorPopup, trackLiveEditorPopup } from "./liveEditorPopup";
 import { interfaceKnowledgeApi, type InterfaceElement, type InterfacePage } from "@/api/interfaceKnowledge";
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +15,30 @@ const lines = (value: string) => value.split("\n").map(line => line.trim()).filt
 const fieldClass = "grid gap-1.5 text-sm";
 const wizardSteps = ["Goal", "Mode", "Source", "Review"] as const;
 type WizardStep = typeof wizardSteps[number];
+
+type ComposerState = {
+  record?: AgentSkill; draft: WorkflowSkill; step: WizardStep; reviewReady: boolean; manualReview: boolean;
+  objective: string; outcome: string; source: "knowledge" | "recording"; question: string; answer: string;
+  clarificationHistory: { question: string; answer: string }[]; captureId?: string; recordingSetup: boolean;
+  launchPage: string; manualLaunchUrl: string; proposals: SkillProposal[];
+};
+export const composerStorageKey = (administrator: string, org: string, site: string, article?: string) =>
+  `movcues:skill-composer:v1:${administrator}:${org}:${site}:${article ?? "all"}`;
+export function loadComposer(key?: string): ComposerState | undefined {
+  if (!key) return;
+  try {
+    const state = JSON.parse(sessionStorage.getItem(key) ?? "null") as ComposerState | null;
+    if (state && wizardSteps.includes(state.step) && state.draft?.metadata && Array.isArray(state.proposals)) return state;
+  } catch { /* Browser storage may be unavailable. */ }
+}
+function storeComposer(key: string | undefined, state?: ComposerState) {
+  if (!key) return;
+  try {
+    if (state) sessionStorage.setItem(key, JSON.stringify(state));
+    else sessionStorage.removeItem(key);
+  } catch { /* The server still validates every saved permission and revision. */ }
+}
+
 
 function WizardProgress({ step }: { step: WizardStep }) {
   const position = wizardSteps.indexOf(step);
@@ -75,31 +99,33 @@ function TargetPicker({ orgId, siteId, pages, entry, onChange }: {
   </>;
 }
 
-export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, recordingEnabled, documentId, skill, onClose, onChanged, onSelect }: {
-  orgId: string; siteId: string; executionEnabled: boolean; recordingEnabled?: boolean; documentId?: string; skill?: AgentSkill; onClose(): void; onChanged(): void; onSelect(id: string): void;
+export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, recordingEnabled, documentId, storageKey, skill, onClose, onChanged, onSelect }: {
+  orgId: string; siteId: string; executionEnabled: boolean; recordingEnabled?: boolean; documentId?: string; storageKey?: string; skill?: AgentSkill; onClose(): void; onChanged(): void; onSelect(id: string): void;
 }) {
-  const [record, setRecord] = useState(skill);
+  const [restored] = useState(() => skill ? undefined : loadComposer(storageKey));
+  const [record, setRecord] = useState(restored?.record ?? skill);
   const initial = record?.draft ?? emptyWorkflow;
-  const [draft, setDraft] = useState(initial);
-  const [step, setStep] = useState<WizardStep>(skill ? "Review" : "Goal");
-  const [reviewReady, setReviewReady] = useState(false);
-  const [manualReview, setManualReview] = useState(false);
+  const [draft, setDraft] = useState(restored?.draft ?? initial);
+  const [step, setStep] = useState<WizardStep>(restored?.step ?? (skill ? "Review" : "Goal"));
+  const [reviewReady, setReviewReady] = useState(restored?.reviewReady ?? false);
+  const [manualReview, setManualReview] = useState(restored?.manualReview ?? false);
   const wizardHeading = useRef<HTMLHeadingElement>(null);
   const lastStep = useRef(step);
   useEffect(() => {
     if (lastStep.current !== step) wizardHeading.current?.focus();
     lastStep.current = step;
   }, [step]);
-  const [objective, setObjective] = useState("");
-  const [outcome, setOutcome] = useState("");
-  const [source, setSource] = useState<"knowledge" | "recording">("knowledge");
-  const [answer, setAnswer] = useState("");
-  const [question, setQuestion] = useState("");
-  const [captureId, setCaptureId] = useState<string>();
-  const [recordingSetup, setRecordingSetup] = useState(false);
-  const [launchPage, setLaunchPage] = useState("");
-  const [manualLaunchUrl, setManualLaunchUrl] = useState("");
-  const [proposals, setProposals] = useState<SkillProposal[]>([]);
+  const [objective, setObjective] = useState(restored?.objective ?? "");
+  const [outcome, setOutcome] = useState(restored?.outcome ?? "");
+  const [source, setSource] = useState<"knowledge" | "recording">(restored?.source ?? "knowledge");
+  const [answer, setAnswer] = useState(restored?.answer ?? "");
+  const [question, setQuestion] = useState(restored?.question ?? "");
+  const [captureId, setCaptureId] = useState<string | undefined>(restored?.captureId);
+  const [clarificationHistory, setClarificationHistory] = useState(restored?.clarificationHistory ?? []);
+  const [recordingSetup, setRecordingSetup] = useState(restored?.recordingSetup ?? false);
+  const [launchPage, setLaunchPage] = useState(restored?.launchPage ?? "");
+  const [manualLaunchUrl, setManualLaunchUrl] = useState(restored?.manualLaunchUrl ?? "");
+  const [proposals, setProposals] = useState<SkillProposal[]>(restored?.proposals ?? []);
   const [status, setStatus] = useState("");
   const [pages, setPages] = useState<InterfacePage[]>([]);
   const [pagesUnavailable, setPagesUnavailable] = useState(false);
@@ -114,6 +140,21 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
   }, [orgId, siteId, draft.mode, recordingSetup, step]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (!restored?.record) return;
+    const controller = new AbortController();
+    void agentSkills(orgId, siteId).list(controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      const current = result.skills.find(item => item.id === restored.record!.id);
+      if (current?.draftRevision === restored.record!.draftRevision) setRecord(current);
+      else setError("The saved Skill changed elsewhere. Reopen it from the Skill list to review the current revision.");
+    }).catch(() => { /* The next save still uses the stored revision. */ });
+    return () => controller.abort();
+  }, [orgId, siteId, restored]);
+  const snapshot: ComposerState = { record, draft, step, reviewReady, manualReview, objective, outcome, source, question, answer,
+    clarificationHistory, captureId, recordingSetup, launchPage, manualLaunchUrl, proposals };
+  useEffect(() => { storeComposer(storageKey, snapshot); }, [storageKey, record, draft, step, reviewReady, manualReview, objective, outcome,
+    source, question, answer, clarificationHistory, captureId, recordingSetup, launchPage, manualLaunchUrl, proposals]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const executeInvalid = draft.mode === "execute" && (!executionEnabled || !draft.scope.length ||
     !!draft.requiredInputs.length || !!draft.metadata.preconditions.length || draft.scope.some(entry => {
@@ -138,6 +179,7 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
     setReviewReady(false);
     setQuestion("");
     setAnswer("");
+    setClarificationHistory([]);
   }
 
   function enterManually() {
@@ -162,19 +204,34 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
     try {
       const capture = captureId ?? (await createExperience(orgId, siteId, {
         kind: "guide", builderMode: "onsite", guideCreation: "guided_capture",
-        name: "Skill recording draft", buildUrl, template: "blank", useBuildPageAsTarget: false,
+        name: `Skill recording ${crypto.randomUUID()}`, buildUrl, template: "blank", useBuildPageAsTarget: false,
       })).id;
+      storeComposer(storageKey, { ...snapshot, captureId: capture, recordingSetup: false });
       setCaptureId(capture);
       const session = await createEditorSession(orgId, siteId, capture);
       popup.location.replace(session.launchUrl);
       trackLiveEditorPopup(capture, popup);
       popup.focus();
       setRecordingSetup(false);
-      resetGeneration();
+      if (!captureId) resetGeneration();
     } catch (failure) {
       popup.close();
       setError(failure instanceof Error ? failure.message : "Couldn’t start recording.");
     } finally { setBusy(false); }
+  }
+
+  async function discardRecording(restart: boolean) {
+    if (busy || !captureId || !window.confirm("Discard this recording and its captured controls?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await deleteExperience(orgId, siteId, captureId);
+      setCaptureId(undefined);
+      setRecordingSetup(restart);
+      resetGeneration();
+      setProposals([]);
+    } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not discard the recording."); }
+    finally { setBusy(false); }
   }
 
   async function generate(useRecording: boolean) {
@@ -191,8 +248,11 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
         evidence = { captureId, captureRevision: recording.revision };
       }
       const goal = outcome.trim() ? `${objective.trim()}\nExpected outcome: ${outcome.trim()}` : objective.trim();
+      const clarifications = question && answer.trim() ? [...clarificationHistory, { question, answer: answer.trim() }] : clarificationHistory;
+      const response = clarifications.map(item => `${item.question} ${item.answer}`).join("\n").slice(-1500);
       const result = await api.generate({ objective: goal, mode: draft.mode, ...evidence,
-        ...(documentId && { documentId }), ...(answer && { answer }) });
+        ...(documentId && { documentId }), ...(response && { answer: response }) });
+      setClarificationHistory(clarifications);
       if (result.question) { setQuestion(result.question); setAnswer(""); return; }
       if (!result.draft) throw new Error("Geo could not generate a Skill draft.");
       setDraft(result.draft);
@@ -224,9 +284,10 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
     try {
       const result = record?.draftRevision ? await api.updateWorkflow(record.id, record.draftRevision, action, action === "save" ? draft : undefined)
         : await api.createWorkflow(draft);
-      if (action === "delete") { onChanged(); onClose(); return; }
+      if (action === "delete") { storeComposer(storageKey); onChanged(); onClose(); return; }
       const saved = (await api.list()).skills.find(item => item.id === result.id);
       if (!saved) throw new Error("The Skill changed. Refresh the Skill list to reopen it.");
+      storeComposer(storageKey, { ...snapshot, record: saved, draft: saved.draft ?? draft });
       setRecord(saved);
       if (saved.draft) setDraft(saved.draft);
       setStatus(action === "publish" ? "Skill published." : action === "disable" ? "Published Skill disabled." : "Draft saved.");
@@ -236,6 +297,11 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
     } finally {
       setBusy(false);
     }
+  }
+
+  function closeComposer() {
+    if (record?.enabled && !dirty) storeComposer(storageKey);
+    onClose();
   }
 
   return <section className="grid gap-3 rounded-xl border bg-background p-4 sm:p-5">
@@ -288,7 +354,11 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
         {source === "recording" && <div className="grid gap-2 rounded-lg border p-3">
           {!recordingSetup ? <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={() => captureId ? void startRecording() : setRecordingSetup(true)}>{captureId ? "Resume recording" : "Start recording"}</Button>
-            {captureId && <p className="text-sm text-muted-foreground">Finish recording in Guided Capture, then generate your draft here.</p>}
+            {captureId && <>
+              <Button type="button" variant="outline" onClick={() => void discardRecording(true)}>Restart recording</Button>
+              <Button type="button" variant="ghost" onClick={() => void discardRecording(false)}>Discard recording</Button>
+              <p className="text-sm text-muted-foreground">Finish recording in Guided Capture, then generate your draft here.</p>
+            </>}
           </div> : <>
             <Label className={fieldClass}>Recording start page<select className="rounded-md border bg-background p-2" value={launchPage}
               onChange={event => setLaunchPage(event.target.value)}>
@@ -317,7 +387,7 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
             <Sparkles className="size-4" aria-hidden />{busy && status ? "Generating draft…" : question ? "Continue with answer" : source === "recording" ? "Generate from recording" : "Generate from existing knowledge"}
           </Button>)}
         {step === "Goal" && <Button type="button" variant="ghost" onClick={enterManually}>Enter details manually</Button>}
-        <Button type="button" variant="ghost" className="ml-auto" onClick={onClose}>Cancel</Button>
+        <Button type="button" variant="ghost" className="ml-auto" onClick={closeComposer}>Close composer</Button>
       </div>
     </fieldset> : <fieldset aria-label={record ? "Edit natural-language skill" : "Review Skill"} className="grid gap-3" disabled={busy}>
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,auto)]">
@@ -335,8 +405,9 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
     {proposals.length > 0 && <ul className="grid gap-2 rounded-md border p-3">
       {proposals.map((item, index) => <li key={index} className="text-sm">
         {item.operation && <span className="capitalize">{item.operation} </span>}{item.label} <span className="text-xs text-muted-foreground">· {item.page}</span>
+        {item.status && <span className="ml-2 text-xs text-muted-foreground">{item.status === "unavailable" ? "Unavailable" : item.status === "semantic_review_required" ? "Semantic review required" : "Proposed"}</span>}
         {item.issue && <p className="text-xs text-muted-foreground">{item.issue}</p>}
-        {draft.mode === "execute" && item.targetId && (item.operation === "type" || item.operation === "select") &&
+        {draft.mode === "execute" && item.status !== "unavailable" && item.targetId && (item.operation === "type" || item.operation === "select") &&
           !draft.scope.some(entry => entry.targetId === item.targetId && entry.page === item.page) &&
           <Button type="button" size="sm" variant="ghost" disabled={draft.scope.length >= 16} onClick={() =>
             change("scope", [...draft.scope, { page: item.page, targetId: item.targetId!, operation: item.operation as "type" | "select", allowedValues: [] }])
@@ -365,7 +436,8 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
       {pagesUnavailable && <p role="alert" className="text-sm">Couldn’t load approved interface pages.</p>}
       <p className="text-xs text-muted-foreground">{executionEnabled ? "Review each interaction and approve only controls with non-consequential effects." : "Execution is unavailable for this site. You can save an Execute draft."}</p>
       {draft.scope.map((entry, index) => <div key={index} className="grid gap-2 rounded border p-2">
-        <p className="text-sm font-medium capitalize">{entry.operation} {proposals.find(item => item.targetId === entry.targetId && item.page === entry.page)?.label ?? "approved control"}</p>
+        <p className="text-sm font-medium capitalize">{entry.operation} {proposals.find(item => item.targetId === entry.targetId && item.page === entry.page)?.label ?? "approved control"}
+          <span className="ml-2 text-xs font-normal text-muted-foreground">{record?.workflow?.scope.some(rule => rule.targetId === entry.targetId && rule.page === entry.page && rule.operation === entry.operation && rule.interfaceRevision === entry.interfaceRevision && JSON.stringify(rule.allowedValues) === JSON.stringify(entry.allowedValues)) && !dirty ? "Authorized" : entry.reviewed ? "Reviewed" : "Proposed"}</span></p>
         <details><summary className="cursor-pointer text-sm">Edit interaction</summary>
         <TargetPicker orgId={orgId} siteId={siteId} pages={pages} entry={entry} onChange={patch => updateScope(index, patch)} />
         <Label className={fieldClass}>Operation<select className="rounded-md border bg-background p-2" value={entry.operation}
@@ -395,7 +467,7 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
       {record && <Button type="button" size="sm" variant="ghost" onClick={() => void submit("delete")}>Delete skill</Button>}
       {record?.enabled && <Button type="button" size="sm" variant="outline" onClick={() => { onSelect(record.id); setStatus("Added to the Geo Agent draft. Publish the agent configuration to make the Skill available."); }}>Add to Geo Agent</Button>}
       {!record && <Button type="button" size="sm" variant="ghost" onClick={() => goTo(manualReview ? "Goal" : "Source")}>Back</Button>}
-      <Button type="button" size="sm" variant="ghost" onClick={onClose}>Close</Button>
+      <Button type="button" size="sm" variant="ghost" onClick={closeComposer}>Close</Button>
     </div>
     </fieldset>}
   </section>;
