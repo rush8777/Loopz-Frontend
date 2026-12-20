@@ -84,7 +84,7 @@ it("reviews supported suggestions in the draft and marks controls without publis
     active: draft, draft, enrichmentCandidates: ["invite", "access"] };
   const semantic = { basis: "fixture", goals: ["Invite a colleague"], evidence: { kind: "documentation", id: "doc" } };
   const enrich = vi.fn().mockResolvedValue({
-    version: 3, suggestions: [{ id: "invite", description: "Invite member opens the invitation form.", semantic }], uncertain: ["access"], diagnostics: [{ id: "access", reason: "ambiguous_control" }],
+    version: 3, suggestions: [{ id: "invite", description: "Invite member opens the invitation form.", semantic }, { id: "access", description: "Manages access to the workspace.", semantic: { ...semantic, evidence: { kind: "inferred", id: "access" } } }], uncertain: [],
   });
   const update = vi.fn();
   const approve = vi.fn();
@@ -103,11 +103,12 @@ it("reviews supported suggestions in the draft and marks controls without publis
   fireEvent.click(screen.getByRole("button", { name: "Invite member button · Readable" }));
   const description = within(screen.getByRole("dialog")).getByLabelText("Description");
   expect(description).toHaveValue("Invite member opens the invitation form.");
-  expect(screen.getByText("Supported by product documentation.")).toBeInTheDocument();
+  expect(screen.getByText("Informed by product documentation. Review before approving.")).toBeInTheDocument();
   fireEvent.change(description, { target: { value: "Opens the member invitation panel." } });
-  expect(screen.queryByText("Supported by product documentation.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Informed by product documentation. Review before approving.")).not.toBeInTheDocument();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
   fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value: "Manage access" } });
   fireEvent.click(screen.getByRole("button", { name: "Manage access button · Readable" }));
-  expect(screen.getByText("Multiple controls match the evidence. Review the control context.")).toBeInTheDocument();
+  expect(screen.getByText("AI-inferred from interface context. Review before approving.")).toBeInTheDocument();
+  expect(within(screen.getByRole("dialog")).getByLabelText("Description")).toHaveValue("Manages access to the workspace.");
 });
