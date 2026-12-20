@@ -7,7 +7,7 @@ export const elementRoles = ["link", "navigation", "tab", "button", "menu", "men
 export type InterfaceSemantics = {
   basis: string;
   goals: string[];
-  evidence: { kind: "documentation" | "interface" | "destination" | "walkthrough"; id: string };
+  evidence: { kind: "documentation" | "interface" | "destination" | "walkthrough" | "inferred" | "observed"; id: string };
 };
 export type InterfaceElement = {
   id: string; role: typeof elementRoles[number]; category: typeof elementCategories[number];

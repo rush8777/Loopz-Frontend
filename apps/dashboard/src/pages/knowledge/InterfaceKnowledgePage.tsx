@@ -188,7 +188,6 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
   const [selectedElements, setSelectedElements] = useState<string[]>([]);
   const [editingElement, setEditingElement] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState<string[]>([]);
-  const [diagnostics, setDiagnostics] = useState<Record<string, string>>({});
   const [params, setParams] = useSearchParams();
   const selectedTab = params.get("tab");
   const tab = selectedTab === "skills" || selectedTab === "details" ? selectedTab : "interface";
@@ -196,7 +195,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
   useEffect(() => {
     const controller = new AbortController();
     void api.load(pageId, controller.signal).then(value => {
-      if (!controller.signal.aborted) { setPage(value); setDraft(value.draft); setUncertain([]); setDiagnostics({}); }
+      if (!controller.signal.aborted) { setPage(value); setDraft(value.draft); setUncertain([]); }
     }).catch(failure => { if (!controller.signal.aborted) setIssue(message(failure)); });
     void agentSkills(orgId, siteId).list(controller.signal).then(({ skills: items }) => {
       if (!controller.signal.aborted) setSkills(items);
@@ -253,7 +252,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
     const refresh = () => {
       void api.load(pageId, controller.signal).then(value => {
         if (!controller.signal.aborted && value.version > (page?.version ?? 0)) {
-          setPage(value); setDraft(value.draft); setSelectedElements([]); setUncertain([]); setDiagnostics({}); setAwaitingScan(false); setLaunchUrl("");
+          setPage(value); setDraft(value.draft); setSelectedElements([]); setUncertain([]); setAwaitingScan(false); setLaunchUrl("");
           setNotice("Scan changes ready for review.");
         }
       }).catch(() => {});
@@ -390,9 +389,8 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                     return suggestion ? { ...element, description: suggestion.description, semantic: suggestion.semantic } : element;
                   }) }));
                   setUncertain(value => [...new Set([...value, ...result.uncertain])]);
-                  setDiagnostics(value => ({ ...value, ...Object.fromEntries((result.diagnostics ?? []).map(item => [item.id, item.reason])) }));
                   setNotice(result.suggestions.length ? "Review the suggested descriptions before approving."
-                    : "No supported descriptions were found for this batch.");
+                    : "No new suggestions were returned for this batch.");
                 })}>Suggest descriptions</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem disabled={!filtered.length} onSelect={() => setSelectedElements(filtered.map(element => element.id))}>Select shown</DropdownMenuItem>
@@ -418,20 +416,15 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                   <Label className="grid gap-2 text-sm sm:col-span-2">Label<Input maxLength={100} value={element.label} onChange={event => changeElement(element.id, { label: event.target.value })} /></Label>
                   <Label className="grid gap-2 text-sm sm:col-span-2">Description<Textarea maxLength={360} value={element.description} onChange={event => changeElement(element.id, { description: event.target.value })} /></Label>
                   {uncertain.includes(element.id) && <p className="text-sm text-muted-foreground sm:col-span-2">
-                    {({ no_relevant_knowledge: "No relevant product knowledge found. Add or sync public documentation.",
-                      insufficient_evidence: "Geo found documentation but could not confidently match it to this control.",
-                      ambiguous_control: "Multiple controls match the evidence. Review the control context.",
-                      conflicting_evidence: "Product documentation conflicts. Review the sources.",
-                      retrieval_unavailable: "Knowledge retrieval did not finish. Try again.",
-                      grounding_rejected: "The suggested description could not be verified against its source.",
-                      knowledge_not_indexed: "Public knowledge is not indexed. Sync it first.",
-                    } as Record<string, string>)[diagnostics[element.id]] ?? "Geo could not verify a description. Review or edit it manually."}
+                    No new suggestion was received. Your current description is still editable.
                   </p>}
                   {element.semantic && <div className="text-xs text-muted-foreground sm:col-span-2">
                     <p>{eligible.includes(element.id) && element.semantic.basis === page.draft.elements.find(item => item.id === element.id)?.semantic?.basis
                       ? "Control changed since this description was generated."
-                      : `Supported by ${{ documentation: "product documentation", interface: "approved interface knowledge",
-                        destination: "a verified destination", walkthrough: "a published walkthrough" }[element.semantic.evidence.kind]}.`}</p>
+                      : element.semantic.evidence.kind === "inferred" ? "AI-inferred from interface context. Review before approving."
+                      : element.semantic.evidence.kind === "observed" ? "Interface-based description. Add detail if needed before approving."
+                      : `Informed by ${{ documentation: "product documentation", interface: "approved interface knowledge",
+                        destination: "a verified destination", walkthrough: "a published walkthrough" }[element.semantic.evidence.kind]}. Review before approving.`}</p>
                     {!!element.semantic.goals.length && <p>Suggested search phrases · {element.semantic.goals.join(" · ")}</p>}
                   </div>}
                   <Label className="flex items-center gap-3 text-sm"><Switch  checked={element.readable} onCheckedChange={event => changeElement(element.id, { readable: event })} />Allow Geo to read</Label>
