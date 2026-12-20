@@ -99,8 +99,8 @@ function TargetPicker({ orgId, siteId, pages, entry, onChange }: {
   </>;
 }
 
-export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, recordingEnabled, documentId, storageKey, skill, onClose, onChanged, onSelect }: {
-  orgId: string; siteId: string; executionEnabled: boolean; recordingEnabled?: boolean; documentId?: string; storageKey?: string; skill?: AgentSkill; onClose(): void; onChanged(): void; onSelect(id: string): void;
+export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, recordingEnabled, documentId, storageKey, skill, inDialog, onClose, onChanged, onSelect }: {
+  orgId: string; siteId: string; executionEnabled: boolean; recordingEnabled?: boolean; documentId?: string; storageKey?: string; skill?: AgentSkill; inDialog?: boolean; onClose(): void; onChanged(): void; onSelect(id: string): void;
 }) {
   const [restored] = useState(() => skill ? undefined : loadComposer(storageKey));
   const [record, setRecord] = useState(restored?.record ?? skill);
@@ -304,7 +304,7 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
     onClose();
   }
 
-  return <section className="grid gap-3 rounded-xl border bg-background p-4 sm:p-5">
+  return <section className={inDialog ? "grid gap-3 p-5" : "grid gap-3 rounded-xl border bg-background p-4 sm:p-5"}>
     {!skill && <WizardProgress step={step} />}
     <h3 ref={wizardHeading} tabIndex={-1} className="text-base font-semibold outline-none">
       {step === "Goal" ? "Describe your Skill" : step === "Mode" ? "Choose how Geo helps" : step === "Source" ? "Give Geo context" : record ? "Edit natural-language skill" : "Review Skill"}

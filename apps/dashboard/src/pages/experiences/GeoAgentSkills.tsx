@@ -33,13 +33,10 @@ export function GeoAgentSkills({ orgId, siteId, administratorId, selected, onCha
   return <section className="grid gap-3">
     <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-base font-semibold">Skills</h2><p className="mt-1 text-sm text-muted-foreground">Select the published workflows and walkthroughs Geo can offer to eligible visitors.</p></div><Link className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted" to="/experiences/guides">Add or manage guides</Link></div>
     <div className="rounded-lg border bg-muted/30 p-3"><p className="text-sm font-medium">Adaptive guidance</p><p className="mt-1 text-xs text-muted-foreground">Geo can also guide visitors using supported numbered procedures in connected public knowledge. A separate recorded guide is not required for every task.</p></div>
-    {editing === "new" && <GeoWorkflowSkillEditor key="new"
-      orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} recordingEnabled={recordingEnabled} documentId={article} storageKey={storageKey}
-      onClose={() => setEditing(null)} onChanged={reload} onSelect={id => onChange(selected.includes(id) || selected.length >= 500 ? selected : [...selected, id])} />}
-    {editing && editing !== "new" && <Dialog open onOpenChange={open => { if (!open) setEditing(null); }}>
+    {editing && <Dialog open onOpenChange={open => { if (!open) setEditing(null); }}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-2xl overflow-y-auto p-0">
-        <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">Edit skill</DialogTitle><DialogDescription className="text-[13px] leading-5">Review and update {editing.metadata.name}.</DialogDescription></DialogHeader>
-        <GeoWorkflowSkillEditor key={editing.id} orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} recordingEnabled={recordingEnabled} skill={editing} inDialog
+        <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">{editing === "new" ? "New natural-language skill" : "Edit skill"}</DialogTitle><DialogDescription className="text-[13px] leading-5">{editing === "new" ? "Create a workflow for Geo to help visitors." : `Review and update ${editing.metadata.name}.`}</DialogDescription></DialogHeader>
+        <GeoWorkflowSkillEditor key={editing === "new" ? "new" : editing.id} orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} recordingEnabled={recordingEnabled} documentId={editing === "new" ? article : undefined} storageKey={editing === "new" ? storageKey : undefined} skill={editing === "new" ? undefined : editing} inDialog
           onClose={() => setEditing(null)} onChanged={reload} onSelect={id => onChange(selected.includes(id) || selected.length >= 500 ? selected : [...selected, id])} />
       </DialogContent>
     </Dialog>}
