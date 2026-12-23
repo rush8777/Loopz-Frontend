@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Input, Label } from "@movcues/ui";
+import { MoreHorizontal, Pencil, Plus, RefreshCw } from "lucide-react";
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, Switch } from "@movcues/ui";
 import { agentSkills, skillStatus, type AgentSkill } from "@/api/agentSkills";
-import { GeoWorkflowSkillEditor, composerStorageKey, loadComposer } from "./GeoWorkflowSkillEditor";
+import { GeoWorkflowSkillEditor, composerStorageKey } from "./GeoWorkflowSkillEditor";
 import type { GeoActionOutcome, GeoAgentPreviewResult, GeoReasoningFlag } from "@/types/geoAgent";
 
 export function GeoAgentSkills({ orgId, siteId, administratorId, selected, onChange, editable }: {
@@ -16,7 +17,8 @@ export function GeoAgentSkills({ orgId, siteId, administratorId, selected, onCha
   const [queryParams] = useSearchParams();
   const article = queryParams.get("article") ?? undefined;
   const storageKey = administratorId ? composerStorageKey(administratorId, orgId, siteId, article) : undefined;
-  const [editing, setEditing] = useState<AgentSkill | "new" | null>(() => article || loadComposer(storageKey) ? "new" : null);
+  const [editing, setEditing] = useState<AgentSkill | "new" | null>(() => article ? "new" : null);
+  const [startFresh, setStartFresh] = useState(false);
   const [recordingEnabled, setRecordingEnabled] = useState(false);
   const reload = () => { setSkills(null); setError(false); setRefresh(n => n + 1); };
   useEffect(() => {
@@ -31,29 +33,32 @@ export function GeoAgentSkills({ orgId, siteId, administratorId, selected, onCha
   const query = search.trim().toLowerCase();
   const visible = skills?.filter(({ metadata }) => [metadata.name, metadata.description, ...metadata.keywords].some(text => text.toLowerCase().includes(query)));
   return <section className="grid gap-3">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-base font-semibold">Skills</h2><p className="mt-1 text-sm text-muted-foreground">Select the published workflows and walkthroughs Geo can offer to eligible visitors.</p></div><Link className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted" to="/experiences/guides">Add or manage guides</Link></div>
-    <div className="rounded-lg border bg-muted/30 p-3"><p className="text-sm font-medium">Adaptive guidance</p><p className="mt-1 text-xs text-muted-foreground">Geo can also guide visitors using supported numbered procedures in connected public knowledge. A separate recorded guide is not required for every task.</p></div>
+    <div className="flex justify-end">
+      <div className="flex items-center gap-1"><Button type="button" size="sm" onClick={() => { setStartFresh(true); setEditing("new"); }}><Plus className="size-4" aria-hidden />New skill</Button>
+        <DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="More skill options"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end"><DropdownMenuItem asChild><Link to="/experiences/guides">Manage guides</Link></DropdownMenuItem></DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
     {editing && <Dialog open onOpenChange={open => { if (!open) setEditing(null); }}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-2xl overflow-y-auto p-0">
-        <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">{editing === "new" ? "New natural-language skill" : "Edit skill"}</DialogTitle><DialogDescription className="text-[13px] leading-5">{editing === "new" ? "Create a workflow for Geo to help visitors." : `Review and update ${editing.metadata.name}.`}</DialogDescription></DialogHeader>
-        <GeoWorkflowSkillEditor key={editing === "new" ? "new" : editing.id} orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} recordingEnabled={recordingEnabled} documentId={editing === "new" ? article : undefined} storageKey={editing === "new" ? storageKey : undefined} skill={editing === "new" ? undefined : editing} inDialog
+        <DialogHeader className="px-5 pt-5 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">{editing === "new" ? "New natural-language skill" : "Edit skill"}</DialogTitle><DialogDescription className="text-[13px] leading-5">{editing === "new" ? "Create a workflow for Geo to help visitors." : `Review and update ${editing.metadata.name}.`}</DialogDescription></DialogHeader>
+        <GeoWorkflowSkillEditor key={editing === "new" ? "new" : editing.id} orgId={orgId} siteId={siteId} executionEnabled={executionEnabled} recordingEnabled={recordingEnabled} documentId={editing === "new" ? article : undefined} storageKey={editing === "new" ? storageKey : undefined} skill={editing === "new" ? undefined : editing} startFresh={editing === "new" && startFresh} inDialog
           onClose={() => setEditing(null)} onChanged={reload} onSelect={id => onChange(selected.includes(id) || selected.length >= 500 ? selected : [...selected, id])} />
       </DialogContent>
     </Dialog>}
-    <div className="flex flex-wrap items-end gap-2">
-      <Label className="grid grow gap-1.5">Search skills<Input value={search} onChange={event => setSearch(event.target.value)} /></Label>
-      <Button type="button" variant="outline" size="sm" onClick={reload}>Refresh</Button>
-      <Button type="button" size="sm" onClick={() => setEditing("new")}>New natural-language skill</Button>
+    <div className="flex items-center gap-2">
+      <Input aria-label="Search skills" placeholder="Search skills" value={search} onChange={event => setSearch(event.target.value)} />
+      <Button type="button" variant="ghost" size="icon" aria-label="Refresh skills" title="Refresh skills" onClick={reload}><RefreshCw className="size-4" /></Button>
     </div>
     {error ? <p role="alert" className="text-sm text-destructive">Couldn’t load skills.</p> : !skills ? <p role="status" className="text-sm">Loading skills…</p> : !visible?.length && <p className="text-sm text-muted-foreground">{query ? "No skills match this search." : "Create a natural-language skill or enable Geo on a published guide."}</p>}
     {visible?.map(skill => {
       const checked = selected.includes(skill.id);
-      return <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3" key={skill.id}>
-        <label className="flex items-center gap-2 text-sm"><Checkbox checked={checked} disabled={!checked && (!skill.enabled || selected.length >= 500)} onCheckedChange={value => onChange(value === true ? [...selected, skill.id] : selected.filter(id => id !== skill.id))} />
-          <span>{skill.metadata.name} <span className="ml-1 text-xs text-muted-foreground">{skillStatus[skill.status]}</span></span>
+      return <div className="flex items-start gap-3 rounded-md px-2 py-2 hover:bg-muted/40" key={skill.id}>
+        <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-sm"><Switch aria-label={`Use ${skill.metadata.name} with Geo`} className="mt-0.5" checked={checked} disabled={!checked && (!skill.enabled || selected.length >= 500)} onCheckedChange={value => onChange(value ? [...selected, skill.id] : selected.filter(id => id !== skill.id))} />
+          <span className="min-w-0"><span className="font-medium">{skill.metadata.name}</span> <span className="ml-1 text-xs text-muted-foreground">{skillStatus[skill.status]}</span><span className="mt-1 block text-xs text-muted-foreground">{skill.metadata.description}</span></span>
         </label>
-        <p className="basis-full text-xs text-muted-foreground">{skill.metadata.description}</p>
-        {skill.guideId ? <Link aria-label={`Edit guide for ${skill.metadata.name}`} className="text-xs font-medium underline underline-offset-4" to={`/experiences/${encodeURIComponent(skill.guideId)}/edit`}>Edit guide</Link> : <Button type="button" variant="outline" size="sm" onClick={() => setEditing(skill)}>Edit skill</Button>}
+        {skill.guideId ? <Button asChild type="button" variant="ghost" size="icon"><Link aria-label={`Edit guide for ${skill.metadata.name}`} title="Edit guide" to={`/experiences/${encodeURIComponent(skill.guideId)}/edit`}><Pencil className="size-4" /></Link></Button> : <Button type="button" variant="ghost" size="icon" aria-label={`Edit skill ${skill.metadata.name}`} title="Edit skill" onClick={() => setEditing(skill)}><Pencil className="size-4" /></Button>}
       </div>;
     })}
     {skills && selected.filter(id => !skills.some(skill => skill.id === id)).map(id =>

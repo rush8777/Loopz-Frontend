@@ -300,7 +300,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
 
   return <div className={dashboard ? undefined : "relative mx-auto w-full max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"}>
     {!dashboard && <div className="pointer-events-none absolute right-8 top-5 hidden lg:flex"><img src="/movcues_logo.png" alt="movcues" className="h-8 w-auto object-contain" /></div>}
-    {section !== "activity" && <PageHeader section="Adoption Agent" title={pageTitle} description={section === "knowledge" || dashboard ? undefined : pageDescription} actions={actions} className={!dashboard ? "lg:pr-28" : undefined} />}
+    {section !== "activity" && !(section === "knowledge" && /^\/knowledge\/interface\/[^/]+\/?$/i.test(pathname)) && <PageHeader section="Adoption Agent" title={pageTitle} description={section === "knowledge" || dashboard ? undefined : pageDescription} actions={actions} className={!dashboard ? "lg:pr-28" : undefined} />}
     {!dashboard && <nav className="mb-5 flex flex-wrap gap-2" aria-label="Agent management">
       {geoAgentPages.filter(page => page.id !== "knowledge" || editable).map(page => <Button type="button" key={page.id} variant={section === page.id ? "outline" : "ghost"}
         aria-current={section === page.id ? "page" : undefined} onClick={() => setLegacySection(page.id)}>{page.label}</Button>)}

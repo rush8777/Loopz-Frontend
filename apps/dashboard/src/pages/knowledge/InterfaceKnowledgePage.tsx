@@ -2,7 +2,7 @@ import { Checkbox, Switch } from "@movcues/ui";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useMatch, useSearchParams } from "react-router-dom";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, Label, Textarea } from "@movcues/ui";
-import { ArrowLeft, ExternalLink, LayoutTemplate, MoreHorizontal, Plus, ScanLine, Search } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ExternalLink, LayoutTemplate, MoreHorizontal, Plus, ScanLine, Search } from "lucide-react";
 import { agentSkills, type AgentSkill } from "@/api/agentSkills";
 import { elementCategories, elementRoles, interfaceKnowledgeApi, type InterfaceDefinition, type InterfaceElement, type InterfacePage, type InterfacePageDetails, type TaggedInterfacePage } from "@/api/interfaceKnowledge";
 import { useWorkspace } from "@/auth/WorkspaceContext";
@@ -31,7 +31,7 @@ export function InterfaceKnowledgePage({ embedded = false }: { embedded?: boolea
 
 function SiteInterface({ orgId, siteId, pageId, embedded }: { orgId: string; siteId: string; pageId?: string; embedded: boolean }) {
   const api = useMemo(() => interfaceKnowledgeApi(orgId, siteId), [orgId, siteId]);
-  return pageId ? <PageDetail api={api} orgId={orgId} siteId={siteId} pageId={pageId} embedded={embedded} /> : <Overview api={api} embedded={embedded} />;
+  return pageId ? <PageDetail api={api} orgId={orgId} siteId={siteId} pageId={pageId} /> : <Overview api={api} embedded={embedded} />;
 }
 
 function Overview({ api, embedded }: { api: Api; embedded: boolean }) {
@@ -171,7 +171,7 @@ function AddPage({ api, close, onAdded }: { api: Api; close: () => void; onAdded
   </Dialog>;
 }
 
-function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId: string; siteId: string; pageId: string; embedded: boolean }) {
+function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; siteId: string; pageId: string }) {
   const [page, setPage] = useState<InterfacePageDetails | null>(null);
   const [draft, setDraft] = useState<InterfaceDefinition | null>(null);
   const [destinations, setDestinations] = useState<InterfacePage[]>([]);
@@ -186,6 +186,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
   const [search, setSearch] = useState("");
   const [elementFilter, setElementFilter] = useState("all");
   const [selectedElements, setSelectedElements] = useState<string[]>([]);
+  const [selectingElements, setSelectingElements] = useState(false);
   const [editingElement, setEditingElement] = useState<string | null>(null);
   const [uncertain, setUncertain] = useState<string[]>([]);
   const [params, setParams] = useSearchParams();
@@ -241,6 +242,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
     setDraft(value => value && ({ ...value, elements: value.elements.map(element =>
       selected.has(element.id) && element.label.trim() ? { ...element, readable } : element) }));
     setSelectedElements([]);
+    setSelectingElements(false);
   }
   const dirty = page && draft && JSON.stringify(page.draft) !== JSON.stringify(draft);
   const eligible = page?.enrichmentCandidates ?? [];
@@ -300,15 +302,13 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
 
   const status = issue ? <ErrorNotice>{issue}</ErrorNotice> : notice ? <p role="status" className="text-sm">{notice}</p> : null;
   return <>
-    {!embedded && <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use." />}
-    <KnowledgeTabs />
     <Link to={root} className="mb-3 inline-flex items-center gap-2 text-sm hover:underline"><ArrowLeft className="size-4" />Interface pages</Link>
     {status}
     {!page || !draft ? issue ? <Button variant="outline" onClick={() => { setIssue(""); setEpoch(value => value + 1); }}>Retry</Button> :
       <p role="status">Loading interface page…</p> : <>
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-xl font-semibold">{page.name}</h2>
+          <h1 className="text-xl font-semibold">{page.name}</h1>
           <p className="mt-1 break-all text-sm text-muted-foreground">{page.route}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -355,7 +355,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
       <fieldset disabled={pending || page.archived} className="min-w-0">
         {tab === "interface" && <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            {!selectedElements.length && <><div className="relative min-w-40 flex-1 sm:max-w-sm">
+            {!selectingElements && <><div className="relative min-w-40 flex-1 sm:max-w-sm">
               <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
               <Input className="pl-9" aria-label="Search elements" placeholder="Search elements" value={search}
                 onChange={event => { setSearch(event.target.value); setSelectedElements([]); }} />
@@ -370,12 +370,12 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
               setEditingElement(id);
               setDraft({ ...draft, elements: [...draft.elements,
                 { id, role: "button", category: "Controls", description: "", label: "", selectors: [], readable: false }] });
-            }}><Plus />Add element</Button></>}
-            {!!selectedElements.length && <>
+            }}><Plus />Add element</Button><Button type="button" variant="ghost" disabled={!filtered.length} onClick={() => setSelectingElements(true)}>Select</Button></>}
+            {selectingElements && <>
               <span role="status" className="text-sm font-medium">{selectedElements.length} selected</span>
-              <Button variant="outline" size="sm" onClick={() => setBulkReadability(true)}>Allow selected</Button>
-              <Button variant="outline" size="sm" onClick={() => setBulkReadability(false)}>Exclude selected</Button>
-              <Button variant="ghost" size="sm" onClick={() => setSelectedElements([])}>Clear</Button>
+              <Button variant="outline" size="sm" disabled={!selectedElements.length} onClick={() => setBulkReadability(true)}>Allow</Button>
+              <Button variant="outline" size="sm" disabled={!selectedElements.length} onClick={() => setBulkReadability(false)}>Exclude</Button>
+              <Button variant="ghost" size="sm" onClick={() => { setSelectedElements([]); setSelectingElements(false); }}>Cancel</Button>
             </>}
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Element actions" disabled={page.archived || pending}><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -393,7 +393,7 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                     : "No new suggestions were returned for this batch.");
                 })}>Suggest descriptions</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={!filtered.length} onSelect={() => setSelectedElements(filtered.map(element => element.id))}>Select shown</DropdownMenuItem>
+                <DropdownMenuItem disabled={!filtered.length} onSelect={() => { setSelectingElements(true); setSelectedElements(filtered.map(element => element.id)); }}>Select shown</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -401,14 +401,11 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
           {!draft.elements.length && <p className="text-sm text-muted-foreground">Scan this page to discover controls, then review and approve them. You can also add a reviewed element manually.</p>}
           {elementCategories.map(category => {
             const elements = filtered.filter(element => element.category === category);
-            return elements.length > 0 && <details key={category} className="mb-4 overflow-hidden rounded-xl border bg-card" open={!!search || elementFilter !== "all" || undefined}>
-              <summary className="cursor-pointer px-5 py-4 text-sm font-semibold">{category} <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{elements.length}</span></summary>
-              {elements.map(element => <div key={element.id} className="flex items-start gap-3 border-t px-5 py-4">
-                <Checkbox  className="mt-1" aria-label={`Select ${element.label || "new element"}`}
-                  checked={selectedElements.includes(element.id)} onCheckedChange={event => setSelectedElements(current =>
-                    event ? [...current, element.id] : current.filter(id => id !== element.id))} />
+            return elements.length > 0 && <details key={category} className="group mb-4 overflow-hidden rounded-xl border bg-card" open={!!search || elementFilter !== "all" || undefined}>
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">{category} <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{elements.length}</span><ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden /></summary>
+              {elements.map(element => <div key={element.id} className={`flex items-center gap-3 px-5 py-2 ${selectingElements && selectedElements.includes(element.id) ? "bg-primary/10" : "hover:bg-muted/40"}`}>
                 <div className="min-w-0 flex-1">
-                <button type="button" className="text-left text-sm font-medium hover:underline" onClick={() => setEditingElement(element.id)}>{element.label || "New element"} <span className="ml-2 font-normal text-muted-foreground">{element.role} · {element.readable ? "Readable" : "Excluded"}</span></button>
+                <button type="button" className="flex w-full items-center gap-2 py-2 text-left text-sm" aria-pressed={selectingElements ? selectedElements.includes(element.id) : undefined} onClick={() => selectingElements ? setSelectedElements(current => current.includes(element.id) ? current.filter(id => id !== element.id) : [...current, element.id]) : setEditingElement(element.id)}><span className="min-w-0 flex-1"><span className="font-medium">{element.label || "New element"}</span> <span className="ml-2 text-xs text-muted-foreground">{element.role} · {element.readable ? "Readable" : "Excluded"}</span></span>{selectingElements && selectedElements.includes(element.id) && <Check className="size-4 shrink-0 text-primary" aria-hidden />}</button>
                 <Dialog open={editingElement === element.id} onOpenChange={open => { if (!open) setEditingElement(null); }}>
                 <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto p-0">
                 <DialogHeader className="border-b px-5 py-4 pr-12"><DialogTitle className="text-[17px] tracking-[-0.01em]">{element.label || "New element"}</DialogTitle><DialogDescription className="text-[13px] leading-5">Review what Geo can use about this element.</DialogDescription></DialogHeader>
@@ -470,7 +467,9 @@ function PageDetail({ api, orgId, siteId, pageId, embedded }: { api: Api; orgId:
                   <Button className="w-fit" variant="ghost" onClick={() => { setEditingElement(null); setDraft({ ...draft, elements: draft.elements.filter(item => item.id !== element.id) }); }}>Remove from draft</Button>
                 </div>
                 </DialogContent></Dialog>
-              </div></div>)}
+              </div>
+              {!selectingElements && <Switch aria-label={`Allow Geo to read ${element.label || "new element"}`} checked={element.readable} onCheckedChange={value => changeElement(element.id, { readable: value })} />}
+              </div>)}
             </details>;
           })}
         </>}

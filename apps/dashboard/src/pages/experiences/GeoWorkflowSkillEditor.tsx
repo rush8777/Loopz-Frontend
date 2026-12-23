@@ -2,8 +2,8 @@ import { createEditorSession, createExperience, deleteExperience } from "@/api/e
 import { openLiveEditorPopup, trackLiveEditorPopup } from "./liveEditorPopup";
 import { interfaceKnowledgeApi, type InterfaceElement, type InterfacePage } from "@/api/interfaceKnowledge";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, Check, MousePointer2, Route, Sparkles, Video } from "lucide-react";
-import { Button, Checkbox, Input, Label, Textarea } from "@movcues/ui";
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, MoreHorizontal, MousePointer2, Plus, Route, Sparkles, Trash2, Video } from "lucide-react";
+import { Button, Checkbox, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Input, Label, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from "@movcues/ui";
 import { agentSkills, type AgentSkill, type WorkflowScope, type WorkflowSkill, type SkillProposal } from "@/api/agentSkills";
 
 const emptyWorkflow: WorkflowSkill = {
@@ -99,10 +99,10 @@ function TargetPicker({ orgId, siteId, pages, entry, onChange }: {
   </>;
 }
 
-export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, recordingEnabled, documentId, storageKey, skill, inDialog, onClose, onChanged, onSelect }: {
-  orgId: string; siteId: string; executionEnabled: boolean; recordingEnabled?: boolean; documentId?: string; storageKey?: string; skill?: AgentSkill; inDialog?: boolean; onClose(): void; onChanged(): void; onSelect(id: string): void;
+export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, recordingEnabled, documentId, storageKey, skill, startFresh, inDialog, onClose, onChanged, onSelect }: {
+  orgId: string; siteId: string; executionEnabled: boolean; recordingEnabled?: boolean; documentId?: string; storageKey?: string; skill?: AgentSkill; startFresh?: boolean; inDialog?: boolean; onClose(): void; onChanged(): void; onSelect(id: string): void;
 }) {
-  const [restored] = useState(() => skill ? undefined : loadComposer(storageKey));
+  const [restored] = useState(() => skill || startFresh ? undefined : loadComposer(storageKey));
   const [record, setRecord] = useState(restored?.record ?? skill);
   const initial = record?.draft ?? emptyWorkflow;
   const [draft, setDraft] = useState(restored?.draft ?? initial);
@@ -390,6 +390,13 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
         <Button type="button" variant="ghost" className="ml-auto" onClick={closeComposer}>Close composer</Button>
       </div>
     </fieldset> : <fieldset aria-label={record ? "Edit natural-language skill" : "Review Skill"} className="grid gap-3" disabled={busy}>
+    <Tabs defaultValue="details">
+    <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4" aria-label="Skill editor sections">
+      <TabsTrigger value="details">Details</TabsTrigger><TabsTrigger value="workflow">Workflow</TabsTrigger><TabsTrigger value="requests">Requests</TabsTrigger><TabsTrigger value="settings">Settings</TabsTrigger>
+    </TabsList>
+    <TabsContent value="details" forceMount className="data-[state=inactive]:hidden">
+    <section className="grid gap-3 py-3" aria-labelledby="skill-details-heading">
+    <div><h4 id="skill-details-heading" className="text-sm font-semibold">Skill details</h4><p className="mt-1 text-xs text-muted-foreground">Give this skill a clear name and description.</p></div>
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(8rem,auto)]">
       <Label className={fieldClass}>Name<Input value={draft.metadata.name} maxLength={100} onChange={event => metadata("name", event.target.value)} /></Label>
       <Label className={fieldClass}>Mode<select className="rounded-md border bg-background p-2" value={draft.mode}
@@ -397,11 +404,15 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
         <option value="guide">Guide</option><option value="execute">{executionEnabled ? "Execute" : "Execute (draft only)"}</option>
       </select></Label>
     </div>
-    <div className="grid gap-3 sm:grid-cols-2">
       <Label className={fieldClass}>Description<Textarea value={draft.metadata.description} maxLength={500} rows={2} onChange={event => metadata("description", event.target.value)} /></Label>
+    </section>
+    </TabsContent>
+    <TabsContent value="workflow" forceMount className="grid gap-3 data-[state=inactive]:hidden">
+    <section className="grid gap-3 py-3" aria-labelledby="skill-workflow-heading">
+      <div><h4 id="skill-workflow-heading" className="text-sm font-semibold">Workflow</h4><p className="mt-1 text-xs text-muted-foreground">Describe what Geo should do and the result you expect.</p></div>
+      <Label className={fieldClass}>Instructions<Textarea value={draft.instructions} maxLength={2400} rows={3} onChange={event => change("instructions", event.target.value)} /></Label>
       <Label className={fieldClass}>Expected outcome<Textarea value={draft.expectedOutcome} maxLength={300} rows={2} onChange={event => change("expectedOutcome", event.target.value)} /></Label>
-    </div>
-    <Label className={fieldClass}>Instructions<Textarea value={draft.instructions} maxLength={2400} rows={3} onChange={event => change("instructions", event.target.value)} /></Label>
+    </section>
     {proposals.length > 0 && <ul className="grid gap-2 rounded-md border p-3">
       {proposals.map((item, index) => <li key={index} className="text-sm">
         {item.operation && <span className="capitalize">{item.operation} </span>}{item.label} <span className="text-xs text-muted-foreground">· {item.page}</span>
@@ -414,31 +425,23 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
           }>Review a fixed value</Button>}
       </li>)}
     </ul>}
-    <details open={draft.requiredInputs.length > 0 || draft.handoffConditions.length > 0 || undefined} className="rounded-lg border px-3 py-2">
-      <summary className="cursor-pointer text-sm font-medium">Visitor inputs and handoff</summary>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-        <LineList label="Required visitor inputs (one per line)" values={draft.requiredInputs} onChange={value => change("requiredInputs", value)} />
-        <LineList label="When to hand off to the visitor (one per line)" values={draft.handoffConditions} onChange={value => change("handoffConditions", value)} />
-      </div>
-    </details>
-    {manualReview && <LineList label="Example requests (one per line)" values={draft.metadata.intentExamples} onChange={value => metadata("intentExamples", value)} />}
-    <details className="grid gap-2"><summary className="cursor-pointer text-sm font-medium">Advanced settings</summary>
-    {!manualReview && <LineList label="Example requests (one per line)" values={draft.metadata.intentExamples} onChange={value => metadata("intentExamples", value)} />}
-    <LineList label="Applicable page paths (one per line)" values={draft.pages} onChange={value => change("pages", value)} />
-    <LineList label="Starting conditions (one per line)" values={draft.metadata.preconditions} onChange={value => metadata("preconditions", value)} />
-    <LineList label="Completion events (one per line)" values={draft.completionEvents} onChange={value => change("completionEvents", value)} />
-    </details>
-    {draft.mode === "execute" && <div className="grid gap-2 rounded-md border p-3">
-      <h3 className="text-sm font-medium">Permitted interactions</h3>
+    {draft.mode === "execute" && <div className="grid gap-3 py-2">
+      <div><h3 className="text-sm font-semibold">Permitted interactions</h3>
+      <p className="mt-1 text-xs text-muted-foreground">Review each action and approve it only if it has no consequential effects.</p></div>
       {(draft.requiredInputs.length > 0 || draft.metadata.preconditions.length > 0) && <p className="text-xs text-muted-foreground">
         Choose Guide mode for workflows that require visitor inputs or starting conditions.
       </p>}
       {pagesUnavailable && <p role="alert" className="text-sm">Couldn’t load approved interface pages.</p>}
-      <p className="text-xs text-muted-foreground">{executionEnabled ? "Review each interaction and approve only controls with non-consequential effects." : "Execution is unavailable for this site. You can save an Execute draft."}</p>
-      {draft.scope.map((entry, index) => <div key={index} className="grid gap-2 rounded border p-2">
-        <p className="text-sm font-medium capitalize">{entry.operation} {proposals.find(item => item.targetId === entry.targetId && item.page === entry.page)?.label ?? "approved control"}
-          <span className="ml-2 text-xs font-normal text-muted-foreground">{record?.workflow?.scope.some(rule => rule.targetId === entry.targetId && rule.page === entry.page && rule.operation === entry.operation && rule.interfaceRevision === entry.interfaceRevision && JSON.stringify(rule.allowedValues) === JSON.stringify(entry.allowedValues)) && !dirty ? "Authorized" : entry.reviewed ? "Reviewed" : "Proposed"}</span></p>
-        <details><summary className="cursor-pointer text-sm">Edit interaction</summary>
+      {!executionEnabled && <p className="text-xs text-muted-foreground">Execution is unavailable for this site. You can save an Execute draft.</p>}
+      {draft.scope.map((entry, index) => <div key={index} className="rounded-lg border bg-muted/20">
+        <details className="group">
+        <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-3 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1"><span className="block text-sm font-medium capitalize">{entry.operation} · {proposals.find(item => item.targetId === entry.targetId && item.page === entry.page)?.label ?? (entry.targetId ? "Approved control" : "Choose a control")}</span>
+          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{entry.page || "Choose a page"}</span></span>
+          <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">{record?.workflow?.scope.some(rule => rule.targetId === entry.targetId && rule.page === entry.page && rule.operation === entry.operation && rule.interfaceRevision === entry.interfaceRevision && JSON.stringify(rule.allowedValues) === JSON.stringify(entry.allowedValues)) && !dirty ? "Authorized" : entry.reviewed && entry.interfaceRevision === pages.find(page => page.route === entry.page)?.revision ? "Reviewed" : "Needs review"}</span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="grid gap-3 px-3 pb-3">
         <TargetPicker orgId={orgId} siteId={siteId} pages={pages} entry={entry} onChange={patch => updateScope(index, patch)} />
         <Label className={fieldClass}>Operation<select className="rounded-md border bg-background p-2" value={entry.operation}
           onChange={event => updateScope(index, { operation: event.target.value as WorkflowScope["operation"], allowedValues: [], reviewed: undefined })}>
@@ -447,27 +450,55 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
         {(entry.operation === "type" || entry.operation === "select") &&
           <Label className={fieldClass}>Approved value<Input maxLength={160} value={entry.allowedValues[0] ?? ""}
             onChange={event => updateScope(index, { allowedValues: event.target.value ? [event.target.value] : [], reviewed: undefined })} /></Label>}
-        </details>
-        <label className="flex items-center gap-2 text-sm">
+        <Button type="button" size="sm" variant="ghost" className="w-fit text-destructive" onClick={() => change("scope", draft.scope.filter((_, position) => position !== index))}><Trash2 className="size-4" aria-hidden />Remove interaction</Button>
+        </div></details>
+        <label className="flex items-start gap-2 px-3 pb-3 text-xs text-muted-foreground">
           <Checkbox checked={entry.reviewed === true && entry.interfaceRevision === pages.find(page => page.route === entry.page)?.revision} disabled={!entry.targetId || !pages.find(page => page.route === entry.page)?.revision}
             onCheckedChange={checked => updateScope(index, { reviewed: checked === true ? true : undefined, interfaceRevision: pages.find(page => page.route === entry.page)?.revision ?? undefined })} />
           I verified this interaction has no consequential effects.
         </label>
-        <Button type="button" size="sm" variant="outline" onClick={() => change("scope", draft.scope.filter((_, position) => position !== index))}>Remove interaction</Button>
       </div>)}
-      <Button type="button" size="sm" variant="outline" disabled={draft.scope.length >= 16}
-        onClick={() => change("scope", [...draft.scope, { page: "", targetId: "", operation: "click", allowedValues: [] }])}>Add interaction</Button>
+      <Button type="button" size="sm" variant="outline" className="w-fit" disabled={draft.scope.length >= 16}
+        onClick={() => change("scope", [...draft.scope, { page: "", targetId: "", operation: "click", allowedValues: [] }])}><Plus className="size-4" aria-hidden />Add interaction</Button>
     </div>}
+    </TabsContent>
+    <TabsContent value="requests" forceMount className="data-[state=inactive]:hidden">
+    <section className="grid gap-3 py-3" aria-labelledby="skill-requests-heading">
+      <div><h4 id="skill-requests-heading" className="text-sm font-semibold">Example requests</h4><p className="mt-1 text-xs text-muted-foreground">Help Geo recognize when a visitor needs this skill.</p></div>
+      <LineList label="Example requests (one per line)" values={draft.metadata.intentExamples} onChange={value => metadata("intentExamples", value)} />
+    </section>
+    </TabsContent>
+    <TabsContent value="settings" forceMount className="grid gap-3 data-[state=inactive]:hidden">
+    <section className="grid gap-3 py-3" aria-labelledby="skill-handoff-heading">
+      <h4 id="skill-handoff-heading" className="text-sm font-semibold">Visitor inputs and handoff</h4>
+      <LineList label="Required visitor inputs (one per line)" values={draft.requiredInputs} onChange={value => change("requiredInputs", value)} />
+      <LineList label="When to hand off to the visitor (one per line)" values={draft.handoffConditions} onChange={value => change("handoffConditions", value)} />
+    </section>
+    <section className="grid gap-3 py-3" aria-labelledby="skill-advanced-heading">
+      <h4 id="skill-advanced-heading" className="text-sm font-semibold">Advanced settings</h4>
+      <LineList label="Applicable page paths (one per line)" values={draft.pages} onChange={value => change("pages", value)} />
+      <LineList label="Starting conditions (one per line)" values={draft.metadata.preconditions} onChange={value => metadata("preconditions", value)} />
+      <LineList label="Completion events (one per line)" values={draft.completionEvents} onChange={value => change("completionEvents", value)} />
+    </section>
+    </TabsContent>
+    </Tabs>
     {status && <p role="status" className="text-sm">{status}</p>}
     {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2 pt-2">
+      {record && <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button type="button" size="icon" variant="ghost" aria-label="More skill actions"><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {record.enabled && <DropdownMenuItem onSelect={() => { onSelect(record.id); setStatus("Added to the Geo Agent draft. Publish the agent configuration to make the Skill available."); }}>Add to Geo Agent</DropdownMenuItem>}
+          {record.enabled && <DropdownMenuItem onSelect={() => void submit("disable")}>Disable published skill</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={() => void submit("delete")}>Delete skill</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>}
+      {!record && <Button type="button" size="sm" variant="ghost" onClick={() => goTo(manualReview ? "Goal" : "Source")}>Back</Button>}
+      <div className="ml-auto flex flex-wrap gap-2">
       <Button type="button" size="sm" disabled={!dirty} onClick={() => void submit("save")}>Save skill draft</Button>
       {record && <Button type="button" size="sm" variant="outline" disabled={dirty || executeInvalid} onClick={() => void submit("publish")}>Publish saved draft</Button>}
-      {record?.enabled && <Button type="button" size="sm" variant="outline" onClick={() => void submit("disable")}>Disable published skill</Button>}
-      {record && <Button type="button" size="sm" variant="ghost" onClick={() => void submit("delete")}>Delete skill</Button>}
-      {record?.enabled && <Button type="button" size="sm" variant="outline" onClick={() => { onSelect(record.id); setStatus("Added to the Geo Agent draft. Publish the agent configuration to make the Skill available."); }}>Add to Geo Agent</Button>}
-      {!record && <Button type="button" size="sm" variant="ghost" onClick={() => goTo(manualReview ? "Goal" : "Source")}>Back</Button>}
-      <Button type="button" size="sm" variant="ghost" onClick={closeComposer}>Close</Button>
+      {!inDialog && <Button type="button" size="sm" variant="ghost" onClick={closeComposer}>Close</Button>}
+      </div>
     </div>
     </fieldset>}
   </section>;

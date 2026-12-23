@@ -70,7 +70,7 @@ it("enables a disabled interface, saving and approving its draft first", async (
   await waitFor(() => expect(approve).toHaveBeenCalledExactlyOnceWith("p", 2));
   await waitFor(() => expect(update).toHaveBeenLastCalledWith("p", { version: 3, enabled: true }));
   expect(await screen.findByText("Geo can use this page’s approved interface.")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Chat availability" })).toHaveAttribute("href", "/experiences/geo-agents/settings?tab=launcher");
+  expect(screen.getByRole("link", { name: "Interface pages" })).toHaveAttribute("href", "/knowledge/interface");
 });
 
 it("reviews supported suggestions in the draft and marks controls without published evidence", async () => {
