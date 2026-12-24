@@ -30,7 +30,7 @@ export function GeoAgentOverview({ definition, editable, hasOtherAgents }: {
   const rules = targeting.pageRules.length;
   const coverage = rules ? `${rules} page ${rules === 1 ? "rule" : "rules"}` : "All pages";
   const summaries = {
-    settings: `${!geoAgent.enabled ? "Disabled" : !geoAgent.showLauncher ? "Launcher hidden" : coverage} · ${appearance.presentation === "side" ? (appearance.launcher === "label" ? "Icon + text" : "Icon launcher") : appearance.presentation === "both" ? "Dock + side launcher" : "Command dock"}`,
+    settings: `${!geoAgent.enabled ? "Disabled" : !geoAgent.showLauncher ? "Launcher hidden" : coverage} · ${appearance.presentation === "side" ? (appearance.launcher === "label" ? "Icon + text" : "Icon launcher") : "Command dock"}`,
     knowledge: `${sources} ${sources === 1 ? "source" : "sources"} selected`,
     skills: `${skills} ${skills === 1 ? "skill" : "skills"} selected`,
     activity: editable ? undefined : "Admin access",

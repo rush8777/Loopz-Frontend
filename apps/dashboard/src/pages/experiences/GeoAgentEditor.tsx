@@ -4,7 +4,7 @@ import type { SavedTheme } from "@/types/themes";
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Badge, Button, Checkbox, Switch, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
-import { Compass, MessageSquareMore, Minus, Pencil, SendHorizontal, SquarePen } from "lucide-react";
+import { Compass, MessageSquareMore, MousePointer, Minus, Pencil, SendHorizontal, SquarePen } from "lucide-react";
 import * as experiences from "@/api/experiences";
 import { useAuth } from "@/auth/AuthContext";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
@@ -108,7 +108,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const { geoAgent: config, targeting } = definition;
   const { appearance } = config;
   const dock = appearance.dock ?? { preset: "dark" as const, width: 440, radius: 24, offset: 16, showResources: true };
-  const dockMode = appearance.presentation ?? "dock";
+  const dockMode = appearance.presentation === "side" ? "side" : "dock";
   const updateDock = (patch: Partial<NonNullable<GeoAgentConfig["appearance"]["dock"]>>) => changeAppearance({ dock: { ...dock, ...patch } });
   const guidance = config.guidance ?? { enabled: false, collapseOnStart: !config.guidancePresentation, reopenOnEnd: true };
   const theme = config.themeSnapshot;
@@ -178,7 +178,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   useLayoutEffect(() => {
     if (!focusPreview.current) return;
     focusPreview.current = false;
-    (panelOpen ? previewInput : previewLauncher).current?.focus();
+    (panelOpen || dockMode === "dock" ? previewInput : previewLauncher).current?.focus();
     const launcher = previewLauncher.current;
     launcher?.getAnimations?.().forEach(animation => animation.cancel());
     const label = launcher?.querySelector("span");
@@ -363,16 +363,16 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         </label>
         <GeoAgentPageTargeting orgId={orgId} siteId={siteId} rules={targeting.pageRules} onChange={pageRules => changeTargeting({ pageRules })} editable={editable && !busy} />
         <Label className="grid gap-1.5">Geo presentation<select className={selectClass} value={dockMode} onChange={event => changeAppearance({ presentation: event.target.value as typeof dockMode })}>
-          <option value="dock">Bottom-center command dock</option><option value="side">Side chat only</option><option value="both">Command dock and side launcher</option>
+          <option value="dock">Bottom-center command dock</option><option value="side">Side chat</option>
         </select></Label>
         {dockMode !== "side" && <div className="grid gap-4 rounded-xl border p-4">
-          <div><h3 className="text-sm font-semibold">Command dock</h3><p className="text-xs text-muted-foreground">Idle appearance only. During a task, Geo uses the original compact execution dock.</p></div>
+          <div><h3 className="text-sm font-semibold">Command dock</h3><p className="text-xs text-muted-foreground">Applies to the collapsed and expanded command dock. During a task, Geo uses its original compact execution dock.</p></div>
           <div className="relative flex min-h-32 items-end justify-center overflow-hidden rounded-xl border bg-muted/30 px-2" style={{ paddingBottom: Math.min(40, dock.offset / 2) }}>
             <div className="flex min-w-0 items-center gap-2 border px-2 py-1.5 shadow-md" style={{ width: dock.width, maxWidth: "100%", borderRadius: dock.radius, background: dock.preset === "light" ? "#fff" : dock.preset === "glass" ? "#233149cc" : dock.preset === "gradient" ? "linear-gradient(115deg,#253044,#314a79)" : "#253044", color: dock.preset === "light" ? "#172033" : "#f5f7fc" }}>
               <img src="/geo/companion.webp" alt="" className="size-8 shrink-0 rounded-full object-cover" />
               <span className="min-w-0 flex-1 truncate text-xs opacity-80">{appearance.placeholder === "Ask a question…" ? "What would you like to do?" : appearance.placeholder}</span>
               {dock.showResources && <Compass className="size-4 shrink-0" aria-hidden="true" />}
-              <MessageSquareMore className="size-4 shrink-0" aria-hidden="true" />
+              <MousePointer className="size-4 shrink-0" aria-hidden="true" />
               <span className="grid size-8 shrink-0 place-items-center rounded-full" style={{ background: appearance.brandColor, color: launcherForeground(appearance.brandColor) }}><SendHorizontal className="size-4" aria-hidden="true" /></span>
             </div>
           </div>
@@ -456,9 +456,11 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
           <p className="mt-1 text-sm text-[var(--text-secondary)]">Preview and test your assistant privately.</p>
         </div>}
         <div className={isDashboardOverview ? "geo-agent-preview geo-agent-overview-stage rounded-xl" : "geo-agent-preview"}
-          data-side={appearance.position} data-theme={appearance.theme} style={previewStyle}>
-          {isDashboardOverview && <span className="geo-overview-try-label">Test {appearance.name}</span>}
-          <div id={previewPanelId} className="geo-agent-preview__panel" data-open={panelOpen} inert={!panelOpen}
+          data-side={appearance.position} data-theme={appearance.theme} data-presentation={dockMode} style={{ ...previewStyle,
+            ...(dockMode === "dock" ? { "--geo-preview-dock-width": `${dock.width}px`, "--geo-preview-dock-radius": `${dock.radius}px`, "--geo-preview-dock-offset": `${dock.offset}px`, "--geo-preview-dock-bg": dock.preset === "light" ? "#fff" : dock.preset === "glass" ? "#233149cc" : dock.preset === "gradient" ? "linear-gradient(115deg,#253044,#314a79)" : "#253044", "--geo-preview-dock-ink": dock.preset === "light" ? "#172033" : "#f5f7fc" } : {})
+          } as CSSProperties}>
+          {isDashboardOverview && dockMode === "side" && <span className="geo-overview-try-label">Test {appearance.name}</span>}
+          <div id={previewPanelId} className="geo-agent-preview__panel" data-open={panelOpen} inert={dockMode === "side" && !panelOpen}
             onKeyDown={event => {
               if (event.key === "Escape" && launcherVisible && !event.defaultPrevented) {
                 event.preventDefault();
@@ -466,8 +468,8 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
                 togglePreview(false);
               }
             }}>
-            <div className="geo-agent-preview__header">
-              {avatar && <img className="size-[26px] shrink-0 rounded-full object-cover" alt="" referrerPolicy="no-referrer" src={avatar} />}
+            <div className="geo-agent-preview__header" inert={dockMode === "dock" && !panelOpen}>
+              {dockMode === "side" && avatar && <img className="size-[26px] shrink-0 rounded-full object-cover" alt="" referrerPolicy="no-referrer" src={avatar} />}
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{appearance.name}</span>
               <div className="geo-agent-preview__controls"><button type="button" className="geo-agent-preview__icon" aria-label="New preview chat" disabled={testing} onClick={() => {
                 setQuestion("");
@@ -477,7 +479,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
               }}><SquarePen size={16} aria-hidden="true" /></button>
               {launcherVisible && <button type="button" className="geo-agent-preview__icon" aria-label="Collapse chat preview" onClick={() => togglePreview(false)}><Minus size={16} aria-hidden="true" /></button>}</div>
             </div>
-            <div className="geo-agent-preview__messages">
+            <div className="geo-agent-preview__messages" inert={dockMode === "dock" && !panelOpen}>
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{appearance.welcome}</p>
               {appearance.suggestions.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{appearance.suggestions.map((suggestion, index) => <button key={index} type="button" className="geo-agent-preview__suggestion"
                 onClick={() => { setQuestion(suggestion); previewInput.current?.focus(); }}>{suggestion}</button>)}</div>}
@@ -490,8 +492,10 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
               </div>}
             </div>
             <div className="geo-agent-preview__footer">
-              <form className="geo-agent-preview__composer" onSubmit={test}>
-                <input ref={previewInput} aria-label="Preview question" maxLength={1000} value={question} onChange={event => setQuestion(event.target.value)} placeholder={appearance.placeholder} />
+              <form className="geo-agent-preview__composer" onSubmit={event => { if (dockMode === "dock" && !panelOpen) setPreviewOpen(true); void test(event); }}>
+                {dockMode === "dock" && <img src="/geo/companion.webp" alt="" className="size-8 shrink-0 rounded-full object-cover" />}
+                <input ref={previewInput} onClick={() => { if (dockMode === "dock") setPreviewOpen(true); }} aria-label="Preview question" maxLength={1000} value={question} onChange={event => setQuestion(event.target.value)} placeholder={dockMode === "dock" && appearance.placeholder === "Ask a question…" ? "What would you like to do?" : appearance.placeholder} />
+                {dockMode === "dock" && <>{dock.showResources && <Compass size={16} aria-hidden="true" />}<MousePointer size={16} aria-hidden="true" /></>}
                 <button type="submit" className="geo-agent-preview__icon" aria-label="Ask" disabled={!editable || !question.trim() || testing || (mode === "visitor" && !visitorUrl.trim())}><SendHorizontal size={20} aria-hidden="true" /></button>
               </form>
               {testing && <p role="status" className="mt-1 text-xs">Preparing a response…</p>}
@@ -499,7 +503,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
               <p className="geo-agent-preview__attribution">AI assistance powered by <a href="https://movcues.com/" target="_blank" rel="noopener noreferrer">Movcues</a>. Screen access may read approved page controls when you ask. Responses may be inaccurate.</p>
             </div>
           </div>
-          {launcherVisible && <button ref={previewLauncher} type="button" className={isDashboardOverview ? "geo-agent-preview__launcher geo-agent-overview-launcher" : "geo-agent-preview__launcher"} aria-label={launcherText ? `${launcherText} · ${launcherName}` : launcherName}
+          {launcherVisible && dockMode === "side" && <button ref={previewLauncher} type="button" className={isDashboardOverview ? "geo-agent-preview__launcher geo-agent-overview-launcher" : "geo-agent-preview__launcher"} aria-label={launcherText ? `${launcherText} · ${launcherName}` : launcherName}
             aria-controls={previewPanelId} aria-expanded={panelOpen} inert={panelOpen && !isDashboardOverview} onClick={() => togglePreview(true)}>
             <MessageSquareMore size={24} aria-hidden="true" className="shrink-0" />
             {launcherText && <span>{launcherText}</span>}

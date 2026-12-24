@@ -356,7 +356,7 @@ it("enables chat and targets a registered page from Launcher settings", async ()
   expect(enabled).not.toBeChecked();
   fireEvent.click(enabled);
   expect(enabled).toBeChecked();
-  fireEvent.change(screen.getByLabelText("Geo presentation"), { target: { value: "both" } });
+  fireEvent.change(screen.getByLabelText("Geo presentation"), { target: { value: "dock" } });
   fireEvent.change(screen.getByLabelText("Finish"), { target: { value: "glass" } });
   fireEvent.change(screen.getByRole("slider", { name: /Width/ }), { target: { value: "500" } });
   fireEvent.click(screen.getByRole("switch", { name: "Show resource center" }));
@@ -367,7 +367,7 @@ it("enables chat and targets a registered page from Launcher settings", async ()
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(api.update).toHaveBeenCalledWith("org", "site-a", "agent", expect.objectContaining({
     definition: expect.objectContaining({
-      geoAgent: expect.objectContaining({ enabled: true, showLauncher: true, appearance: expect.objectContaining({ presentation: "both", dock: expect.objectContaining({ preset: "glass", width: 500, showResources: false }) }) }),
+      geoAgent: expect.objectContaining({ enabled: true, showLauncher: true, appearance: expect.objectContaining({ presentation: "dock", dock: expect.objectContaining({ preset: "glass", width: 500, showResources: false }) }) }),
       targeting: expect.objectContaining({
         pageRules: expect.arrayContaining([
           expect.objectContaining({ kind: "include", operator: "equals", value: "/app/billing" }),
