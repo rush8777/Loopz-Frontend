@@ -4,7 +4,7 @@ import type { SavedTheme } from "@/types/themes";
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Badge, Button, Checkbox, Switch, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Textarea } from "@movcues/ui";
-import { MessageSquareMore, Minus, Pencil, SendHorizontal, SquarePen } from "lucide-react";
+import { Compass, MessageSquareMore, Minus, Pencil, SendHorizontal, SquarePen } from "lucide-react";
 import * as experiences from "@/api/experiences";
 import { useAuth } from "@/auth/AuthContext";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
@@ -107,6 +107,9 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
   const focusPreview = useRef(false);
   const { geoAgent: config, targeting } = definition;
   const { appearance } = config;
+  const dock = appearance.dock ?? { preset: "dark" as const, width: 440, radius: 24, offset: 16, showResources: true };
+  const dockMode = appearance.presentation ?? "dock";
+  const updateDock = (patch: Partial<NonNullable<GeoAgentConfig["appearance"]["dock"]>>) => changeAppearance({ dock: { ...dock, ...patch } });
   const guidance = config.guidance ?? { enabled: false, collapseOnStart: !config.guidancePresentation, reopenOnEnd: true };
   const theme = config.themeSnapshot;
   const presentation = config.guidancePresentation ?? legacyPresentation;
@@ -353,16 +356,38 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
         </div>
       </fieldset>}
       {section === "settings" && settingsTab === "launcher" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
-        <div><h2 className="text-base font-semibold">Launcher and targeting</h2><p className="mt-1 text-sm text-muted-foreground">Enable chat, choose the product page, then publish to make it available.</p></div>
+        <div><h2 className="text-base font-semibold">Launcher and targeting</h2><p className="mt-1 text-sm text-muted-foreground">Choose how Geo appears, customize the command dock, then publish to your selected pages.</p></div>
         {dashboard?.segmentError && <ErrorNotice>Couldn’t load saved segments. Reload to try again.</ErrorNotice>}
-        <label className="flex items-center justify-between gap-3 text-sm font-medium">Enable chat
+        <label className="flex items-center justify-between gap-3 text-sm font-medium">Enable Geo
           <Switch checked={launcherVisible} onCheckedChange={value => changeConfig({ enabled: value, showLauncher: value })} />
         </label>
         <GeoAgentPageTargeting orgId={orgId} siteId={siteId} rules={targeting.pageRules} onChange={pageRules => changeTargeting({ pageRules })} editable={editable && !busy} />
+        <Label className="grid gap-1.5">Geo presentation<select className={selectClass} value={dockMode} onChange={event => changeAppearance({ presentation: event.target.value as typeof dockMode })}>
+          <option value="dock">Bottom-center command dock</option><option value="side">Side chat only</option><option value="both">Command dock and side launcher</option>
+        </select></Label>
+        {dockMode !== "side" && <div className="grid gap-4 rounded-xl border p-4">
+          <div><h3 className="text-sm font-semibold">Command dock</h3><p className="text-xs text-muted-foreground">Idle appearance only. During a task, Geo uses the original compact execution dock.</p></div>
+          <div className="relative flex min-h-32 items-end justify-center overflow-hidden rounded-xl border bg-muted/30 px-2" style={{ paddingBottom: Math.min(40, dock.offset / 2) }}>
+            <div className="flex min-w-0 items-center gap-2 border px-2 py-1.5 shadow-md" style={{ width: dock.width, maxWidth: "100%", borderRadius: dock.radius, background: dock.preset === "light" ? "#fff" : dock.preset === "glass" ? "#233149cc" : dock.preset === "gradient" ? "linear-gradient(115deg,#253044,#314a79)" : "#253044", color: dock.preset === "light" ? "#172033" : "#f5f7fc" }}>
+              <img src="/geo/companion.webp" alt="" className="size-8 shrink-0 rounded-full object-cover" />
+              <span className="min-w-0 flex-1 truncate text-xs opacity-80">{appearance.placeholder === "Ask a question…" ? "What would you like to do?" : appearance.placeholder}</span>
+              {dock.showResources && <Compass className="size-4 shrink-0" aria-hidden="true" />}
+              <MessageSquareMore className="size-4 shrink-0" aria-hidden="true" />
+              <span className="grid size-8 shrink-0 place-items-center rounded-full" style={{ background: appearance.brandColor, color: launcherForeground(appearance.brandColor) }}><SendHorizontal className="size-4" aria-hidden="true" /></span>
+            </div>
+          </div>
+          <Label className="grid gap-1.5">Finish<select className={selectClass} value={dock.preset} onChange={event => updateDock({ preset: event.target.value as typeof dock.preset })}><option value="dark">Midnight</option><option value="glass">Frosted glass</option><option value="light">Porcelain</option><option value="gradient">Blue gradient</option></select></Label>
+          <Label className="grid gap-1.5">Width · {dock.width}px<input type="range" min={320} max={620} step={10} value={dock.width} onChange={event => updateDock({ width: Number(event.target.value) })} /></Label>
+          <Label className="grid gap-1.5">Corner radius · {dock.radius}px<input type="range" min={10} max={30} value={dock.radius} onChange={event => updateDock({ radius: Number(event.target.value) })} /></Label>
+          <Label className="grid gap-1.5">Bottom offset · {dock.offset}px<input type="range" min={8} max={80} value={dock.offset} onChange={event => updateDock({ offset: Number(event.target.value) })} /></Label>
+          <label className="flex items-center justify-between gap-3 text-sm font-medium">Show resource center<Switch checked={dock.showResources} onCheckedChange={showResources => updateDock({ showResources })} /></label>
+        </div>}
+        {dockMode !== "dock" && <>
           <Label className="grid gap-1.5">Launcher style<select className={selectClass} value={appearance.launcher} onChange={event => changeAppearance({ launcher: event.target.value as typeof appearance.launcher })}><option value="icon">Icon</option><option value="label">Icon + text</option></select></Label>
           <Label className="grid gap-1.5">Launcher position<select className={selectClass} value={appearance.position} onChange={event => changeAppearance({ position: event.target.value as typeof appearance.position })}><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></Label>
         {appearance.launcher === "label" && <Label className="grid gap-1.5">Launcher label<Input value={appearance.launcherLabel} maxLength={35} onChange={event => changeAppearance({ launcherLabel: event.target.value })} /></Label>}
 
+        </>}
         <AudienceTargeting audience={targeting.audience} segments={segments} onChange={audience => changeTargeting({ audience })} />
         {identityNeeded && !config.identityPublicKey && <p className="text-sm text-muted-foreground">Verified audiences require a visitor identity public key. <Button variant="ghost" type="button" onClick={() => setSettingsTab("advanced")}>Open advanced settings</Button></p>}
       </fieldset>}
