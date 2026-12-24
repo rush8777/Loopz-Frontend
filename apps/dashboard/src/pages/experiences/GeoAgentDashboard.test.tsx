@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
 }));
 const workspace = vi.hoisted(() => ({ orgId: "org", siteId: "site-a", role: "OWNER" }));
 
+vi.mock("@/auth/AuthContext", () => ({ useAuth: () => ({ user: { id: "user" } }) }));
 vi.mock("@/auth/WorkspaceContext", () => ({ useWorkspace: () => ({
   currentOrg: { orgId: workspace.orgId, role: workspace.role }, currentSite: { id: workspace.siteId, name: workspace.siteId },
 }) }));
@@ -349,10 +350,14 @@ it("enables chat and targets a registered page from Launcher settings", async ()
   api.update.mockResolvedValue(draft);
 
   render(page(geoAgentPages[1].path + "?tab=launcher"));
-  const enabled = await screen.findByRole("switch", { name: "Enable chat" });
+  const enabled = await screen.findByRole("switch", { name: "Enable Geo" });
   expect(enabled).not.toBeChecked();
   fireEvent.click(enabled);
   expect(enabled).toBeChecked();
+  fireEvent.change(screen.getByLabelText("Geo presentation"), { target: { value: "both" } });
+  fireEvent.change(screen.getByLabelText("Finish"), { target: { value: "glass" } });
+  fireEvent.change(screen.getByRole("slider", { name: /Width/ }), { target: { value: "500" } });
+  fireEvent.click(screen.getByRole("switch", { name: "Show resource center" }));
 
   await screen.findByRole("option", { name: "Billing (/app/billing)" });
   expect(screen.queryByRole("option", { name: "Archived (/archive)" })).toBeNull();
@@ -360,7 +365,7 @@ it("enables chat and targets a registered page from Launcher settings", async ()
   fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
   await waitFor(() => expect(api.update).toHaveBeenCalledWith("org", "site-a", "agent", expect.objectContaining({
     definition: expect.objectContaining({
-      geoAgent: expect.objectContaining({ enabled: true, showLauncher: true }),
+      geoAgent: expect.objectContaining({ enabled: true, showLauncher: true, appearance: expect.objectContaining({ presentation: "both", dock: expect.objectContaining({ preset: "glass", width: 500, showResources: false }) }) }),
       targeting: expect.objectContaining({
         pageRules: expect.arrayContaining([
           expect.objectContaining({ kind: "include", operator: "equals", value: "/app/billing" }),
