@@ -102,6 +102,7 @@ it("previews the draft launcher text and toggles the chat with keyboard focus", 
   render(page("/experiences/geo-agents/appearance"));
 
   fireEvent.click(await screen.findByRole("button", { name: "Launcher" }));
+  fireEvent.change(await screen.findByLabelText("Geo presentation"), { target: { value: "side" } });
   const style = await screen.findByLabelText("Launcher style");
   fireEvent.change(style, { target: { value: "label" } });
   fireEvent.change(screen.getByLabelText("Launcher label"), { target: { value: "Help with billing" } });
@@ -139,6 +140,7 @@ it("uses the overview as a hub for live preview and agent settings", async () =>
   fireEvent.click(manage.getByRole("link", { name: "Settings" }));
   fireEvent.change(screen.getByLabelText("Assistant name"), { target: { value: "Billing assistant" } });
   fireEvent.click(screen.getByRole("button", { name: "Launcher" }));
+  fireEvent.change(screen.getByLabelText("Geo presentation"), { target: { value: "side" } });
   fireEvent.change(screen.getByLabelText("Launcher style"), { target: { value: "label" } });
   fireEvent.click(screen.getByRole("link", { name: "Geo Agent overview" }));
   expect(within(screen.getByRole("region", { name: "Widget preview" })).getByText("Billing assistant")).toBeVisible();
@@ -198,7 +200,7 @@ it("retains unsaved changes across pages, reuses Knowledge, and publishes one re
   fireEvent.change(await screen.findByLabelText("Assistant name"), { target: { value: "Invoice support" } });
   open("Knowledge");
   expect(await screen.findByRole("button", { name: "Add source" })).toBeVisible();
-  for (const name of [/Docs/, /FAQs/]) fireEvent.click(await screen.findByRole("checkbox", { name }));
+  for (const name of [/Docs/, /FAQs/]) fireEvent.click(await screen.findByRole("switch", { name }));
   open("Skills");
   for (const name of [/Invoices/, /Teams/]) fireEvent.click(await screen.findByRole("checkbox", { name }));
   open("Settings");
@@ -223,7 +225,7 @@ it("retains unsaved changes across pages, reuses Knowledge, and publishes one re
   open("Settings");
   expect(screen.getByLabelText("Assistant name")).toHaveValue("Invoice support");
   open("Knowledge");
-  expect(await screen.findByRole("checkbox", { name: /Docs/ })).toBeChecked();
+  expect(await screen.findByRole("switch", { name: /Docs/ })).toBeChecked();
   expect(api.update).not.toHaveBeenCalled();
   expect(api.list).toHaveBeenCalledTimes(1);
 
