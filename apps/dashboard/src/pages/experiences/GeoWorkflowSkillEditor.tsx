@@ -140,6 +140,9 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
   }, [orgId, siteId, draft.mode, recordingSetup, step]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [recoveryId, setRecoveryId] = useState("");
+  const [recoveryQuestion, setRecoveryQuestion] = useState("");
+  const [recoveryAnswer, setRecoveryAnswer] = useState("");
   useEffect(() => {
     if (!restored?.record) return;
     const controller = new AbortController();
@@ -277,6 +280,41 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Couldn’t generate the Skill.");
     } finally { setBusy(false); setStatus(""); }
+  }
+
+  // A legacy draft without evidence cannot identify its original recording. Require
+  // the administrator to choose the exact checkpoint; the existing API verifies
+  // its owner, site, purpose and revision before composition or saving.
+  async function recoverRecording() {
+    const id = recoveryId.trim();
+    if (busy || !record || !id || draft.evidence?.recording || recoveryQuestion && !recoveryAnswer.trim()) return;
+    setBusy(true);
+    setError("");
+    setStatus("Recovering recording…");
+    try {
+      const api = agentSkills(orgId, siteId);
+      const recording = await api.recording(id);
+      if (!recording.finished || !recording.targets) throw new Error("Choose a finished Skill recording with captured controls.");
+      const goal = [draft.instructions, draft.expectedOutcome && "Expected outcome: " + draft.expectedOutcome].filter(Boolean).join("\n").slice(0, 1500);
+      const result = await api.generate({ objective: goal, mode: draft.mode, captureId: id, captureRevision: recording.revision,
+        ...(recoveryQuestion && { answer: (recoveryQuestion + " " + recoveryAnswer.trim()).slice(0, 1500) }) });
+      if (result.question) { setRecoveryQuestion(result.question); setRecoveryAnswer(""); setStatus(""); return; }
+      const evidence = result.draft?.evidence?.recording;
+      if (!result.draft || evidence?.id !== id || evidence.revision !== recording.revision || evidence.targets !== recording.targets)
+        throw new Error("Geo could not recover verified recording evidence.");
+      // Replace the unsaved review draft only. The published revision and saved
+      // draft stay unchanged until the administrator explicitly saves/publishes.
+      setDraft(result.draft);
+      setProposals(result.proposals ?? result.draft.evidence?.proposals ?? []);
+      setCaptureId(id);
+      setSource("recording");
+      setRecoveryQuestion("");
+      setRecoveryAnswer("");
+      setStatus("Recording recovered. Review the regenerated draft before saving.");
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not recover the recording.");
+      setStatus("");
+    } finally { setBusy(false); }
   }
 
   async function submit(action: "save" | "publish" | "disable" | "delete") {
@@ -424,6 +462,17 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
       <Label className={fieldClass}>Expected outcome<Textarea value={draft.expectedOutcome} maxLength={300} rows={2} onChange={event => change("expectedOutcome", event.target.value)} /></Label>
     </section>
     {draft.evidence?.recording && <p className="text-sm text-muted-foreground">Recording saved · {draft.evidence.recording.targets} captured controls</p>}
+    {record && recordingEnabled && !draft.evidence?.recording && <details className="grid gap-2 rounded-md border p-3">
+      <summary className="cursor-pointer text-sm font-medium">Recover an existing recording</summary>
+      <p className="mt-2 text-xs text-muted-foreground">If this draft lost its recording reference, enter the original Skill recording ID. Geo will regenerate the review draft; your saved and published versions stay unchanged until you save or publish.</p>
+      <Label className={fieldClass}>Original recording ID<Input maxLength={100} value={recoveryId} onChange={event => {
+        setRecoveryId(event.target.value); setRecoveryQuestion(""); setRecoveryAnswer("");
+      }} /></Label>
+      {recoveryQuestion && <Label className={fieldClass}>{recoveryQuestion}<Input maxLength={500} value={recoveryAnswer} onChange={event => setRecoveryAnswer(event.target.value)} /></Label>}
+      <Button type="button" size="sm" variant="outline" className="mt-2 w-fit" disabled={!recoveryId.trim() || !!recoveryQuestion && !recoveryAnswer.trim()} onClick={() => void recoverRecording()}>
+        {recoveryQuestion ? "Continue recovery" : "Regenerate from recording"}
+      </Button>
+    </details>}
     {proposals.length > 0 && <ul className="grid gap-2 rounded-md border p-3">
       {proposals.map((item, index) => <li key={index} className="text-sm">
         {item.operation && <span className="capitalize">{item.operation} </span>}{item.label} <span className="text-xs text-muted-foreground">· {item.page}</span>
