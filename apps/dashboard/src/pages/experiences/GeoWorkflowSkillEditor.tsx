@@ -203,7 +203,7 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
     setError("");
     try {
       const capture = captureId ?? (await createExperience(orgId, siteId, {
-        kind: "guide", builderMode: "onsite", guideCreation: "guided_capture",
+        kind: "guide", builderMode: "onsite", guideCreation: "skill_demonstration",
         name: `Skill recording ${crypto.randomUUID()}`, buildUrl, template: "blank", useBuildPageAsTarget: false,
       })).id;
       storeComposer(storageKey, { ...snapshot, captureId: capture, recordingSetup: false });
@@ -244,6 +244,7 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
       let evidence: { captureId?: string; captureRevision?: number } = {};
       if (useRecording && captureId) {
         const recording = await api.recording(captureId);
+        if (!recording.finished) { setError("Finish the demonstration in Guided Capture before generating."); return; }
         if (!recording.targets) { setError("Select at least one control in Guided Capture before generating."); return; }
         evidence = { captureId, captureRevision: recording.revision };
       }

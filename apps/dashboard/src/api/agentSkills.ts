@@ -67,7 +67,7 @@ export const agentSkills = (orgId: string, siteId: string) => {
   const guide = (id: string) => `${base}/${encodeURIComponent(id)}`;
   return {
     list: (signal?: AbortSignal) => apiRequest<{ skills: AgentSkill[]; executionEnabled?: boolean; recordingEnabled?: boolean }>(base, { signal }),
-    recording: (id: string) => apiRequest<{ revision: number; targets: number }>(
+    recording: (id: string) => apiRequest<{ revision: number; targets: number; finished: boolean }>(
       `${base}/workflows/recordings/${encodeURIComponent(id)}`),
     generate: (body: { objective: string; mode: WorkflowSkill["mode"]; captureId?: string; captureRevision?: number; documentId?: string; answer?: string }) =>
       apiRequest<{ draft?: WorkflowSkill; question?: string; proposals?: SkillProposal[] }>(`${base}/workflows/generate`, { method: "POST", body }),
