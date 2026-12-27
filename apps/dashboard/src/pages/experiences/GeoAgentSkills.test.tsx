@@ -3,15 +3,15 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { GeoAgentSkills, SkillPreviewDiagnostics } from "./GeoAgentSkills";
 
-const { list, createWorkflow, updateWorkflow, generate, listPages, loadPage } = vi.hoisted(() => ({ list: vi.fn(), createWorkflow: vi.fn(), updateWorkflow: vi.fn(), generate: vi.fn(), listPages: vi.fn(), loadPage: vi.fn() }));
+const { list, createWorkflow, updateWorkflow, generate, recording, listPages, loadPage } = vi.hoisted(() => ({ list: vi.fn(), createWorkflow: vi.fn(), updateWorkflow: vi.fn(), generate: vi.fn(), recording: vi.fn(), listPages: vi.fn(), loadPage: vi.fn() }));
 vi.mock("@/api/agentSkills", async importOriginal => ({
   ...await importOriginal<typeof import("@/api/agentSkills")>(),
-  agentSkills: () => ({ list, createWorkflow, updateWorkflow, generate }),
+  agentSkills: () => ({ list, createWorkflow, updateWorkflow, generate, recording }),
 }));
 
 vi.mock("@/api/interfaceKnowledge", () => ({ interfaceKnowledgeApi: () => ({ list: listPages, load: loadPage }) }));
 
-beforeEach(() => { list.mockReset(); createWorkflow.mockReset(); updateWorkflow.mockReset(); generate.mockReset(); listPages.mockReset(); loadPage.mockReset(); });
+beforeEach(() => { list.mockReset(); createWorkflow.mockReset(); updateWorkflow.mockReset(); generate.mockReset(); recording.mockReset(); listPages.mockReset(); loadPage.mockReset(); });
 
 it("loads and searches the site registry, exposes readiness, and selects explicitly", async () => {
   list.mockResolvedValue({ skills: [
@@ -192,4 +192,33 @@ it("restores recorded proposals on reopening and permits bound visitor inputs af
   await waitFor(() => expect(screen.getByRole("button", { name: "Publish saved draft" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Publish saved draft" }));
   await waitFor(() => expect(updateWorkflow).toHaveBeenCalledWith("workflow", "reviewed", "publish", undefined));
+});
+
+it("recovers an explicitly identified finished recording into a legacy review draft without publishing", async () => {
+  const { GeoWorkflowSkillEditor } = await import("./GeoWorkflowSkillEditor");
+  const draft = {
+    metadata: { name: "Prepare details", description: "Prepare the details form", intentExamples: ["Prepare details"], keywords: [], preconditions: [] },
+    instructions: "Enter the name.", pages: ["/details"], mode: "execute" as const, scope: [],
+    requiredInputs: [], expectedOutcome: "Details ready.", completionEvents: [], handoffConditions: [],
+  };
+  const skill = { id: "legacy", revision: "rev", draftRevision: "saved", draft, metadata: draft.metadata,
+    guideId: null, guideVersionId: null, status: "draft" as const, enabled: false };
+  const evidence = { recording: { id: "original", revision: 3, targets: 1 }, proposals: [{ label: "Name", page: "/details", operation: "type", targetId: "name" }] };
+  list.mockResolvedValue({ skills: [skill] });
+  listPages.mockResolvedValue([]);
+  recording.mockResolvedValueOnce({ revision: 2, targets: 1, finished: false }).mockResolvedValueOnce({ revision: 3, targets: 1, finished: true });
+  generate.mockResolvedValue({ draft: { ...draft, evidence }, proposals: evidence.proposals });
+  render(<GeoWorkflowSkillEditor orgId="org" siteId="site" skill={skill} executionEnabled recordingEnabled onClose={vi.fn()} onChanged={vi.fn()} onSelect={vi.fn()} />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Workflow" }), { button: 0, ctrlKey: false });
+  fireEvent.click(screen.getByText("Recover an existing recording"));
+  fireEvent.change(screen.getByLabelText("Original recording ID"), { target: { value: "original" } });
+  fireEvent.click(screen.getByRole("button", { name: "Regenerate from recording" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose a finished Skill recording");
+  expect(generate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Regenerate from recording" }));
+  expect(await screen.findByText("Recording saved · 1 captured controls")).toBeInTheDocument();
+  expect(generate).toHaveBeenCalledWith({ objective: "Enter the name.\nExpected outcome: Details ready.", mode: "execute", captureId: "original", captureRevision: 3 });
+  expect(screen.getByRole("button", { name: "Save skill draft" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Publish saved draft" })).toBeDisabled();
+  expect(updateWorkflow).not.toHaveBeenCalled();
 });
