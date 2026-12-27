@@ -9,6 +9,7 @@ import { useWorkspace } from "@/auth/WorkspaceContext";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { ErrorNotice } from "@/components/PageSurface";
+import { ExecutionPolicySettings } from "./ExecutionPolicySettings";
 import { KnowledgeTabs } from "./KnowledgeTabs";
 
 const root = "/knowledge/interface";
@@ -312,6 +313,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
           <p className="mt-1 break-all text-sm text-muted-foreground">{page.route}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <ExecutionPolicySettings api={api} siteId={siteId} page={page} />
           {!page.archived && (!page.enabled || !page.active || dirty || JSON.stringify(page.active) !== JSON.stringify(page.draft)) &&
             <Button disabled={pending || draft.elements.some(element => !element.label.trim())}
               onClick={() => void apply(publishInterface)}>{page.active && page.enabled ? "Approve changes" : "Enable interface for Geo"}</Button>}
