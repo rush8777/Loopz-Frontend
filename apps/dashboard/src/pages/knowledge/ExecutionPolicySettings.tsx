@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
-import { Search } from "lucide-react";
-import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, Label, Switch } from "@movcues/ui";
-import { ErrorNotice } from "@/components/PageSurface";
-import type { ExecutionPolicy, ExecutionPolicyState, ExecutionRule, InterfaceElement, InterfacePageDetails, interfaceKnowledgeApi } from "@/api/interfaceKnowledge";
+import { Input, Label, Switch } from "@movcues/ui";
+import type { ExecutionPolicy, ExecutionPolicyState, ExecutionRule, InterfaceElement, InterfacePage, InterfacePageDetails, interfaceKnowledgeApi } from "@/api/interfaceKnowledge";
 
 type Api = ReturnType<typeof interfaceKnowledgeApi>;
 type Entry = ExecutionPolicy["controls"][number];
+type Edit = { entry: Entry | null; basis?: string };
 const field = "rounded-md border bg-background px-3 py-2 text-sm";
-const MAX_POLICY_CONTROLS = 500;
 const risks: Entry["risk"][] = ["unknown", "low", "moderate", "high", "critical"];
 
 function defaultRule(page: InterfacePageDetails, target: InterfaceElement): ExecutionRule | undefined {
-  const base = { page: page.route, targetId: target.id, interfaceRevision: page.revision!, allowedValues: [] };
+  if (!target.readable || !target.selectors.length || !target.label.trim()) return;
+  const base = { page: page.route, targetId: target.id, interfaceRevision: page.revision ?? "", allowedValues: [] };
   if (target.role === "link" && target.destination) return { ...base, operation: "navigate" };
   if (target.role === "textbox") return { ...base, operation: "type", valuePolicy: "visitor_text", inputName: target.label };
   if (target.role === "checkbox") return { ...base, operation: "select", valuePolicy: "visitor_checkbox", inputName: target.label };
@@ -19,153 +18,135 @@ function defaultRule(page: InterfacePageDetails, target: InterfaceElement): Exec
   if (["button", "tab", "menuitem"].includes(target.role)) return { ...base, operation: "click" };
 }
 
-export function ExecutionPolicySettings({ api, siteId, page }: { api: Api; siteId: string; page: InterfacePageDetails }) {
+// Authorization must be bound to the actual element reviewed in this edit session.
+const normalize = (value: string) => value.normalize("NFKC").replace(/\s+/g, " ").trim();
+const basis = (element: InterfaceElement) => JSON.stringify([element.id, normalize(element.label), element.role, normalize(element.description),
+  element.selectors, element.destination, normalize(element.parentLabel ?? ""), normalize(element.container ?? ""), normalize(element.region ?? ""), element.readable]);
+
+export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePageDetails | null, destinations: InterfacePage[], epoch: number) {
   const [state, setState] = useState<ExecutionPolicyState | null>(null);
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<ExecutionPolicy | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(!!api.executionPolicy);
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const [enabledEdit, setEnabledEdit] = useState<boolean | undefined>();
+  const [blockedEdit, setBlockedEdit] = useState<boolean | undefined>();
   useEffect(() => {
     if (!api.executionPolicy) return;
     const controller = new AbortController();
-    void api.executionPolicy(controller.signal).then(value => { if (!controller.signal.aborted) setState(value); }).catch(() => {});
+    setLoading(true);
+    void api.executionPolicy(controller.signal).then(value => {
+      if (!controller.signal.aborted) {
+        setState(value); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined);
+      }
+    }).catch(() => { if (!controller.signal.aborted) setState(null); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [api]);
+  }, [api, epoch]);
 
-  if (!state?.available) return null;
-  const targets = page.revision ? page.active?.elements.filter(target => target.readable && target.selectors.length && defaultRule(page, target)) ?? [] : [];
-  const onPage = (entry: Entry) => entry.siteId === siteId && entry.pageId === page.id;
-  const entries = draft?.controls.filter(onPage) ?? [];
-  const added = new Set(entries.map(entry => entry.rule.targetId));
-  const available = targets.filter(target => !added.has(target.id));
-  const term = search.trim().toLowerCase();
-  const visible = available.filter(target => [target.label, target.role, target.description, target.parentLabel, target.container].join(" ").toLowerCase().includes(term));
-  const selectedTargets = available.filter(target => selected.includes(target.id));
-  const selectedVisible = visible.filter(target => selected.includes(target.id)).length;
-  const allVisibleSelected = visible.length > 0 && selectedVisible === visible.length;
-  const remaining = MAX_POLICY_CONTROLS - (draft?.controls.length ?? 0);
-  const update = (targetId: string, patch: Partial<Entry>) => setDraft(previous => previous && ({ ...previous,
-    controls: previous.controls.map(entry => onPage(entry) && entry.rule.targetId === targetId ? { ...entry, ...patch } : entry) }));
-  const remove = (targetId: string) => setDraft(previous => previous && ({ ...previous,
-    controls: previous.controls.filter(entry => !(onPage(entry) && entry.rule.targetId === targetId)) }));
-  const denyPage = draft?.denied.some(entry => entry.siteId === siteId && entry.pageId === page.id && !entry.controlId && !entry.routePrefix) ?? false;
-
-  function toggleVisible(checked: boolean) {
-    const ids = visible.map(target => target.id);
-    setSelected(previous => checked ? [...new Set([...previous, ...ids])] : previous.filter(id => !ids.includes(id)));
-  }
-
-  function addSelected() {
-    if (!draft || !page.revision || !selectedTargets.length || selectedTargets.length > remaining) return;
-    const additions = selectedTargets.flatMap(target => {
-      const rule = defaultRule(page, target);
-      // Adding a control is not approval to execute it. Each risk still requires review.
-      return rule ? [{ siteId, pageId: page.id, risk: "unknown" as const, rule }] : [];
+  const onPage = (entry: Entry) => entry.siteId === siteId && entry.pageId === page?.id;
+  const pageRestriction = (entry: ExecutionPolicy["denied"][number]) => entry.siteId === siteId && entry.pageId === page?.id && !entry.controlId && !entry.routePrefix;
+  const enabled = enabledEdit ?? state?.policy.enabled ?? false;
+  const originalBlocked = state?.policy.denied.some(pageRestriction) ?? false;
+  const blocked = blockedEdit ?? originalBlocked;
+  const dirty = Object.keys(edits).length > 0 || enabled !== (state?.policy.enabled ?? false) || blocked !== originalBlocked;
+  const existing = (id: string) => state?.policy.controls.find(entry => onPage(entry) && entry.rule.targetId === id);
+  const entryFor = (id: string) => id in edits ? edits[id].entry ?? undefined : existing(id);
+  const staged = (id: string) => id in edits;
+  const canNavigate = (element: InterfaceElement) => element.role === "link" && !!element.destination &&
+    !!destinations.find(destination => destination.route === element.destination && destination.id !== page?.id && destination.enabled && !destination.archived && destination.revision && destination.liveEnabled);
+  const eligible = (element: InterfaceElement) => !!page && !!defaultRule(page, element) &&
+    (element.role !== "link" || canNavigate(element));
+  const queue = (element: InterfaceElement, entry: Entry | null) => {
+    if (!state?.available) return;
+    setEdits(previous => {
+      const next = { ...previous };
+      if (!entry && !existing(element.id)) delete next[element.id];
+      else next[element.id] = { entry, ...(entry && { basis: basis(element) }) };
+      return next;
     });
-    setDraft(previous => previous && ({ ...previous, controls: [...previous.controls, ...additions] }));
-    setSelected([]);
-    setSearch("");
-    setError("");
+  };
+  function toggle(element: InterfaceElement, allow: boolean) {
+    if (!page || !state?.available) return;
+    if (!allow) { if (entryFor(element.id)) queue(element, null); return; }
+    if (!eligible(element)) return;
+    const rule = defaultRule(page, element)!;
+    queue(element, { siteId, pageId: page.id, risk: rule.operation === "navigate" ? "low" : "unknown", rule });
   }
-
-  async function save() {
-    if (!state || !draft || busy || selectedTargets.length) return;
-    const policy = { ...draft, controls: draft.controls.map(entry => onPage(entry) && entry.rule.valuePolicy === "visitor_choice"
-      ? { ...entry, rule: { ...entry.rule, allowedValues: entry.rule.allowedValues.map(value => value.trim()).filter(Boolean) } } : entry) };
-    const invalidChoice = policy.controls.find(entry => onPage(entry) && entry.rule.valuePolicy === "visitor_choice" &&
-      (!entry.rule.allowedValues.length || entry.rule.allowedValues.length > 12 || entry.rule.allowedValues.some(value => value.length > 160) ||
-        new Set(entry.rule.allowedValues).size !== entry.rule.allowedValues.length));
-    if (invalidChoice) {
-      setError(`Enter 1–12 distinct approved choices for ${targets.find(target => target.id === invalidChoice.rule.targetId)?.label ?? "the selection control"} (up to 160 characters each).`);
-      return;
+  function markReadable(element: InterfaceElement, readable: boolean) {
+    if (!state?.available) return;
+    if (!readable) toggle(element, false);
+    // Read approval for verified navigation is also explicit navigation
+    // authorization. Data entry and mutations still require separate review.
+    else if (canNavigate(element) && !entryFor(element.id)) toggle({ ...element, readable: true }, true);
+  }
+  const needsReview = (element: InterfaceElement) => {
+    const entry = entryFor(element.id);
+    return !!entry && (staged(element.id) ? edits[element.id].basis !== basis(element) : entry.rule.interfaceRevision !== page?.revision || !page?.active?.elements.some(target => target.id === element.id && basis(target) === basis(element)));
+  };
+  function update(element: InterfaceElement, patch: Partial<Entry>) {
+    const entry = entryFor(element.id);
+    if (entry && !needsReview(element)) queue(element, { ...entry, ...patch });
+  }
+  function status(element: InterfaceElement) {
+    const entry = entryFor(element.id);
+    if (!entry) return staged(element.id) ? "Permission removal pending" : "Not permitted";
+    const restricted = state?.policy.denied.some(item => !pageRestriction(item) &&
+      (!item.siteId || item.siteId === siteId) && (!item.pageId || item.pageId === page?.id) &&
+      (!item.controlId || item.controlId === element.id) &&
+      (!item.routePrefix || item.routePrefix === "/" || page?.route === item.routePrefix || page?.route.startsWith(item.routePrefix + "/")));
+    if (!enabled || blocked || restricted) return "Execution disabled";
+    if (needsReview(element)) return "Review changed control";
+    if (!eligible(element) || !page?.draft.liveEnabled) return "Unavailable";
+    if (!["low", "moderate"].includes(entry.risk)) return "Manual only";
+    return staged(element.id) ? "Pending approval" : page?.status === "ready" ? "Permitted" : "Unavailable";
+  }
+  async function save(approved: InterfacePageDetails) {
+    if (!state?.available || !dirty) return;
+    const next = state.policy.controls.filter(entry => !onPage(entry) || !(entry.rule.targetId in edits));
+    for (const [id, edit] of Object.entries(edits)) {
+      if (!edit.entry) continue;
+      const target = approved.active?.elements.find(element => element.id === id);
+      if (!target || !approved.revision || !approved.enabled || !eligible(target) || edit.basis !== basis(target)) {
+        throw new Error("Review changed or unapproved controls before saving execution permissions.");
+      }
+      const rule = { ...edit.entry.rule, page: approved.route, interfaceRevision: approved.revision };
+      if (rule.valuePolicy === "visitor_choice") {
+        rule.allowedValues = rule.allowedValues.map(value => value.trim()).filter(Boolean);
+        if (!rule.allowedValues.length || rule.allowedValues.length > 12 || rule.allowedValues.some(value => value.length > 160) ||
+          new Set(rule.allowedValues).size !== rule.allowedValues.length) throw new Error(`Enter 1–12 distinct approved choices for ${target.label}.`);
+      }
+      next.push({ ...edit.entry, rule });
     }
-    setBusy(true); setError("");
-    try {
-      const next = await api.updateExecutionPolicy(state.revision, policy);
-      setState(next); setOpen(false);
-    } catch { setError("Could not save policy. Check values and refresh stale interface revisions."); }
-    finally { setBusy(false); }
+    if (next.length > 500) throw new Error("The workspace policy supports up to 500 controls.");
+    const denied = [...state.policy.denied.filter(entry => !pageRestriction(entry)), ...(blocked ? [{ siteId, pageId: approved.id }] : [])];
+    const saved = await api.updateExecutionPolicy(state.revision, { enabled, controls: next, denied });
+    setState(saved); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined);
   }
+  return { available: !!state?.available, loading, enabled, blocked, dirty, setEnabled: setEnabledEdit, setBlocked: setBlockedEdit,
+    entryFor, eligible, toggle, markReadable, update, status, staged, save, canNavigate, needsReview };
+}
 
-  return <>
-    <Button variant="outline" onClick={() => {
-      setDraft(structuredClone(state.policy)); setError(""); setSelected([]); setSearch(""); setOpen(true);
-    }}>Execution policy</Button>
-    <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg flex-col overflow-hidden p-0">
-        <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12">
-          <DialogTitle className="text-[17px] tracking-[-0.01em]">Execution policy</DialogTitle>
-          <DialogDescription className="text-[13px] leading-5">Review what Geo may execute on {page.name}. Unverified, high-risk and critical actions remain manual.</DialogDescription>
-        </DialogHeader>
-        {draft && <>
-          <div className="grid min-h-0 gap-4 overflow-y-auto p-5">
-            <div className="grid gap-3 rounded-md border p-3">
-              <Label className="flex items-center justify-between gap-3 text-sm">Enable workspace execution <Switch checked={draft.enabled} disabled={busy} onCheckedChange={enabled => setDraft({ ...draft, enabled })} /></Label>
-              <Label className="flex items-center justify-between gap-3 border-t pt-3 text-sm">Block execution on this page <Switch checked={denyPage} disabled={busy} onCheckedChange={blocked => setDraft({ ...draft, denied: blocked ? [...draft.denied, { siteId, pageId: page.id }] : draft.denied.filter(entry => !(entry.siteId === siteId && entry.pageId === page.id && !entry.controlId && !entry.routePrefix)) })} /></Label>
-            </div>
-            <section className="grid gap-2" aria-label="Add approved controls">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">Approved controls</h3>
-                <span className="text-xs text-muted-foreground">{available.length} available</span>
-              </div>
-              <div className="relative">
-                <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
-                <Input className="pl-9" aria-label="Search approved controls" placeholder="Search controls" value={search} disabled={busy} onChange={event => setSearch(event.target.value)} />
-              </div>
-              <div className="overflow-hidden rounded-md border">
-                <Label className="flex items-center gap-2 border-b bg-muted/30 px-3 py-2 text-sm">
-                  <Checkbox checked={allVisibleSelected ? true : selectedVisible ? "indeterminate" : false}
-                    aria-label="Select all matching controls" disabled={busy || !visible.length} onCheckedChange={value => toggleVisible(value === true)} />
-                  Select all matching controls
-                </Label>
-                <div className="max-h-56 overflow-y-auto">
-                  {visible.map(target => <Label key={target.id} className="flex cursor-pointer items-start gap-3 border-b px-3 py-2.5 last:border-0 hover:bg-muted/40">
-                    <Checkbox className="mt-0.5" checked={selected.includes(target.id)} disabled={busy}
-                      aria-label={target.parentLabel ? `${target.label} in ${target.parentLabel}` : target.label}
-                      onCheckedChange={checked => setSelected(previous => checked === true ? [...new Set([...previous, target.id])] : previous.filter(id => id !== target.id))} />
-                    <span className="min-w-0">
-                      <span className="block break-words text-sm font-medium">{target.label}</span>
-                      <span className="block text-xs font-normal text-muted-foreground">{target.role}{target.parentLabel || target.container ? ` · ${target.parentLabel ?? target.container}` : ""}</span>
-                    </span>
-                  </Label>)}
-                  {!visible.length && <p className="px-3 py-4 text-sm text-muted-foreground">{available.length ? "No matching controls." : "No additional approved controls on this page."}</p>}
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-muted-foreground" aria-live="polite">{selectedTargets.length} selected</span>
-                <Button variant="outline" size="sm" disabled={busy || !selectedTargets.length || selectedTargets.length > remaining} onClick={addSelected}>
-                  Add selected controls{selectedTargets.length ? ` (${selectedTargets.length})` : ""}
-                </Button>
-              </div>
-              {selectedTargets.length > remaining && <p className="text-xs text-destructive">The workspace policy supports up to {MAX_POLICY_CONTROLS} controls. Deselect controls or remove existing entries.</p>}
-            </section>
-            {!!entries.length && <section className="grid gap-2" aria-label="Review execution controls">
-              <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">Permitted interactions</h3><span className="text-xs text-muted-foreground">{entries.length} on this page</span></div>
-              <p className="text-xs text-muted-foreground">Review the risk and input policy for each control. New controls start as unknown and cannot execute until reviewed.</p>
-              {entries.map(entry => {
-                const target = targets.find(item => item.id === entry.rule.targetId);
-                const stale = entry.rule.interfaceRevision !== page.revision || !target;
-                return <div key={entry.rule.targetId} className="grid gap-2 rounded-md border p-3">
-                  <div className="flex items-center justify-between gap-2"><div className="min-w-0"><span className="break-words text-sm font-medium">{target?.label ?? "Removed control"}</span><span className="block text-xs text-muted-foreground">{entry.rule.operation}{target?.parentLabel ? ` · ${target.parentLabel}` : ""}</span></div><Button variant="ghost" size="sm" disabled={busy} aria-label={`Remove ${target?.label ?? "control"}`} onClick={() => remove(entry.rule.targetId)}>Remove</Button></div>
-                  {stale && <p className="text-xs text-destructive">Interface changed. Remove and review this control again.</p>}
-                  <Label className="grid gap-1">Risk<select className={field} disabled={busy || stale} aria-label={`Risk for ${target?.label ?? "removed control"}`} value={entry.risk} onChange={event => update(entry.rule.targetId, { risk: event.target.value as Entry["risk"] })}>
-                    {risks.map(value => <option key={value}>{value}</option>)}
-                  </select></Label>
-                  {entry.rule.operation === "type" && <Label className="grid gap-1">Input policy<select className={field} disabled={busy || stale} aria-label={`Input policy for ${target?.label ?? "removed control"}`} value={entry.rule.valuePolicy} onChange={event => update(entry.rule.targetId, { rule: { ...entry.rule, valuePolicy: event.target.value as ExecutionRule["valuePolicy"] } })}><option value="visitor_text">Visitor text</option><option value="visitor_number">Visitor number</option></select></Label>}
-                  {entry.rule.valuePolicy === "visitor_choice" && <Label className="grid gap-1">Approved choices (comma separated)<Input disabled={busy || stale} aria-label={`Approved choices for ${target?.label ?? "removed control"}`} value={entry.rule.allowedValues.join(",")} onChange={event => update(entry.rule.targetId, { rule: { ...entry.rule, allowedValues: event.target.value.split(",") } })} /></Label>}
-                </div>;
-              })}
-            </section>}
-            {error && <ErrorNotice>{error}</ErrorNotice>}
-          </div>
-          <DialogFooter className="shrink-0 border-t px-5 py-3">
-            <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
-            <Button disabled={busy || selectedTargets.length > 0} onClick={() => void save()}>{busy ? "Saving…" : "Save policy"}</Button>
-          </DialogFooter>
-        </>}
-      </DialogContent>
-    </Dialog>
-  </>;
+type Policy = ReturnType<typeof useExecutionPolicy>;
+export function ExecutionPolicyInline({ policy }: { policy: Policy }) {
+  if (!policy.available) return null;
+  return <div className="mb-3 grid gap-2 rounded-lg border bg-card p-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <Label className="flex items-center gap-2 text-sm font-medium"><Switch checked={policy.enabled} onCheckedChange={policy.setEnabled} />Enable workspace execution</Label>
+      <Label className="flex items-center gap-2 text-sm"><Switch checked={policy.blocked} onCheckedChange={policy.setBlocked} />Block execution on this page</Label>
+    </div>
+    <p className="text-xs text-muted-foreground">Allowing a verified navigation link also permits navigation after approval. Other controls require risk and input review. Save execution permissions here, or approve changes to publish both.</p>
+  </div>;
+}
+
+export function ExecutionElementSettings({ policy, element }: { policy: Policy; element: InterfaceElement }) {
+  if (!policy.available || (!policy.eligible(element) && !policy.entryFor(element.id))) return null;
+  const entry = policy.entryFor(element.id);
+  return <section className="grid gap-3 border-t pt-4 sm:col-span-2" aria-label="Execution permissions">
+    <Label className="flex items-center justify-between gap-3 text-sm">Allow Geo to execute<Switch checked={!!entry} disabled={!entry && !policy.eligible(element)} onCheckedChange={allow => policy.toggle(element, allow)} /></Label>
+    <p className="text-xs text-muted-foreground">{policy.status(element)}. High-risk, critical and unknown actions remain manual.</p>
+    {entry && policy.needsReview(element) && <p className="text-xs text-muted-foreground">Turn execution off and on to review this changed control.</p>}
+    {entry && !policy.needsReview(element) && <>
+      <Label className="grid gap-1">Risk<select className={field} value={entry.risk} onChange={event => policy.update(element, { risk: event.target.value as Entry["risk"] })}>{risks.map(risk => <option key={risk}>{risk}</option>)}</select></Label>
+      {entry.rule.operation === "type" && <Label className="grid gap-1">Input policy<select className={field} value={entry.rule.valuePolicy} onChange={event => policy.update(element, { rule: { ...entry.rule, valuePolicy: event.target.value as ExecutionRule["valuePolicy"] } })}><option value="visitor_text">Visitor text</option><option value="visitor_number">Visitor number</option></select></Label>}
+      {entry.rule.valuePolicy === "visitor_choice" && <Label className="grid gap-1">Approved choices (comma separated)<Input value={entry.rule.allowedValues.join(",")} onChange={event => policy.update(element, { rule: { ...entry.rule, allowedValues: event.target.value.split(",") } })} /></Label>}
+    </>}
+  </section>;
 }

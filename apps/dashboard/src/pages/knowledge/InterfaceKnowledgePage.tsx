@@ -9,7 +9,7 @@ import { useWorkspace } from "@/auth/WorkspaceContext";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { ErrorNotice } from "@/components/PageSurface";
-import { ExecutionPolicySettings } from "./ExecutionPolicySettings";
+import { ExecutionElementSettings, ExecutionPolicyInline, useExecutionPolicy } from "./ExecutionPolicySettings";
 import { KnowledgeTabs } from "./KnowledgeTabs";
 
 const root = "/knowledge/interface";
@@ -177,6 +177,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
   const [draft, setDraft] = useState<InterfaceDefinition | null>(null);
   const [destinations, setDestinations] = useState<InterfacePage[]>([]);
   const [destinationsLoaded, setDestinationsLoaded] = useState(false);
+  const [destinationsPending, setDestinationsPending] = useState(true);
   const [skills, setSkills] = useState<AgentSkill[]>([]);
   const [issue, setIssue] = useState("");
   const [notice, setNotice] = useState("");
@@ -194,6 +195,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
   const selectedTab = params.get("tab");
   const tab = selectedTab === "skills" || selectedTab === "details" ? selectedTab : "interface";
   const navigate = useNavigate();
+  const policy = useExecutionPolicy(api, siteId, page, destinations, epoch);
   useEffect(() => {
     const controller = new AbortController();
     void api.load(pageId, controller.signal).then(value => {
@@ -207,9 +209,10 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
   useEffect(() => {
     if (tab !== "interface") return;
     const controller = new AbortController();
+    setDestinationsPending(true);
     void api.list(controller.signal).then(items => {
       if (!controller.signal.aborted) { setDestinations(items); setDestinationsLoaded(true); }
-    }).catch(() => {});
+    }).catch(() => { if (!controller.signal.aborted) setDestinationsLoaded(false); }).finally(() => { if (!controller.signal.aborted) setDestinationsPending(false); });
     return () => controller.abort();
   }, [api, epoch, tab]);
   async function apply(action: () => Promise<void>) {
@@ -218,7 +221,10 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
     finally { setPending(false); }
   }
   function adopt(value: InterfacePageDetails) { setPage(value); setDraft(value.draft); setSelectedElements([]); }
+  const readPending = policy.loading || (policy.available && destinationsPending);
   function changeElement(id: string, patch: Partial<InterfaceElement>) {
+    const current = draft?.elements.find(element => element.id === id);
+    if (current && patch.readable !== undefined) policy.markReadable(current, patch.readable);
     setDraft(value => value && ({ ...value, elements: value.elements.map(element => element.id === id
       ? { ...element, ...patch, ...(patch.description !== undefined && patch.description !== element.description && { semantic: undefined }) }
       : element) }));
@@ -240,6 +246,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
   }) ?? [];
   function setBulkReadability(readable: boolean) {
     const selected = new Set(selectedElements);
+    for (const element of draft?.elements ?? []) if (selected.has(element.id) && element.label.trim()) policy.markReadable(element, readable);
     setDraft(value => value && ({ ...value, elements: value.elements.map(element =>
       selected.has(element.id) && element.label.trim() ? { ...element, readable } : element) }));
     setSelectedElements([]);
@@ -250,7 +257,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
   const enrichmentIds = (selectedElements.length ? eligible.filter(id => selectedElements.includes(id)) : eligible)
     .filter(id => !uncertain.includes(id)).slice(0, 8);
   useEffect(() => {
-    if (!awaitingScan || dirty || pending) return;
+    if (!awaitingScan || dirty || policy.dirty || pending) return;
     const controller = new AbortController();
     const refresh = () => {
       void api.load(pageId, controller.signal).then(value => {
@@ -262,10 +269,10 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
     };
     window.addEventListener("focus", refresh);
     return () => { controller.abort(); window.removeEventListener("focus", refresh); };
-  }, [api, pageId, page?.version, awaitingScan, dirty, pending]);
+  }, [api, pageId, page?.version, awaitingScan, dirty, policy.dirty, pending]);
 
   async function openScanner() {
-    if (!page || dirty || pending) return;
+    if (!page || dirty || policy.dirty || pending) return;
     // Open during the user gesture, then navigate only to the server-issued editor URL.
     // A blocked popup falls back to an explicit secure link.
     let popup: Window | null = null;
@@ -297,7 +304,12 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
     const needsApproval = !saved.active || JSON.stringify(saved.active) !== JSON.stringify(saved.draft);
     const approved = needsApproval ? await api.approve(pageId, saved.version) : saved;
     adopt(approved);
-    if (!approved.enabled) adopt(await api.update(pageId, { version: approved.version, enabled: true }));
+    const enabledPage = approved.enabled ? approved : await api.update(pageId, { version: approved.version, enabled: true });
+    if (!approved.enabled) adopt(enabledPage);
+    if (policy.dirty) {
+      try { await policy.save(enabledPage); }
+      catch (error) { setIssue("Interface is approved, but execution permissions were not saved. " + (error instanceof Error ? error.message : "Retry after reviewing the page.")); return; }
+    }
     setNotice(!page.active || !page.enabled ? "Geo can use this page’s approved interface." : "Changes approved.");
   }
 
@@ -313,11 +325,10 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
           <p className="mt-1 break-all text-sm text-muted-foreground">{page.route}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ExecutionPolicySettings api={api} siteId={siteId} page={page} />
-          {!page.archived && (!page.enabled || !page.active || dirty || JSON.stringify(page.active) !== JSON.stringify(page.draft)) &&
+          {!page.archived && (!page.enabled || !page.active || dirty || policy.dirty || JSON.stringify(page.active) !== JSON.stringify(page.draft)) &&
             <Button disabled={pending || draft.elements.some(element => !element.label.trim())}
-              onClick={() => void apply(publishInterface)}>{page.active && page.enabled ? "Approve changes" : "Enable interface for Geo"}</Button>}
-          {!page.archived && <Button variant="outline" disabled={pending || !!dirty} onClick={() => void openScanner()}>
+              onClick={() => void apply(publishInterface)}>{page.active && page.enabled ? (policy.dirty && !dirty && JSON.stringify(page.active) === JSON.stringify(page.draft) ? "Save execution permissions" : "Approve changes") : "Enable interface for Geo"}</Button>}
+          {!page.archived && <Button variant="outline" disabled={pending || !!dirty || policy.dirty} onClick={() => void openScanner()}>
             <ScanLine />{page.lastScannedAt ? "Open interface scanner" : "Scan page"}
           </Button>}
           <DropdownMenu>
@@ -344,10 +355,10 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
         <p role="status" className="flex-1 text-sm text-muted-foreground">Scan and edit descriptions on your site, then approve the draft here.</p>
         {launchUrl && <a className="inline-flex items-center gap-2 text-sm font-medium underline" href={launchUrl} target="_blank"
           rel="noopener noreferrer">Open scanner<ExternalLink className="size-4" /></a>}
-        <Button variant="ghost" size="sm" disabled={pending || !!dirty} onClick={refreshReview}>Refresh review</Button>
+        <Button variant="ghost" size="sm" disabled={pending || !!dirty || policy.dirty} onClick={refreshReview}>Refresh review</Button>
       </div>}
       {!awaitingScan && issue && <Button className="mb-3" variant="outline" size="sm" disabled={pending}
-        onClick={() => { if (!dirty || window.confirm("Discard unsaved edits and reload this page?")) refreshReview(); }}>Reload page details</Button>}
+        onClick={() => { if ((!dirty && !policy.dirty) || window.confirm("Discard unsaved edits and reload this page?")) refreshReview(); }}>Reload page details</Button>}
       <nav className="mb-4 flex gap-2 border-b" aria-label="Interface page sections">
         {(["interface", "skills", "details"] as const).map(value => <Button key={value} variant="ghost" aria-current={tab === value ? "page" : undefined}
           className={tab === value ? "border-b-2 border-primary rounded-b-none" : ""} onClick={() => setParams(value === "interface" ? {} : { tab: value })}>
@@ -356,6 +367,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
       </nav>
       <fieldset disabled={pending || page.archived} className="min-w-0">
         {tab === "interface" && <>
+          <ExecutionPolicyInline policy={policy} />
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {!selectingElements && <><div className="relative min-w-40 flex-1 sm:max-w-sm">
               <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
@@ -375,8 +387,12 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
             }}><Plus />Add element</Button><Button type="button" variant="ghost" disabled={!filtered.length} onClick={() => setSelectingElements(true)}>Select</Button></>}
             {selectingElements && <>
               <span role="status" className="text-sm font-medium">{selectedElements.length} selected</span>
-              <Button variant="outline" size="sm" disabled={!selectedElements.length} onClick={() => setBulkReadability(true)}>Allow</Button>
-              <Button variant="outline" size="sm" disabled={!selectedElements.length} onClick={() => setBulkReadability(false)}>Exclude</Button>
+              <Button variant="outline" size="sm" disabled={!selectedElements.length || readPending} onClick={() => setBulkReadability(true)}>Allow</Button>
+              <Button variant="outline" size="sm" disabled={!selectedElements.length || readPending} onClick={() => setBulkReadability(false)}>Exclude</Button>
+              {policy.available && <>
+                <Button variant="outline" size="sm" disabled={!selectedElements.length} onClick={() => { for (const element of draft.elements) if (selectedElements.includes(element.id) && policy.eligible(element) && !policy.entryFor(element.id)) policy.toggle(element, true); setSelectedElements([]); setSelectingElements(false); }}>Allow execution</Button>
+                <Button variant="outline" size="sm" disabled={!selectedElements.length} onClick={() => { for (const element of draft.elements) if (selectedElements.includes(element.id)) policy.toggle(element, false); setSelectedElements([]); setSelectingElements(false); }}>Remove execution</Button>
+              </>}
               <Button variant="ghost" size="sm" onClick={() => { setSelectedElements([]); setSelectingElements(false); }}>Cancel</Button>
             </>}
             <DropdownMenu>
@@ -426,7 +442,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
                         destination: "a verified destination", walkthrough: "a published walkthrough" }[element.semantic.evidence.kind]}. Review before approving.`}</p>
                     {!!element.semantic.goals.length && <p>Suggested search phrases · {element.semantic.goals.join(" · ")}</p>}
                   </div>}
-                  <Label className="flex items-center gap-3 text-sm"><Switch  checked={element.readable} onCheckedChange={event => changeElement(element.id, { readable: event })} />Allow Geo to read</Label>
+                  <Label className="flex items-center gap-3 text-sm"><Switch disabled={readPending} checked={element.readable} onCheckedChange={event => changeElement(element.id, { readable: event })} />Allow Geo to read</Label>
                   <span className="self-center text-xs text-muted-foreground sm:text-right">{element.parentLabel ?? element.container ?? "Page"}{element.region ? ` · ${element.region}` : ""} · {scanned(element.lastObservedAt ?? null)}</span>
                   {(element.role === "link" || element.destination) && (() => {
               const destination = destinations.find(item => item.route === element.destination && item.id !== pageId);
@@ -453,6 +469,7 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
                 </div>
               </div>;
                   })()}
+                  <ExecutionElementSettings policy={policy} element={element} />
                   <details className="border-t pt-4 sm:col-span-2">
                     <summary className="cursor-pointer text-sm font-medium">Advanced settings</summary>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -466,11 +483,17 @@ function PageDetail({ api, orgId, siteId, pageId }: { api: Api; orgId: string; s
                           changeElement(element.id, { selectors: next.filter(Boolean) });
                         }} /></Label>)}
                   </details>
-                  <Button className="w-fit" variant="ghost" onClick={() => { setEditingElement(null); setDraft({ ...draft, elements: draft.elements.filter(item => item.id !== element.id) }); }}>Remove from draft</Button>
+                  <Button className="w-fit" variant="ghost" onClick={() => { policy.toggle(element, false); setEditingElement(null); setDraft({ ...draft, elements: draft.elements.filter(item => item.id !== element.id) }); }}>Remove from draft</Button>
                 </div>
                 </DialogContent></Dialog>
               </div>
-              {!selectingElements && <Switch aria-label={`Allow Geo to read ${element.label || "new element"}`} checked={element.readable} onCheckedChange={value => changeElement(element.id, { readable: value })} />}
+              {!selectingElements && <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+                {policy.available && (policy.eligible(element) || !!policy.entryFor(element.id)) && <Label className="flex items-center gap-1.5 text-xs text-muted-foreground" title={policy.status(element)}>
+                  <Switch aria-label={`Allow Geo to execute ${element.label || "new element"}`} checked={!!policy.entryFor(element.id)} onCheckedChange={allow => policy.toggle(element, allow)} />
+                  <span>Execute <span className="block text-[10px]">{policy.status(element)}</span></span>
+                </Label>}
+                <Label className="flex items-center gap-1.5 text-xs text-muted-foreground"><Switch aria-label={`Allow Geo to read ${element.label || "new element"}`} disabled={readPending} checked={element.readable} onCheckedChange={value => changeElement(element.id, { readable: value })} />{policy.available && "Read"}</Label>
+              </div>}
               </div>)}
             </details>;
           })}
