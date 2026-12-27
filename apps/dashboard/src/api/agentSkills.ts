@@ -19,6 +19,8 @@ export interface WorkflowScope {
   targetId: string;
   operation: "click" | "type" | "select" | "navigate";
   allowedValues: string[];
+  valuePolicy?: "visitor_text" | "visitor_number" | "visitor_choice" | "visitor_checkbox" | "checkbox_state";
+  inputName?: string;
   reviewed?: true;
   interfaceRevision?: string;
 }
@@ -31,6 +33,7 @@ export interface WorkflowSkill {
   scope: WorkflowScope[];
   requiredInputs: string[];
   expectedOutcome: string;
+  evidence?: { recording?: { id: string; revision: number; targets: number }; proposals: SkillProposal[] };
   completionEvents: string[];
   handoffConditions: string[];
 }

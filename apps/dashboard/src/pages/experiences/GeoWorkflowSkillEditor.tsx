@@ -117,15 +117,15 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
   }, [step]);
   const [objective, setObjective] = useState(restored?.objective ?? "");
   const [outcome, setOutcome] = useState(restored?.outcome ?? "");
-  const [source, setSource] = useState<"knowledge" | "recording">(restored?.source ?? "knowledge");
+  const [source, setSource] = useState<"knowledge" | "recording">(restored?.source ?? (initial.evidence?.recording ? "recording" : "knowledge"));
   const [answer, setAnswer] = useState(restored?.answer ?? "");
   const [question, setQuestion] = useState(restored?.question ?? "");
-  const [captureId, setCaptureId] = useState<string | undefined>(restored?.captureId);
+  const [captureId, setCaptureId] = useState<string | undefined>(restored?.captureId ?? initial.evidence?.recording?.id);
   const [clarificationHistory, setClarificationHistory] = useState(restored?.clarificationHistory ?? []);
   const [recordingSetup, setRecordingSetup] = useState(restored?.recordingSetup ?? false);
   const [launchPage, setLaunchPage] = useState(restored?.launchPage ?? "");
   const [manualLaunchUrl, setManualLaunchUrl] = useState(restored?.manualLaunchUrl ?? "");
-  const [proposals, setProposals] = useState<SkillProposal[]>(restored?.proposals ?? []);
+  const [proposals, setProposals] = useState<SkillProposal[]>(restored?.proposals ?? initial.evidence?.proposals ?? []);
   const [status, setStatus] = useState("");
   const [pages, setPages] = useState<InterfacePage[]>([]);
   const [pagesUnavailable, setPagesUnavailable] = useState(false);
@@ -156,18 +156,29 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
   useEffect(() => { storeComposer(storageKey, snapshot); }, [storageKey, record, draft, step, reviewReady, manualReview, objective, outcome,
     source, question, answer, clarificationHistory, captureId, recordingSetup, launchPage, manualLaunchUrl, proposals]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const policyReady = (entry: WorkflowScope) => {
+    switch (entry.valuePolicy) {
+      case "visitor_text": case "visitor_number": return entry.operation === "type" && !entry.allowedValues.length;
+      case "visitor_checkbox": return entry.operation === "select" && !entry.allowedValues.length;
+      case "visitor_choice": return entry.operation === "select" && entry.allowedValues.length > 0 && new Set(entry.allowedValues).size === entry.allowedValues.length;
+      case "checkbox_state": return !entry.inputName && entry.operation === "select" && entry.allowedValues.length === 1 && ["true", "false"].includes(entry.allowedValues[0]);
+      default: return !entry.inputName && (["type", "select"].includes(entry.operation) ? entry.allowedValues.length === 1 : !entry.allowedValues.length);
+    }
+  };
+  const unboundInputs = draft.requiredInputs.filter(name => !draft.scope.some(entry => entry.valuePolicy?.startsWith("visitor_") &&
+    policyReady(entry) && entry.inputName?.trim().toLowerCase() === name.trim().toLowerCase()));
   const executeInvalid = draft.mode === "execute" && (!executionEnabled || !draft.scope.length ||
-    !!draft.requiredInputs.length || !!draft.metadata.preconditions.length || draft.scope.some(entry => {
+    !!unboundInputs.length || !!draft.metadata.preconditions.length || draft.scope.some(entry => {
       const revision = pages.find(page => page.route === entry.page)?.revision;
       return !entry.reviewed || !revision || entry.interfaceRevision !== revision ||
-        (entry.operation === "type" || entry.operation === "select") && entry.allowedValues.length !== 1;
+        !policyReady(entry);
     }));
   const change = <K extends keyof WorkflowSkill>(key: K, value: WorkflowSkill[K]) =>
     setDraft(current => ({ ...current, [key]: value }));
   const metadata = <K extends keyof WorkflowSkill["metadata"]>(key: K, value: WorkflowSkill["metadata"][K]) =>
     setDraft(current => ({ ...current, metadata: { ...current.metadata, [key]: value } }));
   const updateScope = (index: number, patch: Partial<WorkflowScope>) =>
-    change("scope", draft.scope.map((entry, position) => position === index ? { ...entry, ...patch } : entry));
+    change("scope", draft.scope.map((entry, position) => position === index ? { ...entry, ...(patch.targetId !== undefined && patch.targetId !== entry.targetId || patch.page !== undefined && patch.page !== entry.page ? { reviewed: undefined, valuePolicy: undefined, inputName: undefined, allowedValues: [] } : {}), ...patch } : entry));
 
   function goTo(next: WizardStep) {
     setError("");
@@ -230,6 +241,7 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
       setRecordingSetup(restart);
       resetGeneration();
       setProposals([]);
+      change("evidence", undefined);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not discard the recording."); }
     finally { setBusy(false); }
   }
@@ -272,10 +284,6 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
     if (action === "save" && (!draft.metadata.name.trim() || !draft.metadata.description.trim()
       || !draft.instructions.trim() || !draft.expectedOutcome.trim() || !draft.metadata.intentExamples.length)) {
       setError("Enter a name, description, example request, instructions and expected outcome.");
-      return;
-    }
-    if (action === "save" && draft.scope.some(entry => (entry.operation === "type" || entry.operation === "select") && !entry.allowedValues.length)) {
-      setError("Enter an approved fixed value for each configured input, or remove the interaction to keep it manual.");
       return;
     }
     if (action === "delete" && !window.confirm("Delete this skill and remove it from Geo?")) return;
@@ -369,7 +377,8 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
             {!launchPage && <Label className={fieldClass}>Page URL<Input value={manualLaunchUrl} type="url" maxLength={500}
               onChange={event => setManualLaunchUrl(event.target.value)} /></Label>}
             <Button type="button" className="w-fit" disabled={!launchPage && !manualLaunchUrl.trim()} onClick={() => void startRecording()}>Open Guided Capture</Button>
-            {pagesUnavailable && <p className="text-sm text-muted-foreground">Couldn’t load approved pages. You can enter a page URL above.</p>}
+            {unboundInputs.length > 0 && <p className="text-xs text-muted-foreground">Unbound visitor inputs: {unboundInputs.join(", ")}</p>}
+      {pagesUnavailable && <p className="text-sm text-muted-foreground">Couldn’t load approved pages. You can enter a page URL above.</p>}
           </>}
         </div>}
         {question && <Label className={`${fieldClass} rounded-lg border bg-muted/40 p-3`}>{question}
@@ -414,23 +423,24 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
       <Label className={fieldClass}>Instructions<Textarea value={draft.instructions} maxLength={2400} rows={3} onChange={event => change("instructions", event.target.value)} /></Label>
       <Label className={fieldClass}>Expected outcome<Textarea value={draft.expectedOutcome} maxLength={300} rows={2} onChange={event => change("expectedOutcome", event.target.value)} /></Label>
     </section>
+    {draft.evidence?.recording && <p className="text-sm text-muted-foreground">Recording saved · {draft.evidence.recording.targets} captured controls</p>}
     {proposals.length > 0 && <ul className="grid gap-2 rounded-md border p-3">
       {proposals.map((item, index) => <li key={index} className="text-sm">
         {item.operation && <span className="capitalize">{item.operation} </span>}{item.label} <span className="text-xs text-muted-foreground">· {item.page}</span>
         {item.status && <span className="ml-2 text-xs text-muted-foreground">{item.status === "unavailable" ? "Unavailable" : item.status === "semantic_review_required" ? "Semantic review required" : "Proposed"}</span>}
         {item.issue && <p className="text-xs text-muted-foreground">{item.issue}</p>}
-        {draft.mode === "execute" && item.status !== "unavailable" && item.targetId && (item.operation === "type" || item.operation === "select") &&
+        {draft.mode === "execute" && item.status !== "unavailable" && item.targetId && pages.some(page => page.route === item.page) && item.operation && ["click", "type", "select", "navigate"].includes(item.operation) &&
           !draft.scope.some(entry => entry.targetId === item.targetId && entry.page === item.page) &&
           <Button type="button" size="sm" variant="ghost" disabled={draft.scope.length >= 16} onClick={() =>
-            change("scope", [...draft.scope, { page: item.page, targetId: item.targetId!, operation: item.operation as "type" | "select", allowedValues: [] }])
-          }>Review a fixed value</Button>}
+            change("scope", [...draft.scope, { page: item.page, targetId: item.targetId!, operation: item.operation as WorkflowScope["operation"], allowedValues: [] }])
+          }>Add for review</Button>}
       </li>)}
     </ul>}
     {draft.mode === "execute" && <div className="grid gap-3 py-2">
       <div><h3 className="text-sm font-semibold">Permitted interactions</h3>
       <p className="mt-1 text-xs text-muted-foreground">Review each action and approve it only if it has no consequential effects.</p></div>
       {(draft.requiredInputs.length > 0 || draft.metadata.preconditions.length > 0) && <p className="text-xs text-muted-foreground">
-        Choose Guide mode for workflows that require visitor inputs or starting conditions.
+        Bind each required input to an approved visitor-value interaction. Unverified starting conditions still require Guide mode.
       </p>}
       {pagesUnavailable && <p role="alert" className="text-sm">Couldn’t load approved interface pages.</p>}
       {!executionEnabled && <p className="text-xs text-muted-foreground">Execution is unavailable for this site. You can save an Execute draft.</p>}
@@ -439,18 +449,27 @@ export function GeoWorkflowSkillEditor({ orgId, siteId, executionEnabled, record
         <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1"><span className="block text-sm font-medium capitalize">{entry.operation} · {proposals.find(item => item.targetId === entry.targetId && item.page === entry.page)?.label ?? (entry.targetId ? "Approved control" : "Choose a control")}</span>
           <span className="mt-0.5 block truncate text-xs text-muted-foreground">{entry.page || "Choose a page"}</span></span>
-          <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">{record?.workflow?.scope.some(rule => rule.targetId === entry.targetId && rule.page === entry.page && rule.operation === entry.operation && rule.interfaceRevision === entry.interfaceRevision && JSON.stringify(rule.allowedValues) === JSON.stringify(entry.allowedValues)) && !dirty ? "Authorized" : entry.reviewed && entry.interfaceRevision === pages.find(page => page.route === entry.page)?.revision ? "Reviewed" : "Needs review"}</span>
+          <span className="rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">{record?.workflow?.scope.some(rule => rule.targetId === entry.targetId && rule.page === entry.page && rule.operation === entry.operation && rule.interfaceRevision === entry.interfaceRevision && JSON.stringify(rule.allowedValues) === JSON.stringify(entry.allowedValues) && rule.valuePolicy === entry.valuePolicy && rule.inputName === entry.inputName) && !dirty ? "Authorized" : entry.reviewed && entry.interfaceRevision === pages.find(page => page.route === entry.page)?.revision ? "Reviewed" : "Needs review"}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
         </summary>
         <div className="grid gap-3 px-3 pb-3">
         <TargetPicker orgId={orgId} siteId={siteId} pages={pages} entry={entry} onChange={patch => updateScope(index, patch)} />
         <Label className={fieldClass}>Operation<select className="rounded-md border bg-background p-2" value={entry.operation}
-          onChange={event => updateScope(index, { operation: event.target.value as WorkflowScope["operation"], allowedValues: [], reviewed: undefined })}>
+          onChange={event => updateScope(index, { operation: event.target.value as WorkflowScope["operation"], allowedValues: [], valuePolicy: undefined, inputName: undefined, reviewed: undefined })}>
           {(["click", "type", "select", "navigate"] as const).map(operation => <option key={operation}>{operation}</option>)}
         </select></Label>
-        {(entry.operation === "type" || entry.operation === "select") &&
-          <Label className={fieldClass}>Approved value<Input maxLength={160} value={entry.allowedValues[0] ?? ""}
-            onChange={event => updateScope(index, { allowedValues: event.target.value ? [event.target.value] : [], reviewed: undefined })} /></Label>}
+        {(entry.operation === "type" || entry.operation === "select") && <>
+          <Label className={fieldClass}>Value source<select className="rounded-md border bg-background p-2" value={entry.valuePolicy ?? "fixed"}
+            onChange={event => updateScope(index, { valuePolicy: event.target.value === "fixed" ? undefined : event.target.value as WorkflowScope["valuePolicy"], allowedValues: [], inputName: undefined, reviewed: undefined })}>
+            <option value="fixed">Fixed approved value</option>
+            {entry.operation === "type" ? <><option value="visitor_text">Ask visitor for text</option><option value="visitor_number">Ask visitor for number</option></> :
+              <><option value="visitor_choice">Ask visitor to choose an approved option</option><option value="visitor_checkbox">Ask visitor to check or uncheck</option><option value="checkbox_state">Fixed checkbox state</option></>}
+          </select></Label>
+          {entry.valuePolicy === "visitor_choice" ? <LineList label="Approved option values (one per line)" values={entry.allowedValues} onChange={allowedValues => updateScope(index, { allowedValues, reviewed: undefined })} /> :
+            entry.valuePolicy === "checkbox_state" ? <Label className={fieldClass}>Approved state<select className="rounded-md border bg-background p-2" value={entry.allowedValues[0] ?? ""} onChange={event => updateScope(index, { allowedValues: event.target.value ? [event.target.value] : [], reviewed: undefined })}><option value="">Choose state</option><option value="true">Checked</option><option value="false">Unchecked</option></select></Label> :
+            !entry.valuePolicy ? <Label className={fieldClass}>Approved value<Input maxLength={160} value={entry.allowedValues[0] ?? ""} onChange={event => updateScope(index, { allowedValues: event.target.value ? [event.target.value] : [], reviewed: undefined })} /></Label> : null}
+          {entry.valuePolicy?.startsWith("visitor_") && draft.requiredInputs.length > 0 && <Label className={fieldClass}>Required input<select className="rounded-md border bg-background p-2" value={entry.inputName ?? ""} onChange={event => updateScope(index, { inputName: event.target.value || undefined, reviewed: undefined })}><option value="">No binding</option>{draft.requiredInputs.map(name => <option key={name} value={name}>{name}</option>)}</select></Label>}
+        </>}
         <Button type="button" size="sm" variant="ghost" className="w-fit text-destructive" onClick={() => change("scope", draft.scope.filter((_, position) => position !== index))}><Trash2 className="size-4" aria-hidden />Remove interaction</Button>
         </div></details>
         <label className="flex items-start gap-2 px-3 pb-3 text-xs text-muted-foreground">

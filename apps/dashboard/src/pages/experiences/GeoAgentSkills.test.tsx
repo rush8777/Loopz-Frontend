@@ -165,3 +165,31 @@ it("keeps the objective through clarification and opens generated drafts for rev
   expect(generate).toHaveBeenCalledTimes(3);
   expect(createWorkflow).not.toHaveBeenCalled();
 });
+
+it("restores recorded proposals on reopening and permits bound visitor inputs after review", async () => {
+  const { GeoWorkflowSkillEditor } = await import("./GeoWorkflowSkillEditor");
+  const draft = {
+    metadata: { name: "Prepare details", description: "Prepare the details form", intentExamples: ["Prepare details"], keywords: [], preconditions: [] },
+    instructions: "Enter the name and review the details.", pages: ["/details"], mode: "execute" as const,
+    scope: [{ page: "/details", targetId: "name", operation: "type" as const, allowedValues: [], reviewed: true as const,
+      interfaceRevision: "current", valuePolicy: "visitor_text" as const, inputName: "Name" }],
+    evidence: { recording: { id: "recording", revision: 3, targets: 3 }, proposals: [
+      { label: "Name", page: "/details", targetId: "name", operation: "type", status: "proposed" as const },
+      { label: "Unknown control", page: "/details", issue: "Could not match an approved target." },
+    ] },
+    requiredInputs: ["Name"], expectedOutcome: "Details ready for review.", completionEvents: [], handoffConditions: [],
+  };
+  const skill = { id: "workflow", revision: "rev", draftRevision: "reviewed", draft, metadata: draft.metadata,
+    guideId: null, guideVersionId: null, status: "draft" as const, enabled: false };
+  list.mockResolvedValue({ skills: [skill] });
+  listPages.mockResolvedValue([{ id: "details", status: "ready", liveEnabled: true, route: "/details", name: "Details", revision: "current" }]);
+  loadPage.mockResolvedValue({ active: { elements: [{ id: "name", role: "textbox", label: "Name", readable: true, selectors: ['[data-testid="name"]'] }] } });
+  updateWorkflow.mockResolvedValue({ id: "workflow" });
+  render(<GeoWorkflowSkillEditor orgId="org" siteId="site" skill={skill} executionEnabled onClose={vi.fn()} onChanged={vi.fn()} onSelect={vi.fn()} />);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Workflow" }), { button: 0, ctrlKey: false });
+  expect(screen.getByText("Recording saved · 3 captured controls")).toBeInTheDocument();
+  expect(screen.getByText("Unknown control")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Publish saved draft" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "Publish saved draft" }));
+  await waitFor(() => expect(updateWorkflow).toHaveBeenCalledWith("workflow", "reviewed", "publish", undefined));
+});
