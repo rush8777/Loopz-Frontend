@@ -157,8 +157,6 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
   const [epoch, setEpoch] = useState(0);
   const [launchUrl, setLaunchUrl] = useState("");
   const [awaitingScan, setAwaitingScan] = useState(false);
-  const [search, setSearch] = useState("");
-  const [elementFilter, setElementFilter] = useState("all");
   const [selectedElements, setSelectedElements] = useState<string[]>([]);
   const [selectingElements, setSelectingElements] = useState(false);
   const [editingElement, setEditingElement] = useState<string | null>(null);
@@ -229,20 +227,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
       {policy.available && element.readable && !policy.entryFor(element.id) && reason && element.role === "link" && <span className="max-w-40 text-right text-[11px] text-muted-foreground">{reason}</span>}
     </div>;
   }
-  const activeById = new Map(page?.active?.elements.map(element => [element.id, element]));
-  const filtered = draft?.elements.filter(element => {
-    if (!`${element.label} ${element.description}`.toLowerCase().includes(search.toLowerCase())) return false;
-    const active = activeById.get(element.id);
-    if (elementFilter === "review") return !active || active.readable !== element.readable;
-    if (elementFilter === "excluded") return !element.readable;
-    if (elementFilter === "changed") {
-      if (!active) return true;
-      const { lastObservedAt: _draftObserved, ...candidate } = element;
-      const { lastObservedAt: _activeObserved, ...previous } = active;
-      return JSON.stringify(candidate) !== JSON.stringify(previous);
-    }
-    return true;
-  }) ?? [];
+  const filtered = draft?.elements ?? [];
   function setBulkReadability(readable: boolean) {
     const selected = new Set(selectedElements);
     for (const element of draft?.elements ?? []) if (selected.has(element.id) && element.label.trim() && readable !== element.readable) policy.markReadable(element, readable);
@@ -446,19 +431,10 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
               <p className="mt-1 text-xs text-muted-foreground">Discover authorized controls live with visitor consent. Execution permissions still apply.</p></div></div>
             <Switch id="trusted-page" checked={!!trusted} onCheckedChange={value => setDraft({ ...draft, mode: value ? "live" : "curated", discoverEnabled: value, liveEnabled: value || draft.liveEnabled, ...(!value && { ordinaryDiscovery: false }) })} />
           </div>
-          {policy.available && <p className="mb-2 text-xs text-muted-foreground">Execute requires a current approved control and a verified operation. Geo checks unclear descriptions when you save. High-risk and unknown actions stay manual.</p>}
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            {!selectingElements && <><div className="relative min-w-32 flex-1">
-              <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
-              <Input className="pl-9" aria-label="Search elements" placeholder="Search elements" value={search}
-                onChange={event => { setSearch(event.target.value); setSelectedElements([]); }} />
-            </div>
-            <select className={field} aria-label="Filter elements" value={elementFilter} onChange={event => { setElementFilter(event.target.value); setSelectedElements([]); }}>
-              <option value="all">All elements</option><option value="review">Needs review</option>
-              <option value="excluded">Excluded</option><option value="changed">New or changed</option>
-            </select>
+            {!selectingElements && <>
             <Button variant="outline" disabled={draft.elements.length >= 160 || page.archived || pending} onClick={() => {
-              setSearch(""); setElementFilter("all"); setSelectedElements([]);
+              setSelectedElements([]);
               const id = crypto.randomUUID();
               setEditingElement(id);
               setDraft({ ...draft, elements: [...draft.elements,
@@ -494,15 +470,23 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          {!!draft.elements.length && !filtered.length && <p className="text-sm text-muted-foreground">No matching elements.</p>}
           {!draft.elements.length && <p className="text-sm text-muted-foreground">Scan this page to discover controls, then review and approve them. You can also add a reviewed element manually.</p>}
           {!!draft.elements.length && <h3 className="mb-3 mt-5 text-sm font-semibold">Page elements</h3>}
           {elementCategories.map(category => {
-            const styles = { Navigation: [Compass, "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"], Forms: [FormInput, "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"], Controls: [MousePointer2, "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"], "Data displays": [PanelsTopLeft, "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"], Content: [FileText, "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"] } as const;
-            const [Icon, tone] = styles[category];
+            const styles = {
+              Navigation: [Compass, "bg-blue-100 text-blue-900 dark:bg-blue-100 dark:text-blue-900", "bg-blue-600/80", ["right-[3.5rem] top-3", "right-[4.5rem] top-6", "right-[5.5rem] top-3"]],
+              Forms: [FormInput, "bg-amber-100 text-amber-900 dark:bg-amber-100 dark:text-amber-900", "bg-amber-600/80", ["right-[4rem] top-3", "right-[5rem] top-5", "right-[6rem] top-7", "right-[7rem] top-4"]],
+              Controls: [MousePointer2, "bg-emerald-100 text-emerald-900 dark:bg-emerald-100 dark:text-emerald-900", "bg-emerald-600/80", ["right-[3.5rem] top-6", "right-[4.5rem] top-4", "right-[5.5rem] top-6", "right-[6.5rem] top-3"]],
+              "Data displays": [PanelsTopLeft, "bg-violet-100 text-violet-900 dark:bg-violet-100 dark:text-violet-900", "bg-violet-600/80", ["right-[3.75rem] top-3", "right-[4.75rem] top-3", "right-[5.75rem] top-3", "right-[4.25rem] top-7", "right-[5.25rem] top-7"]],
+              Content: [FileText, "bg-rose-100 text-rose-900 dark:bg-rose-100 dark:text-rose-900", "bg-rose-600/80", ["right-[3.5rem] top-3", "right-[4.5rem] top-6", "right-[5.5rem] top-3"]],
+            } as const;
+            const [Icon, tone, particleTone, particlePositions] = styles[category];
             const elements = filtered.filter(element => element.category === category);
-            return elements.length > 0 && <details key={category} className="group mb-3 overflow-hidden rounded-xl border bg-card" open>
-              <summary className={`flex cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm font-semibold ${tone} [&::-webkit-details-marker]:hidden`}><Icon className="size-4 shrink-0" aria-hidden /><span>{category}</span><span className="text-xs font-medium opacity-70">{elements.length}</span><ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden /></summary>
+            return elements.length > 0 && <details key={category} className="group mb-3 overflow-hidden rounded-xl border bg-card">
+              <summary className={`relative flex cursor-pointer list-none items-center gap-3 overflow-hidden px-4 py-4 text-base font-bold ${tone} [&::-webkit-details-marker]:hidden`}>
+                {particlePositions.map((position, index) => <span key={index} aria-hidden className={`pointer-events-none absolute size-2 rounded-full ring-2 ring-white/50 ${particleTone} ${position}`} />)}
+                <Icon className="relative z-10 size-5 shrink-0" aria-hidden /><span className="relative z-10">{category}</span><span className="relative z-10 rounded-full bg-white/80 px-2 py-0.5 text-xs font-bold text-foreground">{elements.length}</span><ChevronDown className="relative z-10 ml-auto size-5 text-foreground transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
               {elements.map(element => <div key={element.id} className={`flex items-center gap-3 px-3 py-1.5 ${selectingElements && selectedElements.includes(element.id) ? "bg-primary/10" : "hover:bg-muted/40"}`}>
                 <button type="button" aria-label={`${element.label || "New element"} ${element.role}`} className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left text-sm" aria-pressed={selectingElements ? selectedElements.includes(element.id) : undefined} onClick={() => selectingElements ? setSelectedElements(current => current.includes(element.id) ? current.filter(id => id !== element.id) : [...current, element.id]) : setEditingElement(element.id)}>
                   <span className="min-w-0 flex-1"><span className="block truncate font-medium">{element.label || "New element"}</span><span className="text-xs text-muted-foreground">{element.role}</span></span>
