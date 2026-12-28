@@ -203,7 +203,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
     if (patch.description !== undefined) setUncertain(value => value.filter(candidate => candidate !== id));
   }
   function access(element: InterfaceElement) {
-    return !element.readable ? "excluded" : policy.entryFor(element.id) ? "execute" : "read";
+    return !element.readable ? "excluded" : policy.entryFor(element.id) || policy.inherited(element) ? "execute" : "read";
   }
   function accessPicker(element: InterfaceElement) {
     const candidate = { ...element, readable: true };
@@ -225,7 +225,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
         <option value="excluded">Excluded</option><option value="read">Read</option>
         {policy.available && <option value="execute" disabled={!!reason}>Execute</option>}
       </select>
-      {policy.available && (policy.entryFor(element.id) || policy.staged(element.id)) && <span className="text-[11px] text-muted-foreground">{policy.status(element)}</span>}
+      {policy.available && (policy.entryFor(element.id) || policy.staged(element.id) || policy.defaults.navigation || policy.defaults.inputs) && <span className="text-[11px] text-muted-foreground">{policy.status(element) === "Permitted" ? "Allowed" : policy.status(element)}</span>}
       {policy.available && element.readable && !policy.entryFor(element.id) && reason && element.role === "link" && <span className="max-w-40 text-right text-[11px] text-muted-foreground">{reason}</span>}
     </div>;
   }

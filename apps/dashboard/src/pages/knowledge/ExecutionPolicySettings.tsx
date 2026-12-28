@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Input, Label, Switch } from "@movcues/ui";
-import type { ExecutionPolicy, ExecutionPolicyState, ExecutionRule, InterfaceElement, InterfacePage, InterfacePageDetails, interfaceKnowledgeApi } from "@/api/interfaceKnowledge";
+import type { ExecutionPolicy, ExecutionPolicyState, WebsiteDefaults, ExecutionRule, InterfaceElement, InterfacePage, InterfacePageDetails, interfaceKnowledgeApi } from "@/api/interfaceKnowledge";
 
 type Api = ReturnType<typeof interfaceKnowledgeApi>;
 type Entry = ExecutionPolicy["controls"][number];
@@ -29,13 +29,16 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [enabledEdit, setEnabledEdit] = useState<boolean | undefined>();
   const [blockedEdit, setBlockedEdit] = useState<boolean | undefined>();
+  const [defaultsEdit, setDefaultsEdit] = useState<WebsiteDefaults>();
+  const [inheritEdit, setInheritEdit] = useState<boolean>();
+  const [exceptions, setExceptions] = useState<Record<string, boolean>>({});
   useEffect(() => {
     if (!api.executionPolicy) return;
     const controller = new AbortController();
     setLoading(true);
     void api.executionPolicy(controller.signal).then(value => {
       if (!controller.signal.aborted) {
-        setState(value); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined);
+        setState(value); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined); setDefaultsEdit(undefined); setInheritEdit(undefined); setExceptions({});
       }
     }).catch(() => { if (!controller.signal.aborted) setState(null); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -46,7 +49,10 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
   const enabled = enabledEdit ?? state?.policy.enabled ?? false;
   const originalBlocked = state?.policy.denied.some(pageRestriction) ?? false;
   const blocked = blockedEdit ?? originalBlocked;
-  const dirty = Object.keys(edits).length > 0 || enabled !== (state?.policy.enabled ?? false) || blocked !== originalBlocked;
+  const defaults = defaultsEdit ?? state?.policy.websites?.find(item => item.siteId === siteId) ?? { siteId, autoApprove: false, navigation: false, inputs: false };
+  const pageOverride = state?.policy.pages?.find(item => item.siteId === siteId && item.pageId === page?.id);
+  const inherit = inheritEdit ?? !(pageOverride?.autoApprove === false && pageOverride.navigation === false && pageOverride.inputs === false);
+  const dirty = inheritEdit !== undefined || !!defaultsEdit || Object.keys(exceptions).length > 0 || Object.keys(edits).length > 0 || enabled !== (state?.policy.enabled ?? false) || blocked !== originalBlocked;
   const existing = (id: string) => state?.policy.controls.find(entry => onPage(entry) && entry.rule.targetId === id);
   const entryFor = (id: string) => id in edits ? edits[id].entry ?? undefined : existing(id);
   const staged = (id: string) => id in edits;
@@ -70,9 +76,28 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
       return next;
     });
   };
+  const explicitlyRestricted = (element: InterfaceElement) => exceptions[element.id] ?? !!state?.policy.denied.some(item => item.siteId === siteId && item.pageId === page?.id && item.controlId === element.id);
+  const inherited = (element: InterfaceElement, ignoreException = false) => {
+    if (!inherit || !element.readable || !eligible(element) || !enabled || blocked || (!ignoreException && explicitlyRestricted(element))) return false;
+    const override = state?.policy.pages?.find(item => item.siteId === siteId && item.pageId === page?.id);
+    return defaults.navigation && override?.navigation !== false && canNavigate(element) ||
+      defaults.inputs && override?.inputs !== false && element.selectors.some(selector => selector.startsWith('[data-movcues-target="')) &&
+      (element.role === "tab" || element.role === "textbox" && /^(search|filter)(?:\s[\p{L}\p{N} ]{1,50})?$/iu.test(element.label));
+  };
   function toggle(element: InterfaceElement, allow: boolean) {
     if (!page || !state?.available) return;
-    if (!allow) { if (entryFor(element.id)) queue(element, null); return; }
+    if (!allow) {
+      if (entryFor(element.id)) queue(element, null);
+      if (inherited(element)) setExceptions(current => ({ ...current, [element.id]: true }));
+      return;
+    }
+    if (explicitlyRestricted(element)) {
+      setExceptions(current => ({ ...current, [element.id]: false }));
+      if (inherited(element, true)) {
+        if (entryFor(element.id)) queue(element, null);
+        return;
+      }
+    }
     if (!eligible(element)) return;
     const rule = defaultRule(page, element)!;
     queue(element, { siteId, pageId: page.id, risk: rule.operation === "navigate" ? "low" : "unknown", rule });
@@ -82,7 +107,7 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     if (!readable) toggle(element, false);
     // Read approval for verified navigation is also explicit navigation
     // authorization. Data entry and mutations still require separate review.
-    else if (canNavigate(element) && !entryFor(element.id)) toggle({ ...element, readable: true }, true);
+    else if (!defaults.navigation && canNavigate(element) && !entryFor(element.id)) toggle({ ...element, readable: true }, true);
   }
   const needsReview = (element: InterfaceElement) => {
     const entry = entryFor(element.id);
@@ -94,7 +119,12 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
   }
   function status(element: InterfaceElement) {
     const entry = entryFor(element.id);
-    if (!entry) return staged(element.id) ? "Permission removal pending" : "Not permitted";
+    if (!entry) {
+      if (staged(element.id) || explicitlyRestricted(element)) return "Restricted";
+      // Only the server confirms final execution eligibility; inherited candidates
+      // are conditional on live authorization, revision and outcome checks.
+      return inherited(element) ? "Conditional" : "Restricted";
+    }
     const restricted = state?.policy.denied.some(item => !pageRestriction(item) &&
       (!item.siteId || item.siteId === siteId) && (!item.pageId || item.pageId === page?.id) &&
       (!item.controlId || item.controlId === element.id) &&
@@ -123,12 +153,17 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
       next.push({ ...edit.entry, rule });
     }
     if (next.length > 500) throw new Error("The workspace policy supports up to 500 controls.");
-    const denied = [...state.policy.denied.filter(entry => !pageRestriction(entry)), ...(blocked ? [{ siteId, pageId: approved.id }] : [])];
-    const saved = await api.updateExecutionPolicy(state.revision, { enabled, controls: next, denied });
-    setState(saved); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined);
+    const denied = [...state.policy.denied.filter(entry => !pageRestriction(entry) && !(entry.siteId === siteId && entry.pageId === approved.id && entry.controlId && entry.controlId in exceptions)),
+      ...(blocked ? [{ siteId, pageId: approved.id }] : []),
+      ...Object.keys(exceptions).filter(id => exceptions[id]).map(controlId => ({ siteId, pageId: approved.id, controlId }))];
+    const saved = await api.updateExecutionPolicy(state.revision, { ...state.policy, enabled, controls: next, denied,
+      ...(inheritEdit !== undefined && { pages: [...(state.policy.pages ?? []).filter(item => item.siteId !== siteId || item.pageId !== approved.id),
+        ...(!inherit ? [{ siteId, pageId: approved.id, autoApprove: false, navigation: false, inputs: false }] : [])] }),
+      ...(defaultsEdit && { websites: [...(state.policy.websites ?? []).filter(item => item.siteId !== siteId), defaultsEdit] }) });
+    setState(saved); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined); setDefaultsEdit(undefined); setInheritEdit(undefined); setExceptions({});
   }
   return { available: !!state?.available, loading, enabled, blocked, dirty, setEnabled: setEnabledEdit, setBlocked: setBlockedEdit,
-    entryFor, eligible, ineligibleReason, toggle, markReadable, update, status, staged, save, canNavigate, needsReview };
+    defaults, setDefaults: setDefaultsEdit, inherit, setInherit: setInheritEdit, inherited, explicitlyRestricted, entryFor, eligible, ineligibleReason, toggle, markReadable, update, status, staged, save, canNavigate, needsReview };
 }
 
 type Policy = ReturnType<typeof useExecutionPolicy>;
@@ -139,7 +174,13 @@ export function ExecutionPageSettings({ policy }: { policy: Policy }) {
       <Label className="flex items-center gap-2 text-sm font-medium"><Switch checked={policy.enabled} onCheckedChange={policy.setEnabled} />Enable workspace execution</Label>
       <Label className="flex items-center gap-2 text-sm"><Switch checked={policy.blocked} onCheckedChange={policy.setBlocked} />Block execution on this page</Label>
     </div>
-    <p className="text-xs text-muted-foreground">Workspace execution applies to all eligible pages. Blocking this page overrides its control permissions.</p>
+    <Label className="flex items-center justify-between gap-3">Use website defaults<Switch checked={policy.inherit} onCheckedChange={policy.setInherit} /></Label>
+    <div className="mt-2 grid gap-3 border-t pt-3">
+      <h4 className="text-sm font-medium">Website defaults</h4>
+      <Label className="flex items-center justify-between gap-3">Automatically approve scans<Switch checked={policy.defaults.autoApprove} onCheckedChange={autoApprove => policy.setDefaults({ ...policy.defaults, autoApprove })} /></Label>
+      <Label className="flex items-center justify-between gap-3">Verified navigation<Switch checked={policy.defaults.navigation} onCheckedChange={navigation => policy.setDefaults({ ...policy.defaults, navigation })} /></Label>
+      <Label className="flex items-center justify-between gap-3">Search fields and tabs<Switch checked={policy.defaults.inputs} onCheckedChange={inputs => policy.setDefaults({ ...policy.defaults, inputs })} /></Label>
+    </div>
   </div>;
 }
 
