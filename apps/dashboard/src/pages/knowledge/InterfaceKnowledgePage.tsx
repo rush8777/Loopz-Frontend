@@ -2,7 +2,7 @@ import { Checkbox, Switch } from "@movcues/ui";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useMatch, useSearchParams } from "react-router-dom";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, Label, Textarea } from "@movcues/ui";
-import { ArrowLeft, Check, ChevronDown, ListChecks, X, ExternalLink, LayoutTemplate, MoreHorizontal, Plus, ScanLine, Search } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ListChecks, X, ExternalLink, ShieldCheck, Compass, FormInput, MousePointer2, PanelsTopLeft, FileText, LayoutTemplate, MoreHorizontal, Plus, ScanLine, Search } from "lucide-react";
 import { agentSkills, type AgentSkill } from "@/api/agentSkills";
 import { elementCategories, elementRoles, interfaceKnowledgeApi, type InterfaceDefinition, type InterfaceElement, type InterfacePage, type InterfacePageDetails, type TaggedInterfacePage } from "@/api/interfaceKnowledge";
 import { useWorkspace } from "@/auth/WorkspaceContext";
@@ -433,9 +433,9 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
                 </div>
 </div>;
           })() : <>
-          <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border bg-card p-3">
-            <div><Label htmlFor="trusted-page" className="text-sm font-medium">Trusted Page</Label>
-              <p className="mt-1 text-xs text-muted-foreground">Discover authorized controls live with visitor consent. Execution permissions still apply.</p></div>
+          <div className="mb-5 flex items-center justify-between gap-4 rounded-xl border bg-card p-4 shadow-sm">
+            <div className="flex items-start gap-3"><span className="rounded-lg bg-primary/10 p-2 text-primary"><ShieldCheck className="size-4" aria-hidden /></span><div><Label htmlFor="trusted-page" className="text-sm font-semibold">Trusted Page</Label>
+              <p className="mt-1 text-xs text-muted-foreground">Discover authorized controls live with visitor consent. Execution permissions still apply.</p></div></div>
             <Switch id="trusted-page" checked={!!trusted} onCheckedChange={value => setDraft({ ...draft, mode: value ? "live" : "curated", discoverEnabled: value, liveEnabled: value || draft.liveEnabled, ...(!value && { ordinaryDiscovery: false }) })} />
           </div>
           {policy.available && <p className="mb-2 text-xs text-muted-foreground">Verified links are enabled for navigation when included. Other controls require execution review.</p>}
@@ -488,10 +488,13 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
           </div>
           {!!draft.elements.length && !filtered.length && <p className="text-sm text-muted-foreground">No matching elements.</p>}
           {!draft.elements.length && <p className="text-sm text-muted-foreground">Scan this page to discover controls, then review and approve them. You can also add a reviewed element manually.</p>}
+          {!!draft.elements.length && <h3 className="mb-3 mt-5 text-sm font-semibold">Page elements</h3>}
           {elementCategories.map(category => {
+            const styles = { Navigation: [Compass, "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"], Forms: [FormInput, "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"], Controls: [MousePointer2, "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"], "Data displays": [PanelsTopLeft, "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"], Content: [FileText, "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"] } as const;
+            const [Icon, tone] = styles[category];
             const elements = filtered.filter(element => element.category === category);
-            return elements.length > 0 && <details key={category} className="group mb-3 overflow-hidden rounded-lg border bg-card" open>
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">{category} <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{elements.length}</span><ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden /></summary>
+            return elements.length > 0 && <details key={category} className="group mb-3 overflow-hidden rounded-xl border bg-card" open>
+              <summary className={`flex cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm font-semibold ${tone} [&::-webkit-details-marker]:hidden`}><Icon className="size-4 shrink-0" aria-hidden /><span>{category}</span><span className="text-xs font-medium opacity-70">{elements.length}</span><ChevronDown className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden /></summary>
               {elements.map(element => <div key={element.id} className={`flex items-center gap-3 px-3 py-1.5 ${selectingElements && selectedElements.includes(element.id) ? "bg-primary/10" : "hover:bg-muted/40"}`}>
                 <button type="button" aria-label={`${element.label || "New element"} ${element.role}`} className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left text-sm" aria-pressed={selectingElements ? selectedElements.includes(element.id) : undefined} onClick={() => selectingElements ? setSelectedElements(current => current.includes(element.id) ? current.filter(id => id !== element.id) : [...current, element.id]) : setEditingElement(element.id)}>
                   <span className="min-w-0 flex-1"><span className="block truncate font-medium">{element.label || "New element"}</span><span className="text-xs text-muted-foreground">{element.role}</span></span>
