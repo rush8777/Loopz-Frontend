@@ -307,7 +307,15 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
     if (!approved.enabled) adopt(enabledPage);
     if (policy.dirty) {
       try { await policy.save(enabledPage); }
-      catch (error) { setIssue("Interface is approved, but execution permissions were not saved. " + (error instanceof Error ? error.message : "Retry after reviewing the page.")); return; }
+      catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        const reason = message === "invalid_policy_target"
+          ? "Geo could not verify a control's operation or current revision. Review its destination, risk and approved values, or keep it manual."
+          : message === "policy_conflict" ? "Permissions changed elsewhere. Reload the page details before reviewing again."
+          : message || "Retry after reviewing the page.";
+        setIssue("Execution permissions were not saved. " + reason);
+        return;
+      }
     }
     setNotice(!page.active || !page.enabled ? "Geo can use this page’s approved interface." : "Changes approved.");
   }
@@ -438,7 +446,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
               <p className="mt-1 text-xs text-muted-foreground">Discover authorized controls live with visitor consent. Execution permissions still apply.</p></div></div>
             <Switch id="trusted-page" checked={!!trusted} onCheckedChange={value => setDraft({ ...draft, mode: value ? "live" : "curated", discoverEnabled: value, liveEnabled: value || draft.liveEnabled, ...(!value && { ordinaryDiscovery: false }) })} />
           </div>
-          {policy.available && <p className="mb-2 text-xs text-muted-foreground">Verified links are enabled for navigation when included. Other controls require execution review.</p>}
+          {policy.available && <p className="mb-2 text-xs text-muted-foreground">Execute requires a current approved control and a verified operation. Geo checks unclear descriptions when you save. High-risk and unknown actions stay manual.</p>}
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {!selectingElements && <><div className="relative min-w-32 flex-1">
               <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
