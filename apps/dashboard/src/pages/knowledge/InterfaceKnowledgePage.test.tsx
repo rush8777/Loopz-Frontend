@@ -70,7 +70,8 @@ it("enables a disabled interface, saving and approving its draft first", async (
   await waitFor(() => expect(approve).toHaveBeenCalledExactlyOnceWith("p", 2));
   await waitFor(() => expect(update).toHaveBeenLastCalledWith("p", { version: 3, enabled: true }));
   expect(await screen.findByText("Geo can use this page’s approved interface.")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Interface pages" })).toHaveAttribute("href", "/knowledge/interface");
+  expect(screen.getByRole("dialog", { name: "Projects" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Close page details" })).toBeInTheDocument();
 });
 
 it("reviews supported suggestions in the draft and marks controls without published evidence", async () => {
@@ -100,15 +101,37 @@ it("reviews supported suggestions in the draft and marks controls without publis
   expect(approve).not.toHaveBeenCalled();
 
   fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value: "Invite member" } });
-  fireEvent.click(screen.getByRole("button", { name: "Invite member button · Readable" }));
+  fireEvent.click(screen.getByRole("button", { name: "Invite member button" }));
   const description = within(screen.getByRole("dialog")).getByLabelText("Description");
   expect(description).toHaveValue("Invite member opens the invitation form.");
   expect(screen.getByText("Informed by product documentation. Review before approving.")).toBeInTheDocument();
   fireEvent.change(description, { target: { value: "Opens the member invitation panel." } });
   expect(screen.queryByText("Informed by product documentation. Review before approving.")).not.toBeInTheDocument();
-  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  fireEvent.click(screen.getByRole("button", { name: "Back to elements" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value: "Manage access" } });
-  fireEvent.click(screen.getByRole("button", { name: "Manage access button · Readable" }));
+  fireEvent.click(screen.getByRole("button", { name: "Manage access button" }));
   expect(screen.getByText("AI-inferred from interface context. Review before approving.")).toBeInTheDocument();
   expect(within(screen.getByRole("dialog")).getByLabelText("Description")).toHaveValue("Manages access to the workspace.");
+});
+
+it("opens page details over the list and keeps search when closing, guarding unsaved edits", async () => {
+  const draft = { schemaVersion: 1, description: "", mode: "curated", liveEnabled: true, audience: "all", staleDays: 30, skillIds: [], elements: [] };
+  const page = { id: "p", name: "Projects", route: "/projects", version: 1, enabled: true, archived: false, status: "ready", mode: "curated", liveEnabled: true, active: draft, draft, enrichmentCandidates: [] };
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  vi.mocked(interfaceKnowledgeApi).mockReturnValue({ list: vi.fn().mockResolvedValue([page]), load: vi.fn().mockResolvedValue(page) } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
+  vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "ADMIN" }, currentSite: { id: "site" } } as never);
+  try {
+    render(<MemoryRouter initialEntries={["/knowledge/interface"]}><Routes><Route path="/knowledge/interface/:pageId?" element={<InterfaceKnowledgePage />} /></Routes></MemoryRouter>);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search interface pages" }), { target: { value: "Projects" } });
+    fireEvent.click(await screen.findByRole("link", { name: "Projects" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Projects" }));
+    fireEvent.click(dialog.getByRole("switch", { name: "Trusted Page" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Close page details" }));
+    expect(confirm).toHaveBeenCalledWith("Discard unsaved changes?");
+    expect(screen.getByRole("dialog", { name: "Projects" })).toBeInTheDocument();
+    confirm.mockReturnValue(true);
+    fireEvent.click(dialog.getByRole("button", { name: "Close page details" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: "Search interface pages" })).toHaveValue("Projects");
+  } finally { confirm.mockRestore(); }
 });

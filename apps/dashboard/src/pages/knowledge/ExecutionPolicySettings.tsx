@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Input, Label, Switch } from "@movcues/ui";
+import { Button, Input, Label, Switch } from "@movcues/ui";
 import type { ExecutionPolicy, ExecutionPolicyState, ExecutionRule, InterfaceElement, InterfacePage, InterfacePageDetails, interfaceKnowledgeApi } from "@/api/interfaceKnowledge";
 
 type Api = ReturnType<typeof interfaceKnowledgeApi>;
@@ -54,6 +54,13 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     !!destinations.find(destination => destination.route === element.destination && destination.id !== page?.id && destination.enabled && !destination.archived && destination.revision && destination.liveEnabled);
   const eligible = (element: InterfaceElement) => !!page && !!defaultRule(page, element) &&
     (element.role !== "link" || canNavigate(element));
+  function ineligibleReason(element: InterfaceElement) {
+    if (!element.label.trim()) return "Missing label";
+    if (!element.selectors.length) return "Target not resolved";
+    if (element.role === "link" && !canNavigate(element)) return "Verified destination required";
+    if (!eligible(element)) return "Not an executable control";
+    return "";
+  }
   const queue = (element: InterfaceElement, entry: Entry | null) => {
     if (!state?.available) return;
     setEdits(previous => {
@@ -121,28 +128,28 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     setState(saved); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined);
   }
   return { available: !!state?.available, loading, enabled, blocked, dirty, setEnabled: setEnabledEdit, setBlocked: setBlockedEdit,
-    entryFor, eligible, toggle, markReadable, update, status, staged, save, canNavigate, needsReview };
+    entryFor, eligible, ineligibleReason, toggle, markReadable, update, status, staged, save, canNavigate, needsReview };
 }
 
 type Policy = ReturnType<typeof useExecutionPolicy>;
-export function ExecutionPolicyInline({ policy }: { policy: Policy }) {
+export function ExecutionPageSettings({ policy }: { policy: Policy }) {
   if (!policy.available) return null;
-  return <div className="mb-3 grid gap-2 rounded-lg border bg-card p-3">
+  return <div className="grid gap-2 rounded-lg border bg-card p-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Label className="flex items-center gap-2 text-sm font-medium"><Switch checked={policy.enabled} onCheckedChange={policy.setEnabled} />Enable workspace execution</Label>
       <Label className="flex items-center gap-2 text-sm"><Switch checked={policy.blocked} onCheckedChange={policy.setBlocked} />Block execution on this page</Label>
     </div>
-    <p className="text-xs text-muted-foreground">Allowing a verified navigation link also permits navigation after approval. Other controls require risk and input review. Save execution permissions here, or approve changes to publish both.</p>
+    <p className="text-xs text-muted-foreground">Workspace execution applies to all eligible pages. Blocking this page overrides its control permissions.</p>
   </div>;
 }
 
 export function ExecutionElementSettings({ policy, element }: { policy: Policy; element: InterfaceElement }) {
-  if (!policy.available || (!policy.eligible(element) && !policy.entryFor(element.id))) return null;
+  if (!policy.available || !policy.entryFor(element.id)) return null;
   const entry = policy.entryFor(element.id);
   return <section className="grid gap-3 border-t pt-4 sm:col-span-2" aria-label="Execution permissions">
-    <Label className="flex items-center justify-between gap-3 text-sm">Allow Geo to execute<Switch checked={!!entry} disabled={!entry && !policy.eligible(element)} onCheckedChange={allow => policy.toggle(element, allow)} /></Label>
+    <h4 className="text-sm font-medium">Execution review</h4>
     <p className="text-xs text-muted-foreground">{policy.status(element)}. High-risk, critical and unknown actions remain manual.</p>
-    {entry && policy.needsReview(element) && <p className="text-xs text-muted-foreground">Turn execution off and on to review this changed control.</p>}
+    {entry && policy.needsReview(element) && <Button variant="outline" size="sm" className="w-fit" disabled={!policy.eligible(element)} onClick={() => policy.toggle(element, true)}>Review changed control</Button>}
     {entry && !policy.needsReview(element) && <>
       <Label className="grid gap-1">Risk<select className={field} value={entry.risk} onChange={event => policy.update(element, { risk: event.target.value as Entry["risk"] })}>{risks.map(risk => <option key={risk}>{risk}</option>)}</select></Label>
       {entry.rule.operation === "type" && <Label className="grid gap-1">Input policy<select className={field} value={entry.rule.valuePolicy} onChange={event => policy.update(element, { rule: { ...entry.rule, valuePolicy: event.target.value as ExecutionRule["valuePolicy"] } })}><option value="visitor_text">Visitor text</option><option value="visitor_number">Visitor number</option></select></Label>}

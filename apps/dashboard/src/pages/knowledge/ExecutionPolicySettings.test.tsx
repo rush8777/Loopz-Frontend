@@ -57,25 +57,26 @@ function setup(state = initial, currentPage = page) {
   return { updateExecutionPolicy, update, approve };
 }
 async function search(value: string) {
-  await screen.findByText("Enable workspace execution");
+  await screen.findByText("Trusted Page");
   fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value } });
 }
-const execute = (label: string) => screen.getByRole("switch", { name: "Allow Geo to execute " + label });
-const read = (label: string) => screen.getByRole("switch", { name: "Allow Geo to read " + label });
+const access = (label: string) => screen.getByRole("combobox", { name: "Access for " + label });
+const setAccess = (label: string, value: string) => fireEvent.change(access(label), { target: { value } });
+const executeOption = (label: string) => within(access(label)).getByRole("option", { name: "Execute" });
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save execution permissions" }));
 function edit(label: string) {
-  fireEvent.click(screen.getByRole("button", { name: new RegExp("^" + label + " .*Readable$") }));
+  fireEvent.click(screen.getByRole("button", { name: new RegExp("^" + label + " ") }));
   return within(screen.getByRole("dialog"));
 }
-const close = () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+const close = () => fireEvent.click(screen.getByRole("button", { name: "Back to elements" }));
 
-it("enables verified navigation from the existing Read switch and binds policy to the newly approved revision", async () => {
+it("enables verified navigation from the unified access picker and binds policy to the newly approved revision", async () => {
   const { updateExecutionPolicy, update, approve } = setup();
   await search("Reports");
   expect(screen.queryByRole("button", { name: "Execution policy" })).not.toBeInTheDocument();
-  expect(read("Reports")).not.toBeChecked();
-  fireEvent.click(read("Reports"));
-  expect(execute("Reports")).toBeChecked();
+  expect(access("Reports")).toHaveValue("excluded");
+  setAccess("Reports", "read");
+  expect(access("Reports")).toHaveValue("execute");
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
   await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledExactlyOnceWith("policy-revision", {
@@ -87,15 +88,15 @@ it("enables verified navigation from the existing Read switch and binds policy t
   expect(approve.mock.invocationCallOrder[0]).toBeLessThan(updateExecutionPolicy.mock.invocationCallOrder[0]);
 });
 
-it("does not authorize unresolved, excluded or unregistered controls or headings", async () => {
+it("does not authorize unresolved or unregistered controls or headings", async () => {
   const { updateExecutionPolicy } = setup();
-  for (const label of ["Unresolved control", "Excluded control", "Inventory heading"]) {
+  for (const label of ["Unresolved control", "Inventory heading"]) {
     await search(label);
-    expect(screen.queryByRole("switch", { name: "Allow Geo to execute " + label })).not.toBeInTheDocument();
+    expect(executeOption(label)).toBeDisabled();
   }
   await search("Unregistered");
-  fireEvent.click(read("Unregistered link"));
-  expect(screen.queryByRole("switch", { name: "Allow Geo to execute Unregistered link" })).not.toBeInTheDocument();
+  setAccess("Unregistered link", "read");
+  expect(executeOption("Unregistered link")).toBeDisabled();
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
 });
 
@@ -106,8 +107,8 @@ it("bulk enables eligible visible controls, reviews risk individually and saves 
   fireEvent.click(await screen.findByRole("menuitem", { name: "Select shown" }));
   expect(screen.getByText("2 selected")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Allow execution" }));
-  expect(execute("Supplier search")).toBeChecked();
-  expect(execute("Stock search")).toBeChecked();
+  expect(access("Supplier search")).toHaveValue("execute");
+  expect(access("Stock search")).toHaveValue("execute");
   const dialog = edit("Supplier search");
   expect(dialog.getByLabelText("Risk")).toHaveValue("unknown");
   fireEvent.change(dialog.getByLabelText("Risk"), { target: { value: "low" } });
@@ -125,7 +126,7 @@ it("bulk enables eligible visible controls, reviews risk individually and saves 
 it("requires distinct choices and keeps staged edits after a validation error", async () => {
   const { updateExecutionPolicy } = setup();
   await search("Warehouse");
-  fireEvent.click(execute("Warehouse")); save();
+  setAccess("Warehouse", "execute"); save();
   expect(await screen.findByText(/Enter 1–12 distinct approved choices for Warehouse/)).toBeInTheDocument();
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
   const dialog = edit("Warehouse");
@@ -139,9 +140,9 @@ it("requires distinct choices and keeps staged edits after a validation error", 
 it("turning off a staged rule removes it without disturbing other pages", async () => {
   const { updateExecutionPolicy } = setup();
   await search("Supplier search");
-  fireEvent.click(execute("Supplier search"));
-  fireEvent.click(execute("Supplier search"));
-  expect(execute("Supplier search")).not.toBeChecked();
+  setAccess("Supplier search", "execute");
+  setAccess("Supplier search", "read");
+  expect(access("Supplier search")).toHaveValue("read");
   expect(screen.queryByRole("button", { name: "Save execution permissions" })).not.toBeInTheDocument();
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
 });
@@ -150,8 +151,8 @@ it("preserves the 500-control policy limit", async () => {
   const controls = Array.from({ length: 499 }, (_, id) => ({ ...other, rule: { ...other.rule, targetId: String(id) } }));
   const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy, controls } });
   await search("search");
-  fireEvent.click(execute("Supplier search"));
-  fireEvent.click(execute("Stock search"));
+  setAccess("Supplier search", "execute");
+  setAccess("Stock search", "execute");
   save();
   expect(await screen.findByText(/workspace policy supports up to 500 controls/)).toBeInTheDocument();
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
@@ -160,7 +161,7 @@ it("preserves the 500-control policy limit", async () => {
 it("never automatically enables workspace-wide execution", async () => {
   const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy, enabled: false } });
   await search("Reports");
-  fireEvent.click(read("Reports"));
+  setAccess("Reports", "read");
   fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
   await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", expect.objectContaining({ enabled: false })));
 });
@@ -170,8 +171,8 @@ it("removes a saved rule when its element is excluded and preserves other pages"
     rule: { page: "/inventory", targetId: "supplier-search", interfaceRevision: "page-revision", operation: "type", valuePolicy: "visitor_text", inputName: "Supplier search", allowedValues: [] } };
   const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy, controls: [other, control] } });
   await search("Supplier search");
-  expect(execute("Supplier search")).toBeChecked();
-  fireEvent.click(read("Supplier search"));
+  expect(access("Supplier search")).toHaveValue("execute");
+  setAccess("Supplier search", "excluded");
   fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
   await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledExactlyOnceWith("policy-revision", initial.policy));
 });
@@ -179,12 +180,43 @@ it("removes a saved rule when its element is excluded and preserves other pages"
 it("does not rebind a staged rule to an element changed after it was reviewed", async () => {
   const { updateExecutionPolicy } = setup();
   await search("Supplier search");
-  fireEvent.click(execute("Supplier search"));
+  setAccess("Supplier search", "execute");
   const dialog = edit("Supplier search");
   fireEvent.change(dialog.getByLabelText("Description"), { target: { value: "Changed behaviour" } });
   close();
   expect(screen.getByText("Review changed control")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
   expect(await screen.findByText(/Review changed or unapproved controls/)).toBeInTheDocument();
+  expect(updateExecutionPolicy).not.toHaveBeenCalled();
+});
+
+
+it("allows a previously excluded eligible control to be configured in one action but does not grant unknown risk", async () => {
+  const { updateExecutionPolicy } = setup();
+  await search("Excluded control");
+  expect(access("Excluded control")).toHaveValue("excluded");
+  expect(executeOption("Excluded control")).not.toBeDisabled();
+  setAccess("Excluded control", "execute");
+  expect(access("Excluded control")).toHaveValue("execute");
+  expect(screen.getByText("Manual only")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
+  await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", expect.objectContaining({
+    controls: [other, expect.objectContaining({ risk: "unknown", rule: expect.objectContaining({ targetId: "excluded" }) })],
+  })));
+});
+
+it("Trusted Page is a draft-only change and does not enable ordinary discovery or execution", async () => {
+  const { updateExecutionPolicy, update, approve } = setup();
+  await search("");
+  expect(screen.queryByText("Enable workspace execution")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("switch", { name: "Trusted Page" }));
+  expect(update).not.toHaveBeenCalled();
+  expect(approve).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith("inventory", expect.objectContaining({
+    draft: expect.objectContaining({ mode: "live", liveEnabled: true, discoverEnabled: true }),
+  })));
+  expect(update.mock.calls[0][1].draft?.ordinaryDiscovery).toBeFalsy();
+  await waitFor(() => expect(approve).toHaveBeenCalled());
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
 });
