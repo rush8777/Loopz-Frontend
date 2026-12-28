@@ -220,3 +220,18 @@ it("Trusted Page is a draft-only change and does not enable ordinary discovery o
   await waitFor(() => expect(approve).toHaveBeenCalled());
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
 });
+
+it("inherits verified navigation and saves a read-only exception without creating individual grants", async () => {
+  const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy,
+    websites: [{ siteId: "site", autoApprove: true, navigation: true, inputs: true }],
+  } });
+  await search("Reports");
+  setAccess("Reports", "read");
+  expect(access("Reports")).toHaveValue("execute");
+  setAccess("Reports", "read");
+  expect(access("Reports")).toHaveValue("read");
+  fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
+  await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", expect.objectContaining({
+    controls: [other], denied: [{ siteId: "site", pageId: "inventory", controlId: "reports" }],
+  })));
+});
