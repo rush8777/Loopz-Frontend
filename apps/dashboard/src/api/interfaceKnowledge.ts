@@ -68,7 +68,10 @@ export function interfaceKnowledgeApi(orgId: string, siteId: string) {
     removePreview(id: string) {
       return apiRequest<void>(path(id) + "/preview", { method: "DELETE" });
     },
-    scan(id: string) { return apiRequest<{ launchUrl: string }>(path(id) + "/scan", { method: "POST" }); },
+    scan(id: string, continuous = false) {
+      return apiRequest<{ launchUrl: string }>(path(id) + "/scan", { method: "POST", ...(continuous && { body: { continuous } }) });
+    },
+    learn() { return apiRequest<{ launchUrl: string }>(scope + "/learn", { method: "POST", body: {} }); },
     enrich(id: string, version: number, ids: string[]) {
       return apiRequest<{ suggestions: { id: string; description: string; semantic: InterfaceSemantics }[]; uncertain: string[]; diagnostics?: { id: string; reason: string }[]; version: number }>(
         path(id) + "/enrich", { method: "POST", body: { version, ids } });

@@ -81,7 +81,7 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     if (!inherit || !element.readable || !eligible(element) || !enabled || blocked || (!ignoreException && explicitlyRestricted(element))) return false;
     const override = state?.policy.pages?.find(item => item.siteId === siteId && item.pageId === page?.id);
     return defaults.navigation && override?.navigation !== false && canNavigate(element) ||
-      defaults.inputs && override?.inputs !== false && element.selectors.some(selector => selector.startsWith('[data-movcues-target="')) &&
+      defaults.inputs && override?.inputs !== false && element.selectors.length > 0 &&
       (element.role === "tab" || element.role === "textbox" && /^(search|filter)(?:\s[\p{L}\p{N} ]{1,50})?$/iu.test(element.label));
   };
   function toggle(element: InterfaceElement, allow: boolean) {

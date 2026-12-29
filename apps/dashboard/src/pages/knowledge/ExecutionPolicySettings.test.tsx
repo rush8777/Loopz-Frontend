@@ -56,9 +56,10 @@ function setup(state = initial, currentPage = page) {
   render(<MemoryRouter initialEntries={["/knowledge/interface/inventory"]}><Routes><Route path="/knowledge/interface/:pageId" element={<InterfaceKnowledgePage />} /></Routes></MemoryRouter>);
   return { updateExecutionPolicy, update, approve };
 }
-async function search(value: string) {
+async function openControls() {
   await screen.findByText("Trusted Page");
-  fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value } });
+  const group = screen.getByText("Controls");
+  if (!group.closest("details")?.open) fireEvent.click(group);
 }
 const access = (label: string) => screen.getByRole("combobox", { name: "Access for " + label });
 const setAccess = (label: string, value: string) => fireEvent.change(access(label), { target: { value } });
@@ -72,7 +73,7 @@ const close = () => fireEvent.click(screen.getByRole("button", { name: "Back to 
 
 it("enables verified navigation from the unified access picker and binds policy to the newly approved revision", async () => {
   const { updateExecutionPolicy, update, approve } = setup();
-  await search("Reports");
+  await openControls();
   expect(screen.queryByRole("button", { name: "Execution policy" })).not.toBeInTheDocument();
   expect(access("Reports")).toHaveValue("excluded");
   setAccess("Reports", "read");
@@ -91,10 +92,10 @@ it("enables verified navigation from the unified access picker and binds policy 
 it("does not authorize unresolved or unregistered controls or headings", async () => {
   const { updateExecutionPolicy } = setup();
   for (const label of ["Unresolved control", "Inventory heading"]) {
-    await search(label);
+    await openControls();
     expect(executeOption(label)).toBeDisabled();
   }
-  await search("Unregistered");
+  await openControls();
   setAccess("Unregistered link", "read");
   expect(executeOption("Unregistered link")).toBeDisabled();
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
@@ -102,9 +103,10 @@ it("does not authorize unresolved or unregistered controls or headings", async (
 
 it("bulk enables eligible visible controls, reviews risk individually and saves in one update", async () => {
   const { updateExecutionPolicy, update, approve } = setup();
-  await search("search");
-  fireEvent.keyDown(screen.getByRole("button", { name: "Element actions" }), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Select shown" }));
+  await openControls();
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(screen.getByRole("button", { name: "Supplier search textbox" }));
+  fireEvent.click(screen.getByRole("button", { name: "Stock search textbox" }));
   expect(screen.getByText("2 selected")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Allow execution" }));
   expect(access("Supplier search")).toHaveValue("execute");
@@ -125,7 +127,7 @@ it("bulk enables eligible visible controls, reviews risk individually and saves 
 
 it("requires distinct choices and keeps staged edits after a validation error", async () => {
   const { updateExecutionPolicy } = setup();
-  await search("Warehouse");
+  await openControls();
   setAccess("Warehouse", "execute"); save();
   expect(await screen.findByText(/Enter 1–12 distinct approved choices for Warehouse/)).toBeInTheDocument();
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
@@ -139,7 +141,7 @@ it("requires distinct choices and keeps staged edits after a validation error", 
 
 it("turning off a staged rule removes it without disturbing other pages", async () => {
   const { updateExecutionPolicy } = setup();
-  await search("Supplier search");
+  await openControls();
   setAccess("Supplier search", "execute");
   setAccess("Supplier search", "read");
   expect(access("Supplier search")).toHaveValue("read");
@@ -150,7 +152,7 @@ it("turning off a staged rule removes it without disturbing other pages", async 
 it("preserves the 500-control policy limit", async () => {
   const controls = Array.from({ length: 499 }, (_, id) => ({ ...other, rule: { ...other.rule, targetId: String(id) } }));
   const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy, controls } });
-  await search("search");
+  await openControls();
   setAccess("Supplier search", "execute");
   setAccess("Stock search", "execute");
   save();
@@ -160,7 +162,7 @@ it("preserves the 500-control policy limit", async () => {
 
 it("never automatically enables workspace-wide execution", async () => {
   const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy, enabled: false } });
-  await search("Reports");
+  await openControls();
   setAccess("Reports", "read");
   fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
   await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", expect.objectContaining({ enabled: false })));
@@ -170,7 +172,7 @@ it("removes a saved rule when its element is excluded and preserves other pages"
   const control: ExecutionPolicy["controls"][number] = { siteId: "site", pageId: "inventory", risk: "low",
     rule: { page: "/inventory", targetId: "supplier-search", interfaceRevision: "page-revision", operation: "type", valuePolicy: "visitor_text", inputName: "Supplier search", allowedValues: [] } };
   const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy, controls: [other, control] } });
-  await search("Supplier search");
+  await openControls();
   expect(access("Supplier search")).toHaveValue("execute");
   setAccess("Supplier search", "excluded");
   fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
@@ -179,7 +181,7 @@ it("removes a saved rule when its element is excluded and preserves other pages"
 
 it("does not rebind a staged rule to an element changed after it was reviewed", async () => {
   const { updateExecutionPolicy } = setup();
-  await search("Supplier search");
+  await openControls();
   setAccess("Supplier search", "execute");
   const dialog = edit("Supplier search");
   fireEvent.change(dialog.getByLabelText("Description"), { target: { value: "Changed behaviour" } });
@@ -193,7 +195,7 @@ it("does not rebind a staged rule to an element changed after it was reviewed", 
 
 it("allows a previously excluded eligible control to be configured in one action but does not grant unknown risk", async () => {
   const { updateExecutionPolicy } = setup();
-  await search("Excluded control");
+  await openControls();
   expect(access("Excluded control")).toHaveValue("excluded");
   expect(executeOption("Excluded control")).not.toBeDisabled();
   setAccess("Excluded control", "execute");
@@ -207,7 +209,7 @@ it("allows a previously excluded eligible control to be configured in one action
 
 it("Trusted Page is a draft-only change and does not enable ordinary discovery or execution", async () => {
   const { updateExecutionPolicy, update, approve } = setup();
-  await search("");
+  await openControls();
   expect(screen.queryByText("Enable workspace execution")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("switch", { name: "Trusted Page" }));
   expect(update).not.toHaveBeenCalled();
@@ -225,7 +227,7 @@ it("inherits verified navigation and saves a read-only exception without creatin
   const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy,
     websites: [{ siteId: "site", autoApprove: true, navigation: true, inputs: true }],
   } });
-  await search("Reports");
+  await openControls();
   setAccess("Reports", "read");
   expect(access("Reports")).toHaveValue("execute");
   setAccess("Reports", "read");
