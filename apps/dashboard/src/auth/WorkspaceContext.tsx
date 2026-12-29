@@ -24,9 +24,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [currentOrgId, setCurrentOrgId] = useState<string | null>(null);
   const [sites, setSites] = useState<Site[]>([]);
-  const [currentSiteId, setCurrentSiteId] = useState<string | null>(null);
+  const [currentSiteId, setSiteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const setCurrentSiteId = useCallback((siteId: string | null) => {
+    setSiteId(siteId);
+    if (!currentOrgId) return;
+    try {
+      const key = `workspace.site.${currentOrgId}`;
+      if (siteId) localStorage.setItem(key, siteId);
+      else localStorage.removeItem(key);
+    } catch { /* Storage may be unavailable. */ }
+  }, [currentOrgId]);
 
   const refreshOrgs = useCallback(async () => {
     try {
@@ -48,7 +58,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setOrgs([]);
       setCurrentOrgId(null);
       setSites([]);
-      setCurrentSiteId(null);
+      setSiteId(null);
       setLoading(false);
       return;
     }
@@ -61,9 +71,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     try {
       const res = await sitesApi.listSites(currentOrgId);
       setSites(res.sites);
-      setCurrentSiteId((previous) =>
-        previous && res.sites.some((site) => site.id === previous) ? previous : res.sites[0]?.id ?? null,
-      );
+      let storedSiteId: string | null = null;
+      try { storedSiteId = localStorage.getItem(`workspace.site.${currentOrgId}`); } catch { /* Storage may be unavailable. */ }
+      setSiteId((previous) => {
+        const preferred = previous && res.sites.some((site) => site.id === previous) ? previous : storedSiteId;
+        return preferred && res.sites.some((site) => site.id === preferred) ? preferred : res.sites[0]?.id ?? null;
+      });
       setError(null);
     } catch {
       setError("Couldn't load sites for this organization.");
@@ -72,7 +85,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSites([]);
-    setCurrentSiteId(null);
+    setSiteId(null);
     if (currentOrgId) void refreshSites();
     // refreshSites is stable across the currentOrgId it closes over, safe to omit here.
     // eslint-disable-next-line react-hooks/exhaustive-deps

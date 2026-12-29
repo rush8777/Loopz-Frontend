@@ -39,6 +39,29 @@ function SiteInterface({ orgId, siteId, pageId, embedded }: { orgId: string; sit
   </>;
 }
 
+function PagePreview({ api, page }: { api: Api; page: InterfacePage }) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (!page.preview) return;
+    const controller = new AbortController();
+    let objectUrl: string | undefined;
+    void api.preview(page.id, controller.signal).then(blob => {
+      if (controller.signal.aborted) return;
+      objectUrl = URL.createObjectURL(blob);
+      setUrl(objectUrl);
+    }).catch(() => { if (!controller.signal.aborted) setUrl(undefined); });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [api, page.id, page.preview]);
+
+  return <div className="relative mb-4 grid h-40 place-items-center overflow-hidden rounded-md bg-muted/60">
+    {url ? <img className="absolute inset-0 size-full object-contain" src={url} alt="" onError={() => setUrl(undefined)} />
+      : <LayoutTemplate aria-hidden className="size-6 text-muted-foreground" />}
+  </div>;
+}
+
 function Overview({ api, embedded, pageId }: { api: Api; embedded: boolean; pageId?: string }) {
   const [rows, setRows] = useState<InterfacePage[] | null>(null);
   const [error, setError] = useState("");
@@ -68,7 +91,7 @@ function Overview({ api, embedded, pageId }: { api: Api; embedded: boolean; page
         description={rows?.length ? "Try a page name or route." : "Register a page and review the controls Geo can explain."} /> :
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {results.map(page => <article key={page.id} className="min-w-0 rounded-xl border bg-card p-4">
-          <div className="mb-4 grid h-16 place-items-center rounded-md bg-muted/60"><LayoutTemplate aria-hidden className="size-6 text-muted-foreground" /></div>
+          <PagePreview key={page.preview} api={api} page={page} />
           <Link className="font-semibold hover:underline" to={`${root}/${page.id}`}>{page.name}</Link>
           <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{page.route}</p>
           <p className="mt-3 text-sm text-muted-foreground">{labels[page.status]} · {page.elementCount} elements</p>

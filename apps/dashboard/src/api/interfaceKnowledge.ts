@@ -24,6 +24,7 @@ export type InterfacePage = {
   id: string; name: string; launchUrl: string; route: string; version: number;
   enabled: boolean; archived: boolean; revision: string | null; lastScannedAt: string | null;
   status: "draft" | "ready" | "outdated" | "disabled" | "archived"; mode: InterfaceDefinition["mode"];
+  preview?: number | null;
   liveEnabled: boolean; elementCount: number; skillCount: number;
 };
 export type InterfacePageDetails = InterfacePage & { draft: InterfaceDefinition; active: InterfaceDefinition | null; enrichmentCandidates?: string[] };
@@ -61,6 +62,12 @@ export function interfaceKnowledgeApi(orgId: string, siteId: string) {
       return (await apiRequest<{ page: InterfacePageDetails }>(path(id) + "/approve", { method: "POST", body: { version } })).page;
     },
     remove(id: string) { return apiRequest(path(id), { method: "DELETE" }); },
+    preview(id: string, signal: AbortSignal) {
+      return apiRequest<Blob>(path(id) + "/preview", { signal }, response => response.blob());
+    },
+    removePreview(id: string) {
+      return apiRequest<void>(path(id) + "/preview", { method: "DELETE" });
+    },
     scan(id: string) { return apiRequest<{ launchUrl: string }>(path(id) + "/scan", { method: "POST" }); },
     enrich(id: string, version: number, ids: string[]) {
       return apiRequest<{ suggestions: { id: string; description: string; semantic: InterfaceSemantics }[]; uncertain: string[]; diagnostics?: { id: string; reason: string }[]; version: number }>(

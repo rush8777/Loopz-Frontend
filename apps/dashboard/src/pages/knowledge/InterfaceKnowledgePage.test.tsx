@@ -11,6 +11,30 @@ vi.mock("@/api/interfaceKnowledge", async importOriginal => ({
 vi.mock("@/api/agentSkills", () => ({ agentSkills: () => ({ list: async () => ({ skills: [] }) }) }));
 vi.mock("@/auth/WorkspaceContext");
 
+it("loads a saved screenshot only for its page and releases it on unmount", async () => {
+  const preview = vi.fn().mockResolvedValue(new Blob());
+  const createObjectURL = vi.fn().mockReturnValue("blob:preview");
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, { createObjectURL, revokeObjectURL }));
+  vi.mocked(interfaceKnowledgeApi).mockReturnValue({
+    list: vi.fn().mockResolvedValue([
+      { id: "a", name: "Tables", route: "/tables", preview: 1 },
+      { id: "b", name: "Other", route: "/other" },
+    ]), preview,
+  } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
+  vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "ADMIN" }, currentSite: { id: "site" } } as never);
+  try {
+    const view = render(<MemoryRouter><InterfaceKnowledgePage /></MemoryRouter>);
+    await waitFor(() => expect(view.container.querySelector("img")?.src).toBe("blob:preview"));
+    expect(preview).toHaveBeenCalledExactlyOnceWith("a", expect.any(AbortSignal));
+    expect(view.container.querySelector("img")).toHaveClass("object-contain");
+    expect(screen.queryByRole("button", { name: "Remove screenshot for Tables" })).not.toBeInTheDocument();
+    view.unmount();
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:preview"));
+    expect(view.container.querySelector("img")).toBeNull();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it("allows a page to be submitted without an approved route", async () => {
   const create = vi.fn().mockResolvedValue({ id: "interface-page" });
   vi.mocked(interfaceKnowledgeApi).mockReturnValue({ list: vi.fn().mockResolvedValue([]), taggedPages: vi.fn().mockResolvedValue([]), create } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
@@ -100,7 +124,7 @@ it("reviews supported suggestions in the draft and marks controls without publis
   expect(update).not.toHaveBeenCalled();
   expect(approve).not.toHaveBeenCalled();
 
-  fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value: "Invite member" } });
+  fireEvent.click(screen.getByText("Controls"));
   fireEvent.click(screen.getByRole("button", { name: "Invite member button" }));
   const description = within(screen.getByRole("dialog")).getByLabelText("Description");
   expect(description).toHaveValue("Invite member opens the invitation form.");
@@ -108,7 +132,7 @@ it("reviews supported suggestions in the draft and marks controls without publis
   fireEvent.change(description, { target: { value: "Opens the member invitation panel." } });
   expect(screen.queryByText("Informed by product documentation. Review before approving.")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Back to elements" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Search elements" }), { target: { value: "Manage access" } });
+  if (!screen.getByText("Controls").closest("details")?.open) fireEvent.click(screen.getByText("Controls"));
   fireEvent.click(screen.getByRole("button", { name: "Manage access button" }));
   expect(screen.getByText("AI-inferred from interface context. Review before approving.")).toBeInTheDocument();
   expect(within(screen.getByRole("dialog")).getByLabelText("Description")).toHaveValue("Manages access to the workspace.");
