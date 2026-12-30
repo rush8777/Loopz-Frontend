@@ -11,6 +11,20 @@ vi.mock("@/api/interfaceKnowledge", async importOriginal => ({
 vi.mock("@/api/agentSkills", () => ({ agentSkills: () => ({ list: async () => ({ skills: [] }) }) }));
 vi.mock("@/auth/WorkspaceContext");
 
+it("saves only the selected card?s live screen access setting", async () => {
+  const page = { id: "reports", name: "Reports", route: "/reports", version: 2, enabled: true, status: "ready", liveEnabled: false };
+  const update = vi.fn().mockResolvedValue({ ...page, version: 3, liveEnabled: true });
+  vi.mocked(interfaceKnowledgeApi).mockReturnValue({
+    list: vi.fn().mockResolvedValue([page]), update,
+  } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
+  vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "ADMIN" }, currentSite: { id: "site" } } as never);
+  render(<MemoryRouter><InterfaceKnowledgePage /></MemoryRouter>);
+  const toggle = await screen.findByRole("switch", { name: "Live screen access for Reports" });
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toBeChecked());
+  expect(update).toHaveBeenCalledExactlyOnceWith("reports", { version: 2, liveEnabled: true });
+});
+
 it("loads a saved screenshot only for its page and releases it on unmount", async () => {
   const preview = vi.fn().mockResolvedValue(new Blob());
   const createObjectURL = vi.fn().mockReturnValue("blob:preview");

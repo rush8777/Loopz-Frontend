@@ -25,6 +25,7 @@ export type InterfacePage = {
   enabled: boolean; archived: boolean; revision: string | null; lastScannedAt: string | null;
   status: "draft" | "ready" | "outdated" | "disabled" | "archived"; mode: InterfaceDefinition["mode"];
   preview?: number | null;
+  draftLiveEnabled?: boolean;
   liveEnabled: boolean; elementCount: number; skillCount: number;
 };
 export type InterfacePageDetails = InterfacePage & { draft: InterfaceDefinition; active: InterfaceDefinition | null; enrichmentCandidates?: string[] };
@@ -43,6 +44,7 @@ export function interfaceKnowledgeApi(orgId: string, siteId: string) {
   const base = scope + "/pages";
   const path = (id: string) => `${base}/${encodeURIComponent(id)}`;
   return {
+    syncPages(signal?: AbortSignal) { return apiRequest<void>(scope + "/sync-pages", { method: "POST", signal }); },
     executionPolicy(signal?: AbortSignal) { return apiRequest<ExecutionPolicyState>(scope + "/execution-policy", { signal }); },
     updateExecutionPolicy(revision: string | null, policy: ExecutionPolicy) {
       return apiRequest<ExecutionPolicyState>(scope + "/execution-policy", { method: "PUT", body: { revision, policy } });
@@ -55,7 +57,7 @@ export function interfaceKnowledgeApi(orgId: string, siteId: string) {
     async create(body: { name: string; url: string; route: string; description: string; mode: InterfaceDefinition["mode"] }) {
       return (await apiRequest<{ page: InterfacePage }>(base, { method: "POST", body })).page;
     },
-    async update(id: string, body: { version: number; name?: string; draft?: InterfaceDefinition; enabled?: boolean; archived?: boolean }) {
+    async update(id: string, body: { version: number; liveEnabled?: boolean; name?: string; draft?: InterfaceDefinition; enabled?: boolean; archived?: boolean }) {
       return (await apiRequest<{ page: InterfacePageDetails }>(path(id), { method: "PATCH", body })).page;
     },
     async approve(id: string, version: number) {

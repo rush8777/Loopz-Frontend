@@ -39,7 +39,7 @@ function SiteInterface({ orgId, siteId, pageId, embedded }: { orgId: string; sit
   </>;
 }
 
-function PagePreview({ api, page }: { api: Api; page: InterfacePage }) {
+function PagePreview({ api, page, refresh }: { api: Api; page: InterfacePage; refresh: number }) {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     if (!page.preview) return;
@@ -54,7 +54,7 @@ function PagePreview({ api, page }: { api: Api; page: InterfacePage }) {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [api, page.id, page.preview]);
+  }, [api, page.id, page.preview, refresh]);
 
   return <div className="relative mb-4 grid h-40 place-items-center overflow-hidden rounded-md bg-muted/60">
     {url ? <img className="absolute inset-0 size-full object-contain" src={url} alt="" onError={() => setUrl(undefined)} />
@@ -68,33 +68,37 @@ function Overview({ api, embedded, pageId }: { api: Api; embedded: boolean; page
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [learning, setLearning] = useState(false);
-  const [launch, setLaunch] = useState("");
+  const [savingAccess, setSavingAccess] = useState<string[]>([]);
+  const [accessError, setAccessError] = useState("");
   const navigate = useNavigate();
   useEffect(() => {
     const controller = new AbortController();
-    void api.list(controller.signal).then(value => { if (!controller.signal.aborted) setRows(value); })
+    const load = async () => {
+      await api.syncPages?.(controller.signal);
+      if (controller.signal.aborted) return;
+      const next = await api.list(controller.signal);
+      if (!controller.signal.aborted) setRows(next);
+    };
+    void load()
       .catch(failure => { if (!controller.signal.aborted) setError(message(failure)); });
     return () => controller.abort();
   }, [api, retry, pageId]);
   useEffect(() => {
-    if (!learning || pageId) return;
-    const refresh = () => { if (!document.hidden) setRetry(value => value + 1); };
-    const timer = window.setInterval(refresh, 12000);
+    const refresh = () => setRetry(value => value + 1);
     window.addEventListener("focus", refresh);
-    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
-  }, [learning, pageId]);
-  async function startLearning() {
-    const popup = window.open("about:blank", "_blank");
-    if (popup) popup.opener = null;
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+  async function toggleAccess(page: InterfacePage, liveEnabled: boolean) {
+    setAccessError("");
+    setSavingAccess(current => [...current, page.id]);
     try {
-      const { launchUrl } = await api.learn();
-      if (popup && !popup.closed) popup.location.replace(launchUrl);
-      else setLaunch(launchUrl);
-      setLearning(true);
-    } catch (failure) {
-      popup?.close();
-      setError(message(failure));
+      const updated = await api.update(page.id, { version: page.version, enabled: liveEnabled, liveEnabled });
+      setRows(current => current?.map(row => row.id === page.id ? { ...row, ...updated, preview: row.preview } : row) ?? null);
+    } catch {
+      setAccessError("Could not save screen access for " + page.name + ". Check the refreshed setting and try again.");
+      setRetry(value => value + 1);
+    } finally {
+      setSavingAccess(current => current.filter(id => id !== page.id));
     }
   }
   const results = rows?.filter(page => `${page.name} ${page.route}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -102,26 +106,35 @@ function Overview({ api, embedded, pageId }: { api: Api; embedded: boolean; page
     {!embedded &&
       <PageHeader section="Workspace" title="Knowledge" description="Manage the sources and product interfaces Geo Agent can use."
         actions={<div className="flex gap-2">
-          <Button variant="outline" onClick={() => void startLearning()}><ScanLine />Learn website</Button>
           <Button onClick={() => setOpen(true)}><Plus />Scan page</Button>
         </div>} />}
     <KnowledgeTabs />
-    {launch && <a href={launch} target="_blank" rel="noopener noreferrer">Open continuous scanner</a>}
     {embedded && <div className="mb-4 flex justify-end"><Button onClick={() => setOpen(true)}><Plus />Scan page</Button></div>}
     <div className="relative mb-4 max-w-md"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" aria-hidden />
       <Input className="pl-9" aria-label="Search interface pages" placeholder="Search pages" value={query} onChange={event => setQuery(event.target.value)} />
     </div>
+    {accessError && <ErrorNotice>{accessError}</ErrorNotice>}
     {error ? <ErrorNotice>{error} <Button variant="ghost" size="sm" onClick={() => { setError(""); setRetry(value => value + 1); }}>Retry</Button></ErrorNotice> :
       !results ? <p role="status">Loading pages…</p> :
       !results.length ? <EmptyState title={rows?.length ? "No matching pages" : "Add your first interface page"}
         description={rows?.length ? "Try a page name or route." : "Register a page and review the controls Geo can explain."} /> :
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {results.map(page => <article key={page.id} className="min-w-0 rounded-xl border bg-card p-4">
-          <PagePreview key={page.preview} api={api} page={page} />
+          <PagePreview key={page.preview} api={api} page={page} refresh={retry} />
           <Link className="font-semibold hover:underline" to={`${root}/${page.id}`}>{page.name}</Link>
           <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{page.route}</p>
           <p className="mt-3 text-sm text-muted-foreground">{labels[page.status]} · {page.elementCount} elements</p>
-          <p className="mt-2 text-xs text-muted-foreground">{page.mode === "live" && page.liveEnabled ? "Live reading" : page.liveEnabled ? "Curated · Screen access" : "Curated"}</p>
+          <div className="mt-3 flex items-center justify-between gap-3 border-t pt-3">
+            <div className="text-sm">
+              <Label htmlFor={"screen-" + page.id}>Live screen access</Label>
+              <p className="text-xs text-muted-foreground">{page.status === "draft" || (page.status === "disabled" && !page.revision)
+                ? "Turning on approves this draft for Geo" : "Also controls Geo access to this page"}</p>
+            </div>
+            <Switch id={"screen-" + page.id} aria-label={"Live screen access for " + page.name}
+              checked={page.enabled && page.liveEnabled}
+              disabled={page.archived || savingAccess.includes(page.id)}
+              onCheckedChange={value => void toggleAccess(page, value)} />
+          </div>
         </article>)}
       </div>}
     {open && <AddPage api={api} close={() => setOpen(false)} onAdded={page => { setOpen(false); navigate(`${root}/${page.id}`); }} />}
@@ -304,7 +317,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
     return () => { controller.abort(); window.removeEventListener("focus", refresh); };
   }, [api, pageId, page?.version, awaitingScan, dirty, policy.dirty, pending]);
 
-  async function openScanner(continuous = false) {
+  async function openScanner() {
     if (!page || dirty || policy.dirty || pending) return;
     // Open during the user gesture, then navigate only to the server-issued editor URL.
     // A blocked popup falls back to an explicit secure link.
@@ -313,7 +326,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
     if (popup) popup.opener = null;
     await apply(async () => {
       try {
-        const { launchUrl: url } = await api.scan(pageId, continuous);
+        const { launchUrl: url } = await api.scan(pageId, true);
         setAwaitingScan(true);
         if (popup && !popup.closed) {
           try { popup.location.replace(url); setLaunchUrl(""); }
@@ -586,7 +599,6 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-5 py-3">
         <span className="text-xs text-muted-foreground">{draft.elements.length} elements{dirty || policy.dirty ? " · Unsaved changes" : ""}</span>
         <div className="flex flex-wrap items-center gap-2">
-          {!page.archived && <Button variant="outline" disabled={pending || !!dirty || policy.dirty} onClick={() => void openScanner(true)}>Learn from here</Button>}
           {!page.archived && <Button variant="outline" disabled={pending || !!dirty || policy.dirty} onClick={() => void openScanner()}><ScanLine />{page.lastScannedAt ? "Open interface scanner" : "Scan page"}</Button>}
           {!page.archived && (!page.enabled || !page.active || dirty || policy.dirty || JSON.stringify(page.active) !== JSON.stringify(page.draft)) &&
             <Button disabled={pending || draft.elements.some(element => !element.label.trim())}

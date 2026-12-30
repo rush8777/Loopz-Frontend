@@ -4,6 +4,7 @@ import { useWorkspace } from "../../auth/WorkspaceContext";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState } from "../../components/EmptyState";
 import * as pagesApi from "../../api/pages";
+import { interfaceKnowledgeApi } from "../../api/interfaceKnowledge";
 import type { PageDefinition, UntaggedUrl } from "../../types/api";
 import { formatRelativeTime } from "../../lib/format";
 import { Plus } from "lucide-react";
@@ -36,12 +37,12 @@ export function PagesPage() {
     setError(null);
     setPages(null);
     setUntagged(null);
-    pagesApi
-      .listPages(currentOrg.orgId, currentSite.id, { since: range?.since, until: range?.until, pageType: filters.pageType?.[0], sort })
+    const sync = ["ADMIN", "OWNER"].includes(currentOrg.role)
+      ? interfaceKnowledgeApi(currentOrg.orgId, currentSite.id).syncPages() : Promise.resolve();
+    sync.then(() => pagesApi.listPages(currentOrg.orgId, currentSite.id, { since: range?.since, until: range?.until, pageType: filters.pageType?.[0], sort }))
       .then((res) => setPages(res.pages))
       .catch(() => setError("Couldn't load pages."));
-    pagesApi
-      .listUntaggedUrls(currentOrg.orgId, currentSite.id)
+    sync.then(() => pagesApi.listUntaggedUrls(currentOrg.orgId, currentSite.id))
       .then((res) => setUntagged(res.untagged))
       .catch(() => setError("Couldn't load untagged URLs."));
   }
