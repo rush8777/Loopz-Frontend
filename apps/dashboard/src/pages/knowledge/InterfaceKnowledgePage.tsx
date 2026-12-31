@@ -9,7 +9,7 @@ import { useWorkspace } from "@/auth/WorkspaceContext";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { ErrorNotice } from "@/components/PageSurface";
-import { ExecutionElementSettings, ExecutionPageSettings, useExecutionPolicy } from "./ExecutionPolicySettings";
+import { ExecutionPageSettings, useExecutionPolicy } from "./ExecutionPolicySettings";
 import { KnowledgeTabs } from "./KnowledgeTabs";
 
 const root = "/knowledge/interface";
@@ -263,14 +263,18 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
     if (patch.description !== undefined) setUncertain(value => value.filter(candidate => candidate !== id));
   }
   function access(element: InterfaceElement) {
-    return !element.readable ? "excluded" : policy.entryFor(element.id) || policy.inherited(element) ? "execute" : "read";
+    if (!element.readable) return "excluded";
+    const allowed = policy.entryFor(element.id)
+      ? ["Permitted", "Pending approval"].includes(policy.status(element))
+      : policy.inherited(element);
+    return allowed ? "execute" : "read";
   }
   function accessPicker(element: InterfaceElement) {
     const candidate = { ...element, readable: true };
     const reason = policy.ineligibleReason(candidate);
     return <div className="grid shrink-0 justify-items-end gap-1">
       <select className={field + " py-1.5"} aria-label={`Access for ${element.label || "new element"}`} value={access(element)}
-        disabled={readPending || !element.label.trim()} title={reason || "Verified links are executable when first included."}
+        disabled={readPending || !element.label.trim()} title={reason || "Choose how Geo can use this control."}
         onChange={event => {
           const value = event.target.value;
           if (value === "excluded") changeElement(element.id, { readable: false });
@@ -282,11 +286,11 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
             policy.toggle(candidate, true);
           }
         }}>
-        <option value="excluded">Excluded</option><option value="read">Read</option>
+        <option value="excluded">Exclude</option><option value="read">Read</option>
         {policy.available && <option value="execute" disabled={!!reason}>Execute</option>}
       </select>
       {policy.available && (policy.entryFor(element.id) || policy.staged(element.id) || policy.defaults.navigation || policy.defaults.inputs) && <span className="text-[11px] text-muted-foreground">{policy.status(element) === "Permitted" ? "Allowed" : policy.status(element)}</span>}
-      {policy.available && element.readable && !policy.entryFor(element.id) && reason && element.role === "link" && <span className="max-w-40 text-right text-[11px] text-muted-foreground">{reason}</span>}
+      {policy.available && element.readable && !policy.entryFor(element.id) && reason && <span className="max-w-40 text-right text-[11px] text-muted-foreground">{reason}</span>}
     </div>;
   }
   const filtered = draft?.elements ?? [];
@@ -352,12 +356,12 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
     adopt(approved);
     const enabledPage = approved.enabled ? approved : await api.update(pageId, { version: approved.version, enabled: true });
     if (!approved.enabled) adopt(enabledPage);
-    if (policy.dirty) {
+    if (policy.dirty || enabledPage.revision !== page.revision) {
       try { await policy.save(enabledPage); }
       catch (error) {
         const message = error instanceof Error ? error.message : "";
         const reason = message === "invalid_policy_target"
-          ? "Geo could not verify a control's operation or current revision. Review its destination, risk and approved values, or keep it manual."
+          ? "Geo could not verify this control. Choose Read or refresh the page and check its current interface."
           : message === "policy_conflict" ? "Permissions changed elsewhere. Reload the page details before reviewing again."
           : message || "Retry after reviewing the page.";
         setIssue("Execution permissions were not saved. " + reason);
@@ -471,7 +475,6 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
                 </div>
               </div>;
                   })()}
-                  <ExecutionElementSettings policy={policy} element={element} />
                   <details className="border-t pt-4 sm:col-span-2">
                     <summary className="cursor-pointer text-sm font-medium">Advanced settings</summary>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -508,7 +511,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
               <Button variant="outline" size="sm" disabled={!selectedElements.length || readPending} onClick={() => setBulkReadability(true)}>Allow</Button>
               <Button variant="outline" size="sm" disabled={!selectedElements.length || readPending} onClick={() => setBulkReadability(false)}>Exclude</Button>
               {policy.available && <>
-                <Button variant="outline" size="sm" disabled={!selectedElements.length} onClick={() => { for (const element of draft.elements) if (selectedElements.includes(element.id) && policy.eligible(element) && !policy.entryFor(element.id)) policy.toggle(element, true); setSelectedElements([]); setSelectingElements(false); }}>Allow execution</Button>
+                <Button variant="outline" size="sm" disabled={!selectedElements.length} onClick={() => { for (const element of draft.elements) if (selectedElements.includes(element.id) && policy.eligible(element) && access(element) !== "execute") policy.toggle(element, true); setSelectedElements([]); setSelectingElements(false); }}>Allow execution</Button>
                 <Button variant="outline" size="sm" disabled={!selectedElements.length} onClick={() => { for (const element of draft.elements) if (selectedElements.includes(element.id)) policy.toggle(element, false); setSelectedElements([]); setSelectingElements(false); }}>Remove execution</Button>
               </>}
               <Button variant="ghost" size="sm" onClick={() => { setSelectedElements([]); setSelectingElements(false); }}>Cancel</Button>

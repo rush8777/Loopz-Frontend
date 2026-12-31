@@ -22,7 +22,7 @@ it("saves only the selected card?s live screen access setting", async () => {
   const toggle = await screen.findByRole("switch", { name: "Live screen access for Reports" });
   fireEvent.click(toggle);
   await waitFor(() => expect(toggle).toBeChecked());
-  expect(update).toHaveBeenCalledExactlyOnceWith("reports", { version: 2, liveEnabled: true });
+  expect(update).toHaveBeenCalledExactlyOnceWith("reports", { version: 2, enabled: true, liveEnabled: true });
 });
 
 it("loads a saved screenshot only for its page and releases it on unmount", async () => {

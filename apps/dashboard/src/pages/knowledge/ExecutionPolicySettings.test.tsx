@@ -17,8 +17,8 @@ const element = (id: string, label: string, role: InterfaceElement["role"], patc
 const definition: InterfaceDefinition = {
   schemaVersion: 1, description: "", mode: "curated", liveEnabled: true, audience: "all", staleDays: 30, skillIds: [],
   elements: [
-    element("supplier-search", "Supplier search", "textbox"),
-    element("stock-search", "Stock search", "textbox"),
+    element("supplier-search", "Supplier search", "textbox", { semantic: { basis: "supplier", goals: [], suggestedRisk: "low", evidence: { kind: "documentation", id: "doc" } } }),
+    element("stock-search", "Stock search", "textbox", { semantic: { basis: "stock", goals: [], suggestedRisk: "low", evidence: { kind: "documentation", id: "doc" } } }),
     element("in-stock", "In stock only", "checkbox"),
     element("warehouse", "Warehouse", "combobox"),
     element("excluded", "Excluded control", "button", { readable: false }),
@@ -76,7 +76,7 @@ it("enables verified navigation from the unified access picker and binds policy 
   await openControls();
   expect(screen.queryByRole("button", { name: "Execution policy" })).not.toBeInTheDocument();
   expect(access("Reports")).toHaveValue("excluded");
-  setAccess("Reports", "read");
+  setAccess("Reports", "execute");
   expect(access("Reports")).toHaveValue("execute");
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
@@ -101,7 +101,7 @@ it("does not authorize unresolved or unregistered controls or headings", async (
   expect(updateExecutionPolicy).not.toHaveBeenCalled();
 });
 
-it("bulk enables eligible visible controls, reviews risk individually and saves in one update", async () => {
+it("bulk enables eligible visible controls and saves in one update", async () => {
   const { updateExecutionPolicy, update, approve } = setup();
   await openControls();
   fireEvent.click(screen.getByRole("button", { name: "Select" }));
@@ -111,32 +111,21 @@ it("bulk enables eligible visible controls, reviews risk individually and saves 
   fireEvent.click(screen.getByRole("button", { name: "Allow execution" }));
   expect(access("Supplier search")).toHaveValue("execute");
   expect(access("Stock search")).toHaveValue("execute");
-  const dialog = edit("Supplier search");
-  expect(dialog.getByLabelText("Risk")).toHaveValue("unknown");
-  fireEvent.change(dialog.getByLabelText("Risk"), { target: { value: "low" } });
-  close();
+  expect(screen.queryByLabelText("Risk")).not.toBeInTheDocument();
   save();
   await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledExactlyOnceWith("policy-revision", {
     ...initial.policy, controls: [other,
       { siteId: "site", pageId: "inventory", risk: "low", rule: { page: "/inventory", targetId: "supplier-search", interfaceRevision: "page-revision", operation: "type", valuePolicy: "visitor_text", inputName: "Supplier search", allowedValues: [] } },
-      { siteId: "site", pageId: "inventory", risk: "unknown", rule: { page: "/inventory", targetId: "stock-search", interfaceRevision: "page-revision", operation: "type", valuePolicy: "visitor_text", inputName: "Stock search", allowedValues: [] } },
+      { siteId: "site", pageId: "inventory", risk: "low", rule: { page: "/inventory", targetId: "stock-search", interfaceRevision: "page-revision", operation: "type", valuePolicy: "visitor_text", inputName: "Stock search", allowedValues: [] } },
     ],
   }));
   expect(update).not.toHaveBeenCalled(); expect(approve).not.toHaveBeenCalled();
 });
 
-it("requires distinct choices and keeps staged edits after a validation error", async () => {
-  const { updateExecutionPolicy } = setup();
+it("keeps unreviewed choices manual without asking administrators to type a list", async () => {
+  setup();
   await openControls();
-  setAccess("Warehouse", "execute"); save();
-  expect(await screen.findByText(/Enter 1–12 distinct approved choices for Warehouse/)).toBeInTheDocument();
-  expect(updateExecutionPolicy).not.toHaveBeenCalled();
-  const dialog = edit("Warehouse");
-  fireEvent.change(dialog.getByLabelText("Approved choices (comma separated)"), { target: { value: "North, South" } });
-  close(); save();
-  await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", expect.objectContaining({
-    controls: [other, expect.objectContaining({ risk: "unknown", rule: expect.objectContaining({ allowedValues: ["North", "South"] }) })],
-  })));
+  expect(executeOption("Warehouse")).toBeDisabled();
 });
 
 it("turning off a staged rule removes it without disturbing other pages", async () => {
@@ -163,7 +152,7 @@ it("preserves the 500-control policy limit", async () => {
 it("never automatically enables workspace-wide execution", async () => {
   const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy, enabled: false } });
   await openControls();
-  setAccess("Reports", "read");
+  setAccess("Reports", "execute");
   fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
   await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", expect.objectContaining({ enabled: false })));
 });
@@ -193,17 +182,38 @@ it("does not rebind a staged rule to an element changed after it was reviewed", 
 });
 
 
-it("allows a previously excluded eligible control to be configured in one action but does not grant unknown risk", async () => {
-  const { updateExecutionPolicy } = setup();
+it("renews a stale input permission with one Execute choice", async () => {
+  const control: ExecutionPolicy["controls"][number] = { siteId: "site", pageId: "inventory", risk: "unknown",
+    rule: { page: "/inventory", targetId: "supplier-search", interfaceRevision: "old", operation: "type",
+      valuePolicy: "visitor_text", inputName: "Supplier search", allowedValues: [] } };
+  const { updateExecutionPolicy } = setup({ ...initial, policy: { ...initial.policy, controls: [other, control] } });
   await openControls();
-  expect(access("Excluded control")).toHaveValue("excluded");
-  expect(executeOption("Excluded control")).not.toBeDisabled();
-  setAccess("Excluded control", "execute");
-  expect(access("Excluded control")).toHaveValue("execute");
-  expect(screen.getByText("Manual only")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
+  expect(access("Supplier search")).toHaveValue("read");
+  setAccess("Supplier search", "execute");
+  save();
   await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", expect.objectContaining({
-    controls: [other, expect.objectContaining({ risk: "unknown", rule: expect.objectContaining({ targetId: "excluded" }) })],
+    controls: [other, { ...control, risk: "low", rule: { ...control.rule, interfaceRevision: page.revision } }],
+  })));
+});
+
+it("keeps unknown buttons manual", async () => {
+  setup();
+  await openControls();
+  expect(executeOption("Excluded control")).toBeDisabled();
+});
+
+it("offers direct execution for an approved low-risk checkbox with no selector", async () => {
+  const elements = definition.elements.map(item => item.id !== "in-stock" ? item : {
+    ...item, selectors: [], semantic: { basis: "basis", goals: [], suggestedRisk: "low" as const,
+      evidence: { kind: "documentation" as const, id: "doc" } },
+  });
+  const active = { ...definition, elements };
+  const { updateExecutionPolicy } = setup(initial, { ...page, active, draft: active });
+  await openControls();
+  setAccess("In stock only", "execute");
+  save();
+  await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", expect.objectContaining({
+    controls: [other, expect.objectContaining({ liveMatch: true, risk: "low", rule: expect.objectContaining({ valuePolicy: "visitor_checkbox" }) })],
   })));
 });
 
@@ -228,7 +238,7 @@ it("inherits verified navigation and saves a read-only exception without creatin
     websites: [{ siteId: "site", autoApprove: true, navigation: true, inputs: true }],
   } });
   await openControls();
-  setAccess("Reports", "read");
+  setAccess("Reports", "execute");
   expect(access("Reports")).toHaveValue("execute");
   setAccess("Reports", "read");
   expect(access("Reports")).toHaveValue("read");
