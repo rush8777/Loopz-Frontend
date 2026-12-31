@@ -100,7 +100,10 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     }
     if (!eligible(element)) return;
     const rule = defaultRule(page, element)!;
-    queue(element, { siteId, pageId: page.id, risk: rule.operation === "navigate" ? "low" : "unknown", rule });
+    const suggestion = element.semantic?.suggestedRisk;
+    const risk = suggestion === "high" || suggestion === "critical" ? suggestion
+      : rule.operation === "navigate" && !suggestion ? "low" : "unknown";
+    queue(element, { siteId, pageId: page.id, risk, rule });
   }
   function markReadable(element: InterfaceElement, readable: boolean) {
     if (!state?.available) return;
@@ -135,6 +138,17 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     if (!["low", "moderate"].includes(entry.risk)) return "Manual only";
     return staged(element.id) ? "Pending approval" : page?.status === "ready" ? "Permitted" : "Unavailable";
   }
+  const suggestedInputs = (page?.draft.elements ?? []).filter(element => {
+    const entry = entryFor(element.id);
+    const semantic = element.semantic;
+    return entry?.risk === "unknown" && entry.rule.operation === "type" && eligible(element) &&
+      !needsReview(element) && !explicitlyRestricted(element) && semantic?.suggestedRisk === "low" &&
+      semantic.evidence.kind === "documentation" && page?.active?.elements.some(active =>
+        active.id === element.id && active.semantic?.basis === semantic.basis && active.semantic.suggestedRisk === "low");
+  });
+  function applySuggestedInputs() {
+    for (const element of suggestedInputs) update(element, { risk: "low" });
+  }
   async function save(approved: InterfacePageDetails) {
     if (!state?.available || !dirty) return;
     const next = state.policy.controls.filter(entry => !onPage(entry) || !(entry.rule.targetId in edits));
@@ -162,7 +176,7 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
       ...(defaultsEdit && { websites: [...(state.policy.websites ?? []).filter(item => item.siteId !== siteId), defaultsEdit] }) });
     setState(saved); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined); setDefaultsEdit(undefined); setInheritEdit(undefined); setExceptions({});
   }
-  return { available: !!state?.available, loading, enabled, blocked, dirty, setEnabled: setEnabledEdit, setBlocked: setBlockedEdit,
+  return { available: !!state?.available, loading, enabled, blocked, dirty, suggestedInputs, applySuggestedInputs, setEnabled: setEnabledEdit, setBlocked: setBlockedEdit,
     defaults, setDefaults: setDefaultsEdit, inherit, setInherit: setInheritEdit, inherited, explicitlyRestricted, entryFor, eligible, ineligibleReason, toggle, markReadable, update, status, staged, save, canNavigate, needsReview };
 }
 
@@ -170,6 +184,10 @@ type Policy = ReturnType<typeof useExecutionPolicy>;
 export function ExecutionPageSettings({ policy }: { policy: Policy }) {
   if (!policy.available) return null;
   return <div className="grid gap-2 rounded-lg border bg-card p-3">
+    {policy.suggestedInputs.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span>{policy.suggestedInputs.map(element => element.label).join(", ")}</span>
+      <Button variant="outline" size="sm" onClick={policy.applySuggestedInputs}>Apply suggested Low risk to these fields</Button>
+    </div>}
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Label className="flex items-center gap-2 text-sm font-medium"><Switch checked={policy.enabled} onCheckedChange={policy.setEnabled} />Enable workspace execution</Label>
       <Label className="flex items-center gap-2 text-sm"><Switch checked={policy.blocked} onCheckedChange={policy.setBlocked} />Block execution on this page</Label>

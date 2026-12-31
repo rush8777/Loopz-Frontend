@@ -7,6 +7,7 @@ export const elementRoles = ["link", "navigation", "tab", "button", "menu", "men
 export type InterfaceSemantics = {
   basis: string;
   goals: string[];
+  suggestedRisk?: "low" | "moderate" | "high" | "critical" | "unknown";
   evidence: { kind: "documentation" | "interface" | "destination" | "walkthrough" | "inferred" | "observed"; id: string };
 };
 export type InterfaceElement = {

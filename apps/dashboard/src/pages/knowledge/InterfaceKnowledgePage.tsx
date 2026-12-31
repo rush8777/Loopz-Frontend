@@ -442,6 +442,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
                       : `Informed by ${{ documentation: "product documentation", interface: "approved interface knowledge",
                         destination: "a verified destination", walkthrough: "a published walkthrough" }[element.semantic.evidence.kind]}. Review before approving.`}</p>
                     {!!element.semantic.goals.length && <p>Suggested search phrases · {element.semantic.goals.join(" · ")}</p>}
+                    {element.semantic.suggestedRisk && <p>Suggested execution risk · {element.semantic.suggestedRisk}</p>}
                   </div>}
                   <div className="flex items-start justify-between gap-3 sm:col-span-2"><span className="text-sm font-medium">Access</span>{accessPicker(element)}</div>
                   <span className="text-xs text-muted-foreground sm:col-span-2">{element.parentLabel ?? element.container ?? "Page"}{element.region ? ` · ${element.region}` : ""} · {scanned(element.lastObservedAt ?? null)}</span>
