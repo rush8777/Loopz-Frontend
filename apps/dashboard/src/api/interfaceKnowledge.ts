@@ -37,7 +37,7 @@ export type ExecutionRule = {
   inputName?: string; allowedValues: string[];
 };
 export type WebsiteDefaults = { siteId: string; autoApprove: boolean; navigation: boolean; inputs: boolean };
-export type ExecutionPolicy = { enabled: boolean; websites?: WebsiteDefaults[]; pages?: (Partial<Omit<WebsiteDefaults, "siteId">> & { siteId: string; pageId: string })[]; controls: { siteId: string; pageId: string; liveMatch?: true; risk: "low" | "moderate" | "high" | "critical" | "unknown"; rule: ExecutionRule }[];
+export type ExecutionPolicy = { enabled: boolean; websites?: WebsiteDefaults[]; pages?: (Partial<Omit<WebsiteDefaults, "siteId">> & { siteId: string; pageId: string; access?: "read" | "execute" })[]; controls: { siteId: string; pageId: string; liveMatch?: true; risk: "low" | "moderate" | "high" | "critical" | "unknown"; rule: ExecutionRule }[];
   denied: { siteId?: string; routePrefix?: string; pageId?: string; controlId?: string }[] };
 export type ExecutionPolicyState = { available: boolean; revision: string | null; policy: ExecutionPolicy };
 export function interfaceKnowledgeApi(orgId: string, siteId: string) {

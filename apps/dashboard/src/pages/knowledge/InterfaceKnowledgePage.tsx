@@ -252,7 +252,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
     finally { setPending(false); }
   }
   function adopt(value: InterfacePageDetails) { setPage(value); setDraft(value.draft); setSelectedElements([]); }
-  const readPending = policy.loading || (policy.available && destinationsPending);
+  const readPending = policy.loading || policy.excluding || (policy.available && destinationsPending);
   function changeElement(id: string, patch: Partial<InterfaceElement>) {
     const current = draft?.elements.find(element => element.id === id);
     if (current && patch.readable !== undefined && patch.readable !== current.readable) policy.markReadable(current, patch.readable);
@@ -271,7 +271,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
   }
   function accessPicker(element: InterfaceElement) {
     const candidate = { ...element, readable: true };
-    const reason = policy.ineligibleReason(candidate);
+    const reason = access(element) === "execute" ? "" : policy.ineligibleReason(candidate);
     return <div className="grid shrink-0 justify-items-end gap-1">
       <select className={field + " py-1.5"} aria-label={`Access for ${element.label || "new element"}`} value={access(element)}
         disabled={readPending || !element.label.trim()} title={reason || "Choose how Geo can use this control."}
@@ -349,6 +349,12 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
 
   async function publishInterface() {
     if (!page || !draft) return;
+    if (policy.excluding) {
+      adopt(await api.update(pageId, { version: page.version, enabled: false }));
+      setEpoch(value => value + 1);
+      setNotice("Page excluded from Geo.");
+      return;
+    }
     const saved = dirty ? await api.update(pageId, { version: page.version, draft }) : page;
     adopt(saved);
     const needsApproval = !saved.active || JSON.stringify(saved.active) !== JSON.stringify(saved.draft);
@@ -492,6 +498,24 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
                 </div>
 </div>;
           })() : <>
+          {policy.available && <div className="mb-3 flex items-center justify-between gap-4 rounded-xl border bg-card p-4">
+            <div>
+              <Label htmlFor="page-access" className="text-sm font-semibold">Page access</Label>
+              <p className="mt-1 text-xs text-muted-foreground">{policy.usingWebsiteDefaults
+                ? "Using website permissions. Choose a page default to override them."
+                : "Read and Execute enable live discovery with consent. Row choices override the default. Exclude disables the page."}</p>
+            </div>
+            <select id="page-access" className={field} value={policy.pageAccess}
+              disabled={pending || page.archived || (policy.dirty || !!dirty) && !policy.changingAccess}
+              onChange={event => {
+                const value = event.target.value as "exclude" | "read" | "execute";
+                policy.setPageAccess(value);
+                if (value !== "exclude") setDraft({ ...draft, liveEnabled: true, mode: "live", discoverEnabled: true, ordinaryDiscovery: true });
+              }}>
+              <option value="exclude" disabled={policy.changingAccess && !policy.excluding}>Exclude</option><option value="read">Read</option>
+              <option value="execute" disabled={!policy.enabled}>Execute</option>
+            </select>
+          </div>}
           <div className="mb-5 flex items-center justify-between gap-4 rounded-xl border bg-card p-4 shadow-sm">
             <div className="flex items-start gap-3"><span className="rounded-lg bg-primary/10 p-2 text-primary"><ShieldCheck className="size-4" aria-hidden /></span><div><Label htmlFor="trusted-page" className="text-sm font-semibold">Trusted Page</Label>
               <p className="mt-1 text-xs text-muted-foreground">Discover authorized controls live with visitor consent. Execution permissions still apply.</p></div></div>
@@ -606,7 +630,7 @@ function PageDetail({ api, orgId, siteId, pageId, close }: { api: Api; orgId: st
           {!page.archived && <Button variant="outline" disabled={pending || !!dirty || policy.dirty} onClick={() => void openScanner()}><ScanLine />{page.lastScannedAt ? "Open interface scanner" : "Scan page"}</Button>}
           {!page.archived && (!page.enabled || !page.active || dirty || policy.dirty || JSON.stringify(page.active) !== JSON.stringify(page.draft)) &&
             <Button disabled={pending || draft.elements.some(element => !element.label.trim())}
-              onClick={() => void apply(publishInterface)}>{page.active && page.enabled ? (policy.dirty && !dirty && JSON.stringify(page.active) === JSON.stringify(page.draft) ? "Save execution permissions" : "Approve changes") : "Enable interface for Geo"}</Button>}
+              onClick={() => void apply(publishInterface)}>{policy.excluding ? "Exclude page" : page.active && page.enabled ? (policy.dirty && !dirty && JSON.stringify(page.active) === JSON.stringify(page.draft) ? "Save execution permissions" : "Approve changes") : "Enable interface for Geo"}</Button>}
         </div>
       </footer>
     </>}

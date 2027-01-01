@@ -71,6 +71,34 @@ function edit(label: string) {
 }
 const close = () => fireEvent.click(screen.getByRole("button", { name: "Back to elements" }));
 
+it("applies a page default while preserving per-control access choices", async () => {
+  const { updateExecutionPolicy, update } = setup();
+  await openControls();
+  const picker = screen.getByRole("combobox", { name: "Page access" });
+  fireEvent.change(picker, { target: { value: "execute" } });
+  expect(access("Supplier search")).toHaveValue("execute");
+  expect(access("Stock search")).toHaveValue("execute");
+  expect(access("Excluded control")).toHaveValue("excluded");
+  setAccess("Supplier search", "read");
+  expect(access("Supplier search")).toHaveValue("read");
+  fireEvent.click(screen.getByRole("button", { name: "Approve changes" }));
+  await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", expect.objectContaining({
+    pages: [{ siteId: "site", pageId: "inventory", access: "execute" }],
+    denied: [{ siteId: "site", pageId: "inventory", controlId: "supplier-search" }], controls: [other],
+  })));
+  expect(update.mock.calls[0][1].draft).toMatchObject({ liveEnabled: true, ordinaryDiscovery: true });
+});
+
+it("excludes the page without publishing the draft", async () => {
+  const { update, approve, updateExecutionPolicy } = setup();
+  await openControls();
+  fireEvent.change(screen.getByRole("combobox", { name: "Page access" }), { target: { value: "exclude" } });
+  fireEvent.click(screen.getByRole("button", { name: "Exclude page" }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith("inventory", { version: 2, enabled: false }));
+  expect(approve).not.toHaveBeenCalled();
+  expect(updateExecutionPolicy).not.toHaveBeenCalled();
+});
+
 it("enables verified navigation from the unified access picker and binds policy to the newly approved revision", async () => {
   const { updateExecutionPolicy, update, approve } = setup();
   await openControls();

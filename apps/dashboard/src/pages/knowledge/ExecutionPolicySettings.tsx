@@ -2,20 +2,33 @@ import { useEffect, useState } from "react";
 import { Label, Switch } from "@movcues/ui";
 import type { ExecutionPolicy, ExecutionPolicyState, WebsiteDefaults, ExecutionRule, InterfaceElement, InterfacePage, InterfacePageDetails, interfaceKnowledgeApi } from "@/api/interfaceKnowledge";
 
+type PageAccess = "exclude" | "read" | "execute";
 type Api = ReturnType<typeof interfaceKnowledgeApi>;
 type Entry = ExecutionPolicy["controls"][number];
 type Edit = { entry: Entry | null; basis?: string };
 function defaultRule(page: InterfacePageDetails, target: InterfaceElement): ExecutionRule | undefined {
   if (!target.readable || !target.label.trim()) return;
-  const input = target.role === "textbox" || target.role === "checkbox";
+  const input = target.role === "textbox" || target.role === "checkbox" || target.role === "combobox" || target.role === "button";
   if (!target.selectors.length && (!input || target.semantic?.suggestedRisk !== "low")) return;
   if (input && target.semantic?.suggestedRisk !== "low" && !(
     target.role === "textbox" && !target.semantic?.suggestedRisk && /^(search|filter)(?:\s[\p{L}\p{N} ]{1,50})?$/iu.test(target.label)
   )) return;
   const base = { page: page.route, targetId: target.id, interfaceRevision: page.revision ?? "", allowedValues: [] };
-  if (target.role === "link" && target.destination && !["high", "critical"].includes(target.semantic?.suggestedRisk ?? "")) return { ...base, operation: "navigate" };
+  if (target.role === "link" && target.destination && (!target.semantic?.suggestedRisk || target.semantic.suggestedRisk === "low")) return { ...base, operation: "navigate" };
   if (target.role === "textbox") return { ...base, operation: "type", valuePolicy: "visitor_text", inputName: target.label };
   if (target.role === "checkbox") return { ...base, operation: "select", valuePolicy: "visitor_checkbox", inputName: target.label };
+  if (target.role === "button" && page.draft.elements.filter(item => item.role === "button" && item.label === target.label).length === 1 &&
+    page.draft.elements.some(item => item.readable && item.parentLabel === target.label && item.id !== target.id)) {
+    return { ...base, operation: "click" };
+  }
+  if (target.role === "combobox") {
+    const elements = page.draft.elements;
+    if (elements.filter(item => item.role === "combobox" && item.label === target.label).length !== 1) return;
+    const allowedValues = elements.filter(item => item.role === "option" && item.parentLabel === target.label &&
+      item.readable && item.semantic?.suggestedRisk === "low").map(item => item.label);
+    if (!allowedValues.length || allowedValues.length > 12 || new Set(allowedValues.map(value => value.toLowerCase())).size !== allowedValues.length) return;
+    return { ...base, operation: "select", valuePolicy: "visitor_choice", inputName: target.label, allowedValues };
+  }
 }
 
 // Authorization must be bound to the actual element reviewed in this edit session.
@@ -30,7 +43,7 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
   const [enabledEdit, setEnabledEdit] = useState<boolean | undefined>();
   const [blockedEdit, setBlockedEdit] = useState<boolean | undefined>();
   const [defaultsEdit, setDefaultsEdit] = useState<WebsiteDefaults>();
-  const [inheritEdit, setInheritEdit] = useState<boolean>();
+  const [accessEdit, setAccessEdit] = useState<PageAccess>();
   const [exceptions, setExceptions] = useState<Record<string, boolean>>({});
   useEffect(() => {
     if (!api.executionPolicy) return;
@@ -38,7 +51,7 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     setLoading(true);
     void api.executionPolicy(controller.signal).then(value => {
       if (!controller.signal.aborted) {
-        setState(value); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined); setDefaultsEdit(undefined); setInheritEdit(undefined); setExceptions({});
+        setState(value); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined); setDefaultsEdit(undefined); setAccessEdit(undefined); setExceptions({});
       }
     }).catch(() => { if (!controller.signal.aborted) setState(null); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -51,8 +64,15 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
   const blocked = blockedEdit ?? originalBlocked;
   const defaults = defaultsEdit ?? state?.policy.websites?.find(item => item.siteId === siteId) ?? { siteId, autoApprove: false, navigation: false, inputs: false };
   const pageOverride = state?.policy.pages?.find(item => item.siteId === siteId && item.pageId === page?.id);
-  const inherit = inheritEdit ?? !(pageOverride?.autoApprove === false && pageOverride.navigation === false && pageOverride.inputs === false);
-  const dirty = inheritEdit !== undefined || !!defaultsEdit || Object.keys(exceptions).length > 0 || Object.keys(edits).length > 0 || enabled !== (state?.policy.enabled ?? false) || blocked !== originalBlocked;
+  const websiteExecution = defaults.navigation && pageOverride?.navigation !== false || defaults.inputs && pageOverride?.inputs !== false;
+  const pageAccess = accessEdit ?? (page?.enabled === false ? "exclude" : blocked || !enabled ? "read" :
+    pageOverride?.access ?? (websiteExecution ? "execute" : "read"));
+  const explicitDefault = accessEdit ?? pageOverride?.access;
+  const setPageAccess = (value: PageAccess) => {
+    setAccessEdit(value);
+    if (value === "execute") setBlockedEdit(false);
+  };
+  const dirty = accessEdit !== undefined || !!defaultsEdit || Object.keys(exceptions).length > 0 || Object.keys(edits).length > 0 || enabled !== (state?.policy.enabled ?? false) || blocked !== originalBlocked;
   const existing = (id: string) => state?.policy.controls.find(entry => onPage(entry) && entry.rule.targetId === id);
   const entryFor = (id: string) => id in edits ? edits[id].entry ?? undefined : existing(id);
   const staged = (id: string) => id in edits;
@@ -78,8 +98,10 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
   };
   const explicitlyRestricted = (element: InterfaceElement) => exceptions[element.id] ?? !!state?.policy.denied.some(item => item.siteId === siteId && item.pageId === page?.id && item.controlId === element.id);
   const inherited = (element: InterfaceElement, ignoreException = false) => {
-    if (!inherit || !element.readable || (element.role !== "tab" && !eligible(element)) || !enabled || blocked || (!ignoreException && explicitlyRestricted(element))) return false;
-    const override = state?.policy.pages?.find(item => item.siteId === siteId && item.pageId === page?.id);
+    if (pageAccess === "exclude" || !element.readable || (element.role !== "tab" && !eligible(element)) || !enabled || blocked || (!ignoreException && explicitlyRestricted(element))) return false;
+    if (explicitDefault) return explicitDefault === "execute" &&
+      (element.role === "tab" ? !!element.selectors.length && (!element.semantic?.suggestedRisk || element.semantic.suggestedRisk === "low") : eligible(element));
+    const override = pageOverride;
     return defaults.navigation && override?.navigation !== false && canNavigate(element) ||
       defaults.inputs && override?.inputs !== false && element.selectors.length > 0 &&
       (element.role === "tab" || element.role === "textbox" && /^(search|filter)(?:\s[\p{L}\p{N} ]{1,50})?$/iu.test(element.label));
@@ -88,7 +110,7 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     if (!page || !state?.available) return;
     if (!allow) {
       if (entryFor(element.id)) queue(element, null);
-      if (inherited(element, true)) setExceptions(current => ({ ...current, [element.id]: true }));
+      if (inherited(element, true) || existing(element.id) && eligible(element)) setExceptions(current => ({ ...current, [element.id]: true }));
       return;
     }
     if (explicitlyRestricted(element) || inherited(element, true)) {
@@ -101,11 +123,15 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     if (!eligible(element)) return;
     const rule = defaultRule(page, element)!;
     queue(element, { siteId, pageId: page.id, risk: "low", rule,
-      ...(!element.selectors.length && { liveMatch: true as const }) });
+      ...((!element.selectors.length || element.role === "combobox" || element.role === "button") && { liveMatch: true as const }) });
   }
   function markReadable(element: InterfaceElement, readable: boolean) {
     if (!state?.available) return;
-    toggle({ ...element, readable: readable || element.readable }, false);
+    if (!readable) {
+      if (entryFor(element.id)) queue(element, null);
+      return;
+    }
+    toggle({ ...element, readable: true }, false);
   }
   const needsReview = (element: InterfaceElement) => {
     const entry = entryFor(element.id);
@@ -123,14 +149,14 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
       (!item.siteId || item.siteId === siteId) && (!item.pageId || item.pageId === page?.id) &&
       (!item.controlId || item.controlId === element.id) &&
       (!item.routePrefix || item.routePrefix === "/" || page?.route === item.routePrefix || page?.route.startsWith(item.routePrefix + "/")));
-    if (!enabled || blocked || restricted) return "Execution disabled";
+    if (!enabled || blocked || restricted || pageAccess === "exclude") return "Execution disabled";
     if (needsReview(element)) return "Review changed control";
     if (!page?.draft.liveEnabled) return "Unavailable";
     if (!["low", "moderate"].includes(entry.risk)) return "Manual only";
     return staged(element.id) ? "Pending approval" : page?.status === "ready" ? "Permitted" : "Unavailable";
   }
   async function save(approved: InterfacePageDetails) {
-    if (!state?.available) return;
+    if (!state?.available || accessEdit === "exclude") return;
     const next = state.policy.controls.filter(entry => !onPage(entry) || !(entry.rule.targetId in edits)).map(entry => {
       if (!onPage(entry) || !approved.revision || entry.rule.interfaceRevision !== page?.revision ||
         approved.revision === page.revision || approved.route !== page.route) return entry;
@@ -159,13 +185,14 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
       ...(blocked ? [{ siteId, pageId: approved.id }] : []),
       ...Object.keys(exceptions).filter(id => exceptions[id]).map(controlId => ({ siteId, pageId: approved.id, controlId }))];
     const saved = await api.updateExecutionPolicy(state.revision, { ...state.policy, enabled, controls: next, denied,
-      ...(inheritEdit !== undefined && { pages: [...(state.policy.pages ?? []).filter(item => item.siteId !== siteId || item.pageId !== approved.id),
-        ...(!inherit ? [{ siteId, pageId: approved.id, autoApprove: false, navigation: false, inputs: false }] : [])] }),
+      ...(accessEdit && { pages: [...(state.policy.pages ?? []).filter(item => item.siteId !== siteId || item.pageId !== approved.id),
+        { ...pageOverride, siteId, pageId: approved.id, access: accessEdit }] }),
       ...(defaultsEdit && { websites: [...(state.policy.websites ?? []).filter(item => item.siteId !== siteId), defaultsEdit] }) });
-    setState(saved); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined); setDefaultsEdit(undefined); setInheritEdit(undefined); setExceptions({});
+    setState(saved); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined); setDefaultsEdit(undefined); setAccessEdit(undefined); setExceptions({});
   }
   return { available: !!state?.available, loading, enabled, blocked, dirty, setEnabled: setEnabledEdit, setBlocked: setBlockedEdit,
-    defaults, setDefaults: setDefaultsEdit, inherit, setInherit: setInheritEdit, inherited, explicitlyRestricted, entryFor, eligible, ineligibleReason, toggle, markReadable, status, staged, save, canNavigate, needsReview };
+    defaults, setDefaults: setDefaultsEdit, pageAccess, setPageAccess, usingWebsiteDefaults: !explicitDefault && websiteExecution,
+    excluding: accessEdit === "exclude", changingAccess: !!accessEdit, inherited, explicitlyRestricted, entryFor, eligible, ineligibleReason, toggle, markReadable, status, staged, save, canNavigate, needsReview };
 }
 
 type Policy = ReturnType<typeof useExecutionPolicy>;
@@ -176,7 +203,6 @@ export function ExecutionPageSettings({ policy }: { policy: Policy }) {
       <Label className="flex items-center gap-2 text-sm font-medium"><Switch checked={policy.enabled} onCheckedChange={policy.setEnabled} />Enable workspace execution</Label>
       <Label className="flex items-center gap-2 text-sm"><Switch checked={policy.blocked} onCheckedChange={policy.setBlocked} />Block execution on this page</Label>
     </div>
-    <Label className="flex items-center justify-between gap-3">Use website defaults<Switch checked={policy.inherit} onCheckedChange={policy.setInherit} /></Label>
     <div className="mt-2 grid gap-3 border-t pt-3">
       <h4 className="text-sm font-medium">Website defaults</h4>
       <Label className="flex items-center justify-between gap-3">Automatically approve scans<Switch checked={policy.defaults.autoApprove} onCheckedChange={autoApprove => policy.setDefaults({ ...policy.defaults, autoApprove })} /></Label>
