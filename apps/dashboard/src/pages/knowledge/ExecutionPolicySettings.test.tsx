@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { interfaceKnowledgeApi as apiFactory } from "@/api/interfaceKnowledge";
 import { useWorkspace } from "@/auth/WorkspaceContext";
 import { InterfaceKnowledgePage } from "./InterfaceKnowledgePage";
+import { WebsiteExecutionSettings } from "./ExecutionPolicySettings";
 
 vi.mock("@/api/interfaceKnowledge", async importOriginal => ({
   ...await importOriginal<typeof import("@/api/interfaceKnowledge")>(), interfaceKnowledgeApi: vi.fn(),
@@ -70,6 +71,22 @@ function edit(label: string) {
   return within(screen.getByRole("dialog"));
 }
 const close = () => fireEvent.click(screen.getByRole("button", { name: "Back to elements" }));
+
+it("saves website defaults separately and preserves other sites and page overrides", async () => {
+  const sibling = { siteId: "other", autoApprove: false, navigation: true, inputs: false };
+  const policy: ExecutionPolicy = { ...initial.policy, websites: [sibling], pages: [{ siteId: "site", pageId: "inventory", access: "read" }] };
+  const updateExecutionPolicy = vi.fn(async (_revision: string | null, next: ExecutionPolicy) => ({ ...initial, policy: next }));
+  vi.mocked(apiFactory).mockReturnValue({ executionPolicy: async () => ({ ...initial, policy }), updateExecutionPolicy } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
+  render(<WebsiteExecutionSettings orgId="org" siteId="site" />);
+  const mode = await screen.findByRole("combobox", { name: "Unregistered links" });
+  fireEvent.change(mode, { target: { value: "ask" } });
+  for (const name of ["Automatically approve scans", "Verified navigation", "Search fields and tabs"]) {
+    fireEvent.click(screen.getByRole("switch", { name }));
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Save website defaults" }));
+  await waitFor(() => expect(updateExecutionPolicy).toHaveBeenCalledWith("policy-revision", { ...policy,
+    websites: [sibling, { siteId: "site", autoApprove: true, navigation: true, inputs: true, navigationMode: "ask" }] }));
+});
 
 it("applies a page default while preserving per-control access choices", async () => {
   const { updateExecutionPolicy, update } = setup();

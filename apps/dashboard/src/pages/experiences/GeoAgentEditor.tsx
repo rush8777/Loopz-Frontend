@@ -1,3 +1,4 @@
+import { WebsiteExecutionSettings } from "../knowledge/ExecutionPolicySettings";
 import { GeoGuidancePreview } from "./GeoGuidancePreview";
 import { listSavedThemes } from "@/api/themes";
 import type { SavedTheme } from "@/types/themes";
@@ -393,6 +394,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
       </fieldset>}
       {section === "settings" && settingsTab === "advanced" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
         <div><h2 className="text-base font-semibold">Advanced settings</h2><p className="mt-1 text-sm text-muted-foreground">Manage conversation history and verified visitor identity.</p></div>
+        <WebsiteExecutionSettings key={siteId} orgId={orgId} siteId={siteId} />
         <Label className="grid gap-1.5">Remember conversation<select aria-describedby="geo-conversation-persistence" className={selectClass} value={config.persistence} onChange={event => changeConfig({ persistence: event.target.value as GeoAgentConfig["persistence"] })}><option value="tab">Across pages in this tab</option><option value="page">On this page only</option></select></Label>
         <p id="geo-conversation-persistence" className="-mt-3 text-sm text-muted-foreground">
           {config.persistence === "tab"

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { Label, Switch } from "@movcues/ui";
-import type { ExecutionPolicy, ExecutionPolicyState, WebsiteDefaults, ExecutionRule, InterfaceElement, InterfacePage, InterfacePageDetails, interfaceKnowledgeApi } from "@/api/interfaceKnowledge";
+import { useEffect, useMemo, useState } from "react";
+import { Button, Label, Switch } from "@movcues/ui";
+import { interfaceKnowledgeApi, type ExecutionPolicy, type ExecutionPolicyState, type WebsiteDefaults, type ExecutionRule, type InterfaceElement, type InterfacePage, type InterfacePageDetails } from "@/api/interfaceKnowledge";
 
 type PageAccess = "exclude" | "read" | "execute";
 type Api = ReturnType<typeof interfaceKnowledgeApi>;
@@ -68,6 +68,9 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
   const pageAccess = accessEdit ?? (page?.enabled === false ? "exclude" : blocked || !enabled ? "read" :
     pageOverride?.access ?? (websiteExecution ? "execute" : "read"));
   const explicitDefault = accessEdit ?? pageOverride?.access;
+  const scope = page?.route.slice(0, page.route.lastIndexOf("/") + 1) ?? "";
+  const canExplore = scope !== "/" && /^\/(?:[a-z][a-z-]{0,29}\/)+$/i.test(scope);
+  const navigationMode = defaults.navigationMode ?? "verified";
   const setPageAccess = (value: PageAccess) => {
     setAccessEdit(value);
     if (value === "execute") setBlockedEdit(false);
@@ -76,9 +79,12 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
   const existing = (id: string) => state?.policy.controls.find(entry => onPage(entry) && entry.rule.targetId === id);
   const entryFor = (id: string) => id in edits ? edits[id].entry ?? undefined : existing(id);
   const staged = (id: string) => id in edits;
-  const canNavigate = (element: InterfaceElement) => element.role === "link" && !!element.destination &&
+  const canExploreLink = (element: InterfaceElement) => (explicitDefault === "execute" || !explicitDefault && defaults.navigation && pageOverride?.navigation !== false) && canExplore && navigationMode !== "verified" &&
+    element.role === "link" && !element.destination && !!element.selectors.length && !!element.description.trim() &&
+    (!element.semantic || element.semantic.suggestedRisk === "low");
+  const canNavigate = (element: InterfaceElement) => canExploreLink(element) || element.role === "link" && !!element.destination &&
     !!destinations.find(destination => destination.route === element.destination && destination.id !== page?.id && destination.enabled && !destination.archived && destination.revision && destination.liveEnabled);
-  const eligible = (element: InterfaceElement) => !!page && !!defaultRule(page, element) &&
+  const eligible = (element: InterfaceElement) => !!page && (canExploreLink(element) || !!defaultRule(page, element)) &&
     (element.role !== "link" || canNavigate(element));
   function ineligibleReason(element: InterfaceElement) {
     if (!element.label.trim()) return "Missing label";
@@ -155,6 +161,14 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     if (!["low", "moderate"].includes(entry.risk)) return "Manual only";
     return staged(element.id) ? "Pending approval" : page?.status === "ready" ? "Permitted" : "Unavailable";
   }
+  async function saveWebsite() {
+    if (!state?.available || !defaultsEdit) return;
+    const saved = await api.updateExecutionPolicy(state.revision, { ...state.policy,
+      websites: [...(state.policy.websites ?? []).filter(item => item.siteId !== siteId),
+        { ...defaultsEdit, navigationMode: defaultsEdit.navigationMode ?? "verified" }] });
+    setState(saved);
+    setDefaultsEdit(undefined);
+  }
   async function save(approved: InterfacePageDetails) {
     if (!state?.available || accessEdit === "exclude") return;
     const next = state.policy.controls.filter(entry => !onPage(entry) || !(entry.rule.targetId in edits)).map(entry => {
@@ -187,11 +201,12 @@ export function useExecutionPolicy(api: Api, siteId: string, page: InterfacePage
     const saved = await api.updateExecutionPolicy(state.revision, { ...state.policy, enabled, controls: next, denied,
       ...(accessEdit && { pages: [...(state.policy.pages ?? []).filter(item => item.siteId !== siteId || item.pageId !== approved.id),
         { ...pageOverride, siteId, pageId: approved.id, access: accessEdit }] }),
-      ...(defaultsEdit && { websites: [...(state.policy.websites ?? []).filter(item => item.siteId !== siteId), defaultsEdit] }) });
+    });
     setState(saved); setEdits({}); setEnabledEdit(undefined); setBlockedEdit(undefined); setDefaultsEdit(undefined); setAccessEdit(undefined); setExceptions({});
   }
   return { available: !!state?.available, loading, enabled, blocked, dirty, setEnabled: setEnabledEdit, setBlocked: setBlockedEdit,
-    defaults, setDefaults: setDefaultsEdit, pageAccess, setPageAccess, usingWebsiteDefaults: !explicitDefault && websiteExecution,
+    defaults, setDefaults: setDefaultsEdit, saveWebsite, pageAccess, setPageAccess, usingWebsiteDefaults: !explicitDefault && websiteExecution,
+
     excluding: accessEdit === "exclude", changingAccess: !!accessEdit, inherited, explicitlyRestricted, entryFor, eligible, ineligibleReason, toggle, markReadable, status, staged, save, canNavigate, needsReview };
 }
 
@@ -203,11 +218,38 @@ export function ExecutionPageSettings({ policy }: { policy: Policy }) {
       <Label className="flex items-center gap-2 text-sm font-medium"><Switch checked={policy.enabled} onCheckedChange={policy.setEnabled} />Enable workspace execution</Label>
       <Label className="flex items-center gap-2 text-sm"><Switch checked={policy.blocked} onCheckedChange={policy.setBlocked} />Block execution on this page</Label>
     </div>
-    <div className="mt-2 grid gap-3 border-t pt-3">
+  </div>;
+}
+
+export function WebsiteExecutionSettings({ orgId, siteId }: { orgId: string; siteId: string }) {
+  const api = useMemo(() => interfaceKnowledgeApi(orgId, siteId), [orgId, siteId]);
+  const policy = useExecutionPolicy(api, siteId, null, [], 0);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  if (policy.loading) return <p role="status">Loading website defaults…</p>;
+  if (!policy.available) return null;
+  return <fieldset disabled={saving} className="grid gap-3 border-t pt-4">
       <h4 className="text-sm font-medium">Website defaults</h4>
       <Label className="flex items-center justify-between gap-3">Automatically approve scans<Switch checked={policy.defaults.autoApprove} onCheckedChange={autoApprove => policy.setDefaults({ ...policy.defaults, autoApprove })} /></Label>
       <Label className="flex items-center justify-between gap-3">Verified navigation<Switch checked={policy.defaults.navigation} onCheckedChange={navigation => policy.setDefaults({ ...policy.defaults, navigation })} /></Label>
       <Label className="flex items-center justify-between gap-3">Search fields and tabs<Switch checked={policy.defaults.inputs} onCheckedChange={inputs => policy.setDefaults({ ...policy.defaults, inputs })} /></Label>
-    </div>
-  </div>;
+      <Label className="grid gap-1.5">Unregistered links
+        <select className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+          value={policy.defaults.navigationMode ?? "verified"}
+          onChange={event => policy.setDefaults({ ...policy.defaults, navigationMode: event.target.value as WebsiteDefaults["navigationMode"] })}>
+          <option value="verified">Verified only</option><option value="explore">Explore safely</option><option value="ask">Ask first</option>
+        </select>
+      </Label>
+      <p className="text-xs text-muted-foreground">Applies to approved links on eligible pages within the same section. Geo stops at the unregistered page.</p>
+      <div className="flex items-center gap-3">
+        <Button type="button" disabled={!policy.dirty} onClick={async () => {
+          setSaving(true);
+          setNotice("");
+          try { await policy.saveWebsite(); setNotice("Website defaults saved."); }
+          catch { setNotice("Could not save website defaults. Reload the settings and try again."); }
+          finally { setSaving(false); }
+        }}>Save website defaults</Button>
+        {notice && (!policy.dirty || notice.startsWith("Could not")) && <span role="status">{notice}</span>}
+      </div>
+    </fieldset>;
 }
