@@ -34,10 +34,11 @@ export type ExecutionRule = {
   valuePolicy?: "visitor_text" | "visitor_number" | "visitor_choice" | "visitor_checkbox" | "checkbox_state";
   inputName?: string; allowedValues: string[];
 };
-export type WebsiteDefaults = { siteId: string; autoApprove: boolean; navigation: boolean; inputs: boolean };
-export type ExecutionPolicy = { enabled: boolean; websites?: WebsiteDefaults[]; pages?: (Partial<Omit<WebsiteDefaults, "siteId">> & { siteId: string; pageId: string })[]; controls: { siteId: string; pageId: string; risk: "low" | "moderate" | "high" | "critical" | "unknown"; rule: ExecutionRule }[];
+export type AdaptiveExecutionSettings = { enabled:boolean; routes:string[]; low:boolean; moderate:boolean; draftRoutes:string[]; maxActions:number; maxModelCalls:number; timeoutSeconds:number };
+export type WebsiteDefaults = { adaptive?:AdaptiveExecutionSettings; siteId: string; autoApprove: boolean; navigation: boolean; inputs: boolean };
+export type ExecutionPolicy = { enabled: boolean; websites?: WebsiteDefaults[]; pages?: (Partial<Omit<WebsiteDefaults, "siteId" | "adaptive">> & { siteId: string; pageId: string })[]; controls: { siteId: string; pageId: string; risk: "low" | "moderate" | "high" | "critical" | "unknown"; rule: ExecutionRule }[];
   denied: { siteId?: string; routePrefix?: string; pageId?: string; controlId?: string }[] };
-export type ExecutionPolicyState = { available: boolean; revision: string | null; policy: ExecutionPolicy };
+export type ExecutionPolicyState = { adaptiveEffective?:{enabled:boolean; categories:{risk:string;mode:string;reason:string}[]}; available: boolean; revision: string | null; policy: ExecutionPolicy };
 export function interfaceKnowledgeApi(orgId: string, siteId: string) {
   const scope = `/orgs/${encodeURIComponent(orgId)}/sites/${encodeURIComponent(siteId)}/knowledge/interface`;
   const base = scope + "/pages";

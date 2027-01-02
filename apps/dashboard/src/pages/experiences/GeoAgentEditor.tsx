@@ -1,3 +1,4 @@
+import {GeoExecutionPolicy} from "./GeoExecutionPolicy";
 import { GeoGuidancePreview } from "./GeoGuidancePreview";
 import { listSavedThemes } from "@/api/themes";
 import type { SavedTheme } from "@/types/themes";
@@ -399,6 +400,7 @@ export function GeoAgentEditor({ experience, initial, orgId, siteId, segments, e
             ? "Keeps the conversation when the same visitor returns to this published agent in the same tab, including after a reload."
             : "Starts a fresh chat after navigation or reload."}
         </p>
+        <GeoExecutionPolicy orgId={orgId} siteId={siteId} editable={editable&&!busy}/>
         <details className="border-t pt-4"><summary className="cursor-pointer text-sm font-semibold">Security &amp; Identity{identityNeeded && !config.identityPublicKey ? " · Public key required" : ""}</summary><div className="pt-4"><EditableText label={`Visitor identity public key${identityNeeded ? " (required for this audience)" : " (optional)"}`} value={config.identityPublicKey ?? ""} maxLength={512} placeholder="-----BEGIN PUBLIC KEY-----" rows={4} onChange={value => changeConfig({ identityPublicKey: value || undefined })} /></div></details>
       </fieldset>}
       {section === "settings" && settingsTab === "guidance" && <fieldset disabled={!editable || busy} className="grid min-w-0 gap-5 rounded-lg border bg-card p-4 sm:p-6">
