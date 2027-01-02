@@ -159,3 +159,21 @@ it("opens page details over the list and keeps search when closing, guarding uns
     expect(screen.getByRole("textbox", { name: "Search interface pages" })).toHaveValue("Projects");
   } finally { confirm.mockRestore(); }
 });
+
+it("offers one scanner action and launches continuous scanning", async () => {
+  const draft = { schemaVersion: 1, description: "", mode: "curated", liveEnabled: true, audience: "all", staleDays: 30, skillIds: [], elements: [] };
+  const page = { id: "p", name: "Projects", route: "/projects", version: 1, enabled: true, archived: false, status: "ready", mode: "curated", liveEnabled: true, active: draft, draft, lastScannedAt: "2026-12-31", enrichmentCandidates: [] };
+  const scan = vi.fn().mockResolvedValue({ launchUrl: "https://example.test/projects?movcues_editor_token=isc_test" });
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  vi.mocked(interfaceKnowledgeApi).mockReturnValue({ list: vi.fn().mockResolvedValue([page]), load: vi.fn().mockResolvedValue(page), scan } as unknown as ReturnType<typeof interfaceKnowledgeApi>);
+  vi.mocked(useWorkspace).mockReturnValue({ currentOrg: { orgId: "org", role: "ADMIN" }, currentSite: { id: "site" } } as never);
+  try {
+    render(<MemoryRouter initialEntries={["/knowledge/interface/p"]}><Routes><Route path="/knowledge/interface/:pageId" element={<InterfaceKnowledgePage />} /></Routes></MemoryRouter>);
+    expect(screen.queryByRole("button", { name: "Learn website" })).not.toBeInTheDocument();
+    const scanner = await screen.findByRole("button", { name: "Open interface scanner" });
+    expect(screen.queryByRole("button", { name: "Learn from here" })).not.toBeInTheDocument();
+    fireEvent.click(scanner);
+    await waitFor(() => expect(scan).toHaveBeenCalledExactlyOnceWith("p", true));
+    await waitFor(() => expect(screen.getByRole("link", { name: /open scanner/i })).toHaveAttribute("href", "https://example.test/projects?movcues_editor_token=isc_test"));
+  } finally { open.mockRestore(); }
+});
